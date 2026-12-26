@@ -1,0 +1,16 @@
+{
+  "label": "v0",
+  "source": "AF-Contest phase2-v1, Codex pilot",
+  "submission_sha256": "08f001a71903c8f9f8795d9a252e4fb4b5bb4720ccc8a71a19b1b064fb6cdf25",
+  "files": {
+    "RULES.md": "5adb437dd3997b61ddf393e294d81618f8375de671afa115f8f93003cf32201d",
+    "counts.json": "70912a8e97802a515e50f4e575bffd6fae8ed7660280b4d42ebc109132a15b20",
+    "predict.py": "561e72c1635c993024a8921972cbf67c854b00f3e8a86e01f7b1d38dc5e7ec54"
+  },
+  "historical_pilot": {
+    "mean_tm_fixed": 0.1878,
+    "cases": 20,
+    "seed": 42,
+    "scope": "Development holdout from an earlier pilot. Excluded from PR comparisons and official ranking."
+  }
+}

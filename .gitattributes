@@ -1,0 +1,4 @@
+* text=auto eol=lf
+/benchmark/TMalign.cpp -text
+/benchmark/dev.tar.gz binary
+/submission/** -text
