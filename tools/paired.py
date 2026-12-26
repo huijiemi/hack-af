@@ -1,4 +1,4 @@
-"""Pair fresh development reports produced by the trusted AF-Contest evaluator."""
+"""Pair fresh development reports produced by the hack-af practice evaluator."""
 from __future__ import annotations
 
 from collections import Counter

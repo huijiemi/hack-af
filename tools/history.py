@@ -128,7 +128,7 @@ def _escape(text):
 
 
 def markdown(history):
-    lines = ["# Open Expert Fold · Development history", "",
+    lines = ["# hack-af · Development history", "",
              "Each panel has its own best score. Only fully valid results can set a record.",
              "Unscored revisions retain their credits and rule changes. Scores are public development results.",
              "", "## Records", "",

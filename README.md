@@ -1,4 +1,4 @@
-# Open Expert Fold
+# hack-af
 
 Can people and AI assistants build a readable expert system that keeps improving
 as new contributors take over? Start with an existing Git revision, change a
@@ -6,7 +6,7 @@ rule and compare it against its parent on the same public examples.
 
 [中文指南](README.zh-CN.md) · [Contribute](CONTRIBUTING.md) · [Rule catalog](rules/README.md) · [Record history](records/README.md) · [V0 evidence](records/v0.json)
 
-This is a private bootstrap repository for the AF-Contest community project.
+hack-af is a private community project for white-box protein backbone prediction.
 It contains the V0 predictor, its provenance and an independent copy of the public
 practice evaluator. A PR contributes to the shared implementation. Official contest
 entry and blind scoring are separate organizer operations.

@@ -100,9 +100,9 @@ def render(history: dict) -> str:
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'sha256-{integrity}'">
-<title>Version history · Open Expert Fold</title><style>{_STYLE}</style></head>
+<title>Version history · hack-af</title><style>{_STYLE}</style></head>
 <body><main>
-<header><b>OPEN EXPERT FOLD</b><h1>Version history</h1>
+<header><b>hack-af</b><h1>Version history</h1>
 <p>{len(rows)} commit{'' if len(rows) == 1 else 's'} · {unscored} unscored · {len(groups)} development panel{'' if len(groups) == 1 else 's'}</p></header>
 <div class="row"><h2>Mean fixed TM-score</h2>
 <select id="panel" aria-label="Chart panel" hidden>{choices}</select></div>

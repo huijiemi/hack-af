@@ -1,4 +1,4 @@
-"""Validate an Open Expert Fold rule catalog without importing submission code."""
+"""Validate a hack-af rule catalog without importing submission code."""
 from __future__ import annotations
 
 import argparse

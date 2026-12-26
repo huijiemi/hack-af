@@ -1,4 +1,4 @@
-name: Compare public predictions
+name: hack-af · Compare public predictions
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: public-pr-${{ github.event.pull_request.number }}
+  group: hack-af-public-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -62,7 +62,7 @@ jobs:
         if: ${{ !cancelled() && hashFiles('trusted/build/pr/comparison.json') != '' }}
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: public-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
+          name: hack-af-public-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
           path: |
             trusted/build/pr/comparison.json
             trusted/build/pr/comparison.md

@@ -7,8 +7,8 @@ ZIP ?= build/submission.zip
 HISTORY_OUT ?= build/history
 SIDE ?= candidate
 export HISTORY_OUT REVISION REPORT SIDE
-RUNNER ?= open-expert-fold-runner:rc1
-SCORER ?= open-expert-fold-scorer:rc1
+RUNNER ?= hack-af-runner:rc1
+SCORER ?= hack-af-scorer:rc1
 export BASE CANDIDATE LIMIT OUT ZIP RUNNER SCORER
 export PYTHONDONTWRITEBYTECODE = 1
 

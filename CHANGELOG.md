@@ -1,5 +1,10 @@
 # Changes
 
+## hack-af
+
+- Adopted `hack-af` for the project, local image tags, workflows and report titles.
+- Retained the original V0 files, public practice snapshot, source attribution and measurement receipts.
+
 ## Development history · Phase 6.5
 
 - Added a local, searchable timeline, Markdown and JSON export, and a manual import of reviewed development evidence.

@@ -1,4 +1,4 @@
-"""Compare two Git revisions using only the trusted public AF-Contest evaluator."""
+"""Compare two Git revisions using only the public practice evaluator bundled with hack-af."""
 from __future__ import annotations
 
 import argparse
@@ -74,7 +74,7 @@ def grade(plan, temp, out, limit, runner, scorer):
 
 
 def summary(data):
-    lines = ["# Open Expert Fold", ""]
+    lines = ["# hack-af", ""]
     for label, record in data["sources"].items():
         lines.append(f'- {label.title()} commit `{record["commit"]}`')
         lines.append(f'  - Submission SHA-256 `{record["submission_sha256"]}`')
@@ -97,7 +97,7 @@ def run(args):
         raise ValueError("Choose between 1 and 1,000 development cases")
     if args.out.exists() or args.out.is_symlink():
         raise ValueError("Choose a new output directory")
-    with TemporaryDirectory(prefix="open-fold-") as tmp:
+    with TemporaryDirectory(prefix="hack-af-") as tmp:
         temp = Path(tmp)
         data = prepare(args.repo, args.base, args.candidate, temp, args.require_head)
         data["mode"] = "check" if args.check_only else "development"
@@ -124,8 +124,8 @@ def main():
     parser.add_argument("--limit", type=int, default=12, help="First N public cases by ID")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--check-only", action="store_true")
-    parser.add_argument("--runner-image", default="open-expert-fold-runner:rc1")
-    parser.add_argument("--scorer-image", default="open-expert-fold-scorer:rc1")
+    parser.add_argument("--runner-image", default="hack-af-runner:rc1")
+    parser.add_argument("--scorer-image", default="hack-af-scorer:rc1")
     args = parser.parse_args()
     try:
         return run(args)
