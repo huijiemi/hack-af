@@ -1,0 +1,85 @@
+# Open Expert Fold
+
+Can people and AI assistants build a readable expert system that keeps improving
+as new contributors take over? Start with an existing Git revision, change a
+rule and compare it against its parent on the same public examples.
+
+[中文指南](README.zh-CN.md) · [Contribute](CONTRIBUTING.md) · [Rule catalog](rules/README.md) · [V0 evidence](records/v0.json)
+
+This is a private bootstrap repository for the AF-Contest community project.
+It contains the V0 predictor, its provenance and an independent copy of the public
+practice evaluator. A PR contributes to the shared implementation. Official contest
+entry and blind scoring are separate organizer operations.
+
+## First five minutes
+
+Use Linux amd64, Git, GNU Make, Python 3.11+ with SQLite and GNU coreutils.
+Run host commands only in your own trusted checkout. You can audit V0 and
+review two commits without a model, GPU, Docker, network or Harbor login.
+
+```sh
+make check
+make test
+make verify-v0
+git switch -c my-rule main
+# Edit submission/ and rules/catalog.json. Add a regression test.
+git add submission rules tests
+git commit -m "Explain the rule change and its expected effect"
+make review BASE=main CANDIDATE=HEAD OUT=build/review-01
+```
+
+`check` and `package` read the working tree. `review` and `compare` read **commits**.
+Commit your changes first. Use a new output directory for each run.
+For a fork, use the fetched upstream branch as the base. To integrate someone
+else's patch, start a branch from their commit or merge their branch and retain
+their attribution.
+
+## Compare predictions locally
+
+The first build uses a local Linux Docker Engine with registry, Debian and PyPI
+access. Keep the development archive and scorer unchanged. No account or
+organizer service is used at inference time.
+
+```sh
+make setup
+make compare BASE=main CANDIDATE=HEAD OUT=build/run-01
+cat build/run-01/comparison.md
+make package ZIP=build/my-rule.zip
+```
+
+The default panel is the first 12 public AFDB examples in ID order, with seed
+42. Use `LIMIT=3` for a quick check or up to 1,000 locally. Both revisions
+use the same immutable image IDs. Each prediction gets a fresh offline CPU
+container with 2 CPUs, 4 GiB and 120 seconds. The scorer runs separately.
+Only the frozen contents of [submission/](submission/) enter the ZIP.
+
+The mean fixed-residue Cα TM-score measures agreement with AF2 references.
+Invalid predictions score zero. Public examples may overlap the inputs to the
+V0 table. Results are development feedback and cannot establish experimental
+accuracy or generalization. The historical pilot used a different set of 20
+examples. Its score is excluded from these comparisons.
+
+## What reviewers see
+
+The [PR workflow](.github/workflows/compare.yml) evaluates the proposed merge
+against its exact base. The run summary includes both commit IDs, submission
+digests, changed rule IDs, mean score, valid rate, median runtime, wins, ties,
+losses and validity regressions. The JSON report adds per-case differences,
+merge parents, archive and catalog digests and the execution settings.
+
+A failed comparison keeps its completed report when possible. Exit code 1
+means a previously valid case failed or one run had no valid output. Exit code 2
+means validation or infrastructure failed. Lower nonzero scores remain visible
+for review. Tests and documentation can be valuable even with unchanged scores.
+No job publishes a blind result, writes to a PR or merges code.
+
+## Files worth reading
+
+| Path | Purpose |
+| --- | --- |
+| [submission/RULES.md](submission/RULES.md) | Executable predictor's assumptions, formulas and limitations |
+| [rules/catalog.json](rules/catalog.json) | Stable rule IDs, code symbols, dependencies and evidence |
+| [rules/provenance.md](rules/provenance.md) | Rebuild the original statistics from public data |
+| [benchmark.sha256](benchmark.sha256) | File digests for the practice kit from AF-Contest 1.0.0-rc.1 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Forks, experiments, review, attribution and rollback |
+| [LICENSE.md](LICENSE.md) | Distribution status and third-party notices |

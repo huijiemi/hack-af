@@ -1,0 +1,65 @@
+name: Compare public predictions
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Public paired evaluation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    steps:
+      - name: Check out the trusted evaluator at the base commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+      - name: Fetch the proposed merge and both parents for Git object reads
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          path: proposed
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check the merge and the public scoring kit
+        working-directory: trusted
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          make kit test
+          python3 -IB tools/compare.py --repo ../proposed --check-only \
+            --base "$BASE" --candidate "$GITHUB_SHA" --require-head "$HEAD_SHA" --out build/review
+      - name: Build only the base runner and scorer
+        working-directory: trusted
+        run: make images
+      - name: Run the same 12 development cases on both revisions
+        working-directory: trusted
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 -IB tools/compare.py --repo ../proposed --base "$BASE" \
+            --candidate "$GITHUB_SHA" --require-head "$HEAD_SHA" --limit 12 --out build/pr
+      - name: Display the paired results
+        if: ${{ !cancelled() && hashFiles('trusted/build/pr/comparison.md') != '' }}
+        run: cat trusted/build/pr/comparison.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save only the public comparison
+        if: ${{ !cancelled() && hashFiles('trusted/build/pr/comparison.json') != '' }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: public-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
+          path: |
+            trusted/build/pr/comparison.json
+            trusted/build/pr/comparison.md
+          retention-days: 30
+          if-no-files-found: error

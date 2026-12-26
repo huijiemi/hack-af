@@ -2,6 +2,7 @@
   "label": "v0",
   "source": "AF-Contest phase2-v1, Codex pilot",
   "submission_sha256": "08f001a71903c8f9f8795d9a252e4fb4b5bb4720ccc8a71a19b1b064fb6cdf25",
+  "archive_sha256": "1c56e3393e4c174ab4a9daa2877ddbef099bc6df4709055e297caecb7b1a3a06",
   "files": {
     "RULES.md": "5adb437dd3997b61ddf393e294d81618f8375de671afa115f8f93003cf32201d",
     "counts.json": "70912a8e97802a515e50f4e575bffd6fae8ed7660280b4d42ebc109132a15b20",

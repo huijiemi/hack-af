@@ -1,0 +1,14 @@
+**
+!TMalign.cpp
+!dev.tar.gz
+!install_dev.py
+!evaluate_public.py
+!score_batch.sh
+!runner/
+runner/*
+!runner/requirements.txt
+!evaluator/
+!evaluator/*.py
+!starter/
+!starter/predict.py
+!starter/RULES.md

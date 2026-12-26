@@ -1,0 +1,138 @@
+"""Compare two Git revisions using only the trusted public AF-Contest evaluator."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[1]
+KIT = ROOT / "benchmark"
+sys.path[:0] = [str(KIT), str(ROOT)]
+import install_dev
+from evaluator import contest, package, public
+from evaluator.cases import digest
+from tools import paired, revisions, rules
+
+SIDES = ("base", "candidate")
+SEED = 42
+TIMEOUT = 120
+
+
+def image_id(name):
+    if not name or name.startswith("-") or any(c.isspace() for c in name):
+        raise ValueError("Invalid image reference")
+    found = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}", name],
+                                    text=True, timeout=30).strip()
+    if not re.fullmatch("sha256:[0-9a-f]{64}", found):
+        raise ValueError("Expected an immutable local Docker image ID")
+    return found
+
+
+def prepare(repo, base, candidate, temp, head=None):
+    commits = {key: revisions.commit(repo, ref) for key, ref in zip(SIDES, (base, candidate))}
+    parents = revisions.parents(repo, commits["candidate"])
+    if head is not None and (commits != {"base": base, "candidate": candidate}
+                             or parents != [base, head]):
+        raise ValueError("The proposed merge does not match this PR base and head")
+    sources = {}
+    for side, oid in commits.items():
+        folder = temp / side
+        revisions.snapshot(repo, oid, folder)
+        receipt = package.pack(folder / "submission", temp / (side + ".zip"))
+        sources[side] = {"commit": oid, "catalog_sha256": digest(folder / "rules/catalog.json"),
+                         "submission_sha256": receipt["submission_sha256"],
+                         "archive_sha256": receipt["archive_sha256"]}
+    return {"sources": sources, "candidate_parents": parents,
+            "rules": rules.diff(temp / "base", temp / "candidate")}
+
+
+def grade(plan, temp, out, limit, runner, scorer):
+    dev = ROOT / "build" / "dev"
+    install_dev.install(KIT / "dev.tar.gz", dev)
+    meta, cases = public.development_sample(dev, limit)
+    if len(cases) != limit:
+        raise ValueError("Incomplete public comparison panel")
+    for side in SIDES:
+        contest.evaluate(temp / side / "submission", meta, cases, out / side, image=runner,
+                         scorer=scorer, seed=SEED, timeout=TIMEOUT)
+    result = paired.compare(out / "base", out / "candidate")
+    expected = {"split": "development", "dataset_version": meta["version"],
+                "index_sha256": install_dev.INDEX, "runner_image": runner, "scorer_image": scorer,
+                "seed": SEED, "timeout_sec": TIMEOUT, "evaluator_version": "0.1.0"}
+    if (result["settings"] != expected or
+            {row["id"]: row["length"] for row in result["cases"]} !=
+            {case.id: len(case.sequence) for case in cases} or
+            any(result[k]["submission_sha256"] != plan["sources"][k]["submission_sha256"]
+                for k in SIDES)):
+        raise ValueError("Evidence does not match the frozen inputs")
+    return result
+
+
+def summary(data):
+    lines = ["# Open Expert Fold", ""]
+    for label, record in data["sources"].items():
+        lines.append(f'- {label.title()} commit `{record["commit"]}`')
+        lines.append(f'  - Submission SHA-256 `{record["submission_sha256"]}`')
+    lines.append("")
+    for change, ids in data["rules"].items():
+        lines.append(f"- {change.title()} rules  " + (", ".join(ids) or "none"))
+    if "scores" in data:
+        lines.extend(["", paired.markdown(data["scores"])])
+        if data["review_required"]:
+            lines.append("**Check failed.** Review lost validity or a run with no valid outputs.")
+        else:
+            lines.append("Score changes are advisory. A maintainer reviews every merge.")
+    else:
+        lines.extend(["", "Static comparison only. No scores were calculated."])
+    return "\n".join(lines) + "\n"
+
+
+def run(args):
+    if not 1 <= args.limit <= 1000:
+        raise ValueError("Choose between 1 and 1,000 development cases")
+    if args.out.exists() or args.out.is_symlink():
+        raise ValueError("Choose a new output directory")
+    with TemporaryDirectory(prefix="open-fold-") as tmp:
+        temp = Path(tmp)
+        data = prepare(args.repo, args.base, args.candidate, temp, args.require_head)
+        data["mode"] = "check" if args.check_only else "development"
+        args.out.mkdir(parents=True)
+        if not args.check_only:
+            result = grade(data, temp, args.out, args.limit,
+                           image_id(args.runner_image), image_id(args.scorer_image))
+            data["scores"] = result
+            data["review_required"] = bool(result["regressions"] or
+                                           any(result[k]["successful_cases"] == 0 for k in SIDES))
+        report = summary(data)
+        (args.out / "comparison.json").write_text(json.dumps(data, allow_nan=False, indent=2) + "\n")
+        (args.out / "comparison.md").write_text(report)
+        print(report, end="")
+    return int(data.get("review_required", False))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=Path, default=ROOT)
+    parser.add_argument("--base", required=True)
+    parser.add_argument("--candidate", default="HEAD")
+    parser.add_argument("--require-head", help="Verify the exact two parents of a GitHub PR merge")
+    parser.add_argument("--limit", type=int, default=12, help="First N public cases by ID")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--check-only", action="store_true")
+    parser.add_argument("--runner-image", default="open-expert-fold-runner:rc1")
+    parser.add_argument("--scorer-image", default="open-expert-fold-scorer:rc1")
+    args = parser.parse_args()
+    try:
+        return run(args)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    sys.exit(main())
