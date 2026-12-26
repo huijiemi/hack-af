@@ -68,3 +68,15 @@ digest, the selection-order digest and the final table digest. In the pilot
 the organizer independently recomputed all 780 entries and found them identical.
 Here the checker verifies the submitted table bytes against the declared digest.
 Review the supporting evidence separately for any new or changed table.
+
+### How to review R001 in V0
+
+`R001` uses the pooled counts in [counts.json](../submission/counts.json)
+to score local labels. The author chose the smoothing weights, segment length
+limits and penalties by hand. See the [segment selection rules](../submission/RULES.md#secondary-structure)
+for those choices and the [table provenance](provenance.md) for the counts.
+
+To check the distinction, run `make verify-v0` from the repository root in a
+clean `v0` checkout. It rebuilds all 780 counts and checks the submission
+fingerprint. A change to a penalty can leave every count intact while changing
+the selected segments.
