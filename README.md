@@ -4,12 +4,21 @@ Can people and AI assistants build a readable expert system that keeps improving
 as new contributors take over? Start with an existing Git revision, change a
 rule and compare it against its parent on the same public examples.
 
-[中文指南](README.zh-CN.md) · [Contribute](CONTRIBUTING.md) · [Rule catalog](rules/README.md) · [V0 evidence](records/v0.json)
+[中文指南](README.zh-CN.md) · [Contribute](CONTRIBUTING.md) · [Rule catalog](rules/README.md) · [Record history](records/README.md) · [V0 evidence](records/v0.json)
 
 This is a private bootstrap repository for the AF-Contest community project.
 It contains the V0 predictor, its provenance and an independent copy of the public
 practice evaluator. A PR contributes to the shared implementation. Official contest
 entry and blind scoring are separate organizer operations.
+
+## Follow the project
+
+In a full clone, run `make history` and open `build/history/history.html`.
+Search by contributor, rule, PR or commit. Each panel shows only results from
+the same public cases and execution settings. V0 starts at **0.180917** with
+12 of 12 valid outputs. Unscored contributions remain visible.
+The [record guide](records/README.md) explains how maintainers attach results
+to an integrated commit. History can be rebuilt offline without Docker.
 
 ## First five minutes
 

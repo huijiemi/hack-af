@@ -28,7 +28,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           path: proposed
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Check the merge and the public scoring kit
         working-directory: trusted
@@ -39,6 +39,11 @@ jobs:
           make kit test
           python3 -IB tools/compare.py --repo ../proposed --check-only \
             --base "$BASE" --candidate "$GITHUB_SHA" --require-head "$HEAD_SHA" --out build/review
+      - name: Verify integrated rule history and unchanged earlier records
+        working-directory: trusted
+        run: |
+          python3 -IB tools/history.py --repo ../proposed build \
+            --tip "$GITHUB_SHA" --out build/proposed-history
       - name: Build only the base runner and scorer
         working-directory: trusted
         run: make images

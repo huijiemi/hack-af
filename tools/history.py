@@ -1,0 +1,200 @@
+"""Maintain reviewed development evidence and reconstruct a branch's evolution."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from tools import evidence, lineage, paired, revisions, rules, timeline
+
+LEDGER = Path("records/evidence")
+
+
+def _encoded(data):
+    return json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
+
+
+def record(repo: Path, report: Path, revision: str, side: str):
+    """Only create the proposed evidence file. A maintainer commits it separately."""
+    oid = revisions.commit(repo, revision)
+    if oid not in lineage.first_parent(repo, None, "HEAD"):
+        raise ValueError("Only integrated first-parent revisions may be recorded")
+    source, _ = evidence.inspect(repo, oid)
+    receipt = evidence.from_comparison(report, side, oid, revisions.parents(repo, oid), source)
+    evidence.validate(receipt, oid, revisions.parents(repo, oid), source)
+    folder = repo / LEDGER
+    if folder.resolve() != repo.resolve() / LEDGER:
+        raise ValueError("The evidence directory cannot be a symlink")
+    folder.mkdir(exist_ok=True, parents=True)
+    name = folder / (oid + ".json")
+    raw = _encoded(receipt).encode()
+    if name.is_file() and not name.is_symlink() and name.read_bytes() == raw:
+        return name, False
+    if name.exists() or name.is_symlink():
+        raise ValueError("A different result is already recorded for this revision")
+    with TemporaryDirectory(dir=folder) as tmp:
+        staged = Path(tmp) / "receipt"
+        staged.write_bytes(raw)
+        os.link(staged, name)
+    return name, True
+
+
+def _tree(repo, oid):
+    """Return object IDs so changes outside the predictor do not trigger a re-audit."""
+    tree = revisions._git(repo, "ls-tree", "-z", oid, "--", "submission",
+                          "rules/catalog.json", str(LEDGER))
+    entries = {}
+    for item in tree.split(b"\0"):
+        if item:
+            meta, path = item.split(b"\t", 1)
+            entries[path.decode("ascii")] = meta
+    return (entries.get("submission"), entries.get("rules/catalog.json")), entries.get(str(LEDGER))
+
+
+def _entries(repo, oid):
+    data = revisions._git(repo, "ls-tree", "-r", "-l", "-z", oid, "--", str(LEDGER))
+    entries = {}
+    for entry in data.split(b"\0"):
+        if not entry:
+            continue
+        meta, path = entry.split(b"\t", 1)
+        mode, kind, blob, size = meta.split()
+        match = re.fullmatch(r"records/evidence/(" + evidence.OID + r")\.json", path.decode("ascii"))
+        if not match or mode != b"100644" or kind != b"blob" or int(size) > evidence.MAX_RECEIPT:
+            raise ValueError("Expected regular, bounded evidence JSON named by full revision")
+        entries[match[1]] = blob.decode("ascii")
+    return entries
+
+
+def _classify(row, receipt, panels):
+    metrics = evidence.validate(receipt, row["commit"], row["parents"],
+                                {k: row[k] for k in evidence.DIGESTS})
+    settings = receipt["settings"]
+    key = f"dev{evidence.PANEL_SIZE}-" + evidence.fingerprint(settings)[:12]
+    track = panels.setdefault(key, {"settings": settings, "best": None, "records": []})
+    if track["settings"] != settings:
+        raise ValueError("Configuration key collision")
+    row.update(metrics, panel=key, kind="evaluated", measured_commit=receipt["measured_commit"],
+               receipt_sha256=receipt["receipt_sha256"])
+    old = track["best"]
+    if old is not None:
+        row["delta"] = row["score"] - old
+    if row["valid_rate"] == 1 and (old is None or row["score"] > old + 1e-12):
+        row["kind"] = "baseline" if old is None else "record"
+        row["number"] = len(track["records"])
+        track["records"].append(row["commit"])
+        track["best"] = row["score"]
+
+
+def build(repo: Path, tip="HEAD"):
+    rows = {}
+    known, catalog, cache = {}, {}, {}
+    previous = None
+    for oid in lineage.first_parent(repo, None, tip):
+        inputs, ledger = _tree(repo, oid)
+        if ledger != previous:
+            current = _entries(repo, oid)
+            if any(current.get(key) != value for key, value in known.items()):
+                raise ValueError("Committed evidence cannot be replaced or removed")
+            if not current.keys() <= rows.keys():
+                raise ValueError("Evidence must reference an earlier first-parent revision")
+            known, previous = current, ledger
+        if inputs not in cache:
+            cache[inputs] = evidence.inspect(repo, oid)
+        source, updated = cache[inputs]
+        rows[oid] = {**lineage.metadata(repo, oid), **source,
+                     "rules": rules.changes(catalog, updated), "kind": "unscored",
+                     "number": None, "panel": None, "score": None, "delta": None,
+                     "valid_rate": None}
+        catalog = updated
+    panels = {}
+    for oid, row in rows.items():
+        if oid in known:
+            receipt = paired._json(revisions._git(repo, "cat-file", "blob", known[oid]).decode())
+            _classify(row, receipt, panels)
+    return {"format": 1, "panels": panels, "versions": list(rows.values())}
+
+
+def _escape(text):
+    # Escape table syntax, HTML, links, mentions and formatting in Git-provided text.
+    return "".join(f"&#{ord(c)};" if c in "\\|`_*~&<>[]!:$@#" else c for c in text)
+
+
+def markdown(history):
+    lines = ["# Open Expert Fold · Development history", "",
+             "Each panel has its own best score. Only fully valid results can set a record.",
+             "Unscored revisions retain their credits and rule changes. Scores are public development results.",
+             "", "## Records", "",
+             "| Panel | Record | Commit | Mean fixed TM | Δ vs previous best | Contributors |",
+             "| --- | ---: | --- | ---: | ---: | --- |"]
+    for row in history["versions"]:
+        if row["number"] is None:
+            continue
+        delta = "—" if row["delta"] is None else f"{row['delta']:+.6f}"
+        people = _escape(", ".join(row["contributors"]))
+        lines.append(f"| {row['panel']} | {row['number']} | `{row['commit'][:12]}` | "
+                     f"{row['score']:.6f} | {delta} | {people} |")
+    lines += ["", "## All integrated revisions", "",
+              "Rule changes use + for new, ~ for modified and − for removed.", "",
+              "| Date | Commit | Contribution | Authors | PRs | Rules | Result |",
+              "| --- | --- | --- | --- | --- | --- | --- |"]
+    for row in reversed(history["versions"]):
+        changes = [prefix + key for category, prefix in
+                   (("added", "+"), ("modified", "~"), ("removed", "−"))
+                   for key in row["rules"][category]]
+        people = _escape(", ".join(row["contributors"]))
+        prs = ", ".join(f"#{pr}" for pr in row["prs"]) or "—"
+        score = "Unscored" if row["score"] is None else (
+            f"{row['score']:.6f} · {row['valid_rate']:.1%} valid · {row['panel']}")
+        lines.append(f"| {row['date'][:10]} | `{row['commit'][:12]}` | {_escape(row['subject'])} "
+                     f"| {people} | {prs} | {', '.join(changes) or '—'} | {score} |")
+    return "\n".join(lines) + "\n"
+
+
+def export(history, out):
+    if out.is_symlink() or out.exists() and not out.is_dir():
+        raise ValueError("Expected a directory for generated reports")
+    out.mkdir(parents=True, exist_ok=True)
+    files = {"history.json": _encoded(history), "history.md": markdown(history),
+             "history.html": timeline.render(history)}
+    with TemporaryDirectory(dir=out) as tmp:
+        for name, content in files.items():
+            (Path(tmp) / name).write_text(content, encoding="utf-8")
+        for name in files:
+            (Path(tmp) / name).replace(out / name)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=Path, default=ROOT, help="Complete project checkout")
+    sub = parser.add_subparsers(dest="command", required=True)
+    add = sub.add_parser("record", help="Propose one reviewed score from comparison.json")
+    add.add_argument("--report", type=Path, required=True)
+    add.add_argument("--revision", required=True)
+    add.add_argument("--side", choices=("base", "candidate"), default="candidate")
+    generate = sub.add_parser("build", help="Rebuild from committed files only")
+    generate.add_argument("--tip", default="HEAD")
+    generate.add_argument("--out", type=Path, default=ROOT / "build/history")
+    args = parser.parse_args()
+    try:
+        if args.command == "record":
+            path, created = record(args.repo, args.report, args.revision, args.side)
+            print("Proposed" if created else "Unchanged", path)
+        else:
+            data = build(args.repo, args.tip)
+            export(data, args.out)
+            print(f"Revisions {len(data['versions'])} · Panels {len(data['panels'])}")
+            print(args.out / "history.html")
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

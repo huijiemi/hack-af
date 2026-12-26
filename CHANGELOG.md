@@ -1,5 +1,11 @@
 # Changes
 
+## Development history · Phase 6.5
+
+- Added a local, searchable timeline, Markdown and JSON export, and a manual import of reviewed development evidence.
+- Linked the original V0 submission to its 12-case public baseline. The earlier pilot remains separate.
+- Added PR checks for history integrity and a read-only history artifact workflow for the main branch.
+
 ## v0 · Local bootstrap
 
 - Imported the frozen Phase 2 submission byte for byte. Its original source and archive fingerprints are in [the V0 record](records/v0.json).

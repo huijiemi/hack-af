@@ -4,12 +4,15 @@ CANDIDATE ?= HEAD
 LIMIT ?= 12
 OUT ?= build/comparison
 ZIP ?= build/submission.zip
+HISTORY_OUT ?= build/history
+SIDE ?= candidate
+export HISTORY_OUT REVISION REPORT SIDE
 RUNNER ?= open-expert-fold-runner:rc1
 SCORER ?= open-expert-fold-scorer:rc1
 export BASE CANDIDATE LIMIT OUT ZIP RUNNER SCORER
 export PYTHONDONTWRITEBYTECODE = 1
 
-.PHONY: check test kit data images setup compare review package verify-v0
+.PHONY: check test kit data images setup compare review package verify-v0 history record
 
 check:
 	$(PYTHON) -IB tools/rules.py
@@ -42,3 +45,10 @@ compare: kit
 
 package: check
 	PYTHONPATH=benchmark $(PYTHON) -PB -m evaluator.package pack --submission submission --out "$$ZIP"
+
+history: kit
+	$(PYTHON) -IB tools/history.py build --out "$$HISTORY_OUT"
+
+record: kit
+	$(PYTHON) -IB tools/history.py record --revision "$${REVISION:?Supply REVISION}" \
+	  --report "$${REPORT:?Supply REPORT pointing to comparison.json}" --side "$$SIDE"

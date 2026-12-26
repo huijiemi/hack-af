@@ -1,0 +1,100 @@
+{
+  "format": 1,
+  "revision": "75430feeb922d4b673bf653c09be604d13a58257",
+  "measured_commit": "75430feeb922d4b673bf653c09be604d13a58257",
+  "side": "base",
+  "base_commit": "75430feeb922d4b673bf653c09be604d13a58257",
+  "source": {
+    "submission_sha256": "08f001a71903c8f9f8795d9a252e4fb4b5bb4720ccc8a71a19b1b064fb6cdf25",
+    "archive_sha256": "1c56e3393e4c174ab4a9daa2877ddbef099bc6df4709055e297caecb7b1a3a06",
+    "catalog_sha256": "e6025e64f35e28269d5c296991b7ea426cd26d8f9dfa7ec949b2e6748eb3ee6f"
+  },
+  "settings": {
+    "split": "development",
+    "dataset_version": "afdb-v6-af2-dev-v1",
+    "index_sha256": "422c7535b5dda03a312faab751d179df859d1d6778cfcd562f7a7f6f62ebdb6d",
+    "evaluator_version": "0.1.0",
+    "runner_image": "sha256:62213862a79468eb4793e6d62713006001532af373e444bc86f1dcc220c5aa59",
+    "scorer_image": "sha256:a7488d87b8d7f9877fce94ce05d59126db519faf8c2c44cf9b98fb85c06bd67f",
+    "seed": 42,
+    "timeout_sec": 120
+  },
+  "cases": [
+    [
+      "00447844e7fba76d04bcb3bfab3086ee24184957ad01e98937dd331bda507ae5",
+      243,
+      "ok",
+      0.1695
+    ],
+    [
+      "005f69e887f542db919c4aae99ee9fda4a1375e3c8332e3673828ef3c3b77027",
+      192,
+      "ok",
+      0.2189
+    ],
+    [
+      "00f770ce8f005a999901d573fb278e9691980e31653764bbcba836a00599100b",
+      203,
+      "ok",
+      0.1584
+    ],
+    [
+      "00f921195ae5c87e8679c524ee1464276e7dc28c25270b1596b65bfba7d079e5",
+      93,
+      "ok",
+      0.1979
+    ],
+    [
+      "0105c1f15657127e00b0a2d3c271c4c886b63173aeff047b99faefe93b5a9cc3",
+      146,
+      "ok",
+      0.1745
+    ],
+    [
+      "01ce8f73e7928577316f2145d0a60248c79f0f9883c1964f126fdd39a246fb0e",
+      106,
+      "ok",
+      0.2056
+    ],
+    [
+      "02a1f1c6bf75575ad465a92c6ee5351a4fb4621fe33bf3bda9d10eb4939e22b6",
+      140,
+      "ok",
+      0.1807
+    ],
+    [
+      "02d449754b4ee5b9c52a26c994fe599a67e586f01aafd40b3dd9539d015b15fb",
+      135,
+      "ok",
+      0.1654
+    ],
+    [
+      "033525688249bd399b21ab4156302af5caec17a048910cfdb23c9bfe91118fb1",
+      218,
+      "ok",
+      0.1682
+    ],
+    [
+      "03c3c95ca7ef30eccdfc822b09dea32da372d83cb0263920dd2b70483a309df5",
+      208,
+      "ok",
+      0.2269
+    ],
+    [
+      "0401c0bf331eea15433a0d0a55fcece7db75d8b09e4e23788c0c95564f02f1c6",
+      235,
+      "ok",
+      0.1655
+    ],
+    [
+      "041a00bad726e5c29fb5b7e22b04ce2e1953d509c8511afb67de60c3f2ec7c72",
+      195,
+      "ok",
+      0.1395
+    ]
+  ],
+  "score": 0.18091666666666664,
+  "valid_rate": 1.0,
+  "comparison_sha256": "6c6b0f83bdc2eca202c0671b71367f86d69d9928c743f0eaaf831ff5d665b908",
+  "receipt_sha256": "5e4e1707f7e736db20798d260da61f84305c99d549638d4a00342c31987b4a4d"
+}

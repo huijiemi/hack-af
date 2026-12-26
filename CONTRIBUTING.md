@@ -43,6 +43,11 @@ records both content digests and commit IDs. Changes to the catalog, tests or
 project documentation can keep the same submission hash. Changing
 `submission/RULES.md` changes the hash even if predictions remain identical.
 
+Preserve co-author trailers and PR numbers in the final Git history. The
+[development timeline](records/README.md) follows the first parent and also
+credits newly integrated side-branch authors. Maintainers review evidence
+separately after a merge. Do not edit or delete an earlier receipt.
+
 Review the full Git diff in addition to the rule diff. Inspect assumptions,
 table provenance, individual regressions, timing variability and tests. Accept
 maintenance changes on their own merits. A higher mean by itself does not
@@ -58,7 +63,7 @@ tests, tools and image builds. Candidate predictor code runs inside Docker.
 Candidate test files and changes to the evaluator require separate maintainer
 review in isolation. Avoid running a contributor's Makefile on the organizer host.
 
-Before opening the repository, appoint reviewers for `.github/`, `benchmark/`,
+Before opening the repository, appoint reviewers for `records/`, `.github/`, `benchmark/`,
 `benchmark.sha256`, `tests/` and `tools/`. Require an up-to-date branch, review
 and the **Public paired evaluation** check on `main`. Configure approval for
 external workflows and check workflow changes before allowing a run. No such

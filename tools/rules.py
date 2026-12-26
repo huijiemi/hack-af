@@ -132,14 +132,18 @@ def validate(root: Path) -> dict:
     return json.loads(result.stdout)
 
 
-def diff(base: Path, candidate: Path) -> dict:
-    """Compare validated snapshots, including changes to directly named symbols."""
-    old, new = validate(base), validate(candidate)
+def changes(old: dict, new: dict) -> dict:
+    """Compare two catalogs augmented with their code fingerprints."""
     return {
         "added": sorted(new.keys() - old.keys()),
         "modified": sorted(k for k in old.keys() & new.keys() if old[k] != new[k]),
         "removed": sorted(old.keys() - new.keys()),
     }
+
+
+def diff(base: Path, candidate: Path) -> dict:
+    """Compare validated snapshots, including changes to directly named symbols."""
+    return changes(validate(base), validate(candidate))
 
 
 def main():
