@@ -13,6 +13,17 @@ from unittest.mock import patch
 from tools import evidence, history, revisions
 
 
+class PanelTests(unittest.TestCase):
+    def test_archive_matches_record_without_installing_structures(self):
+        evidence.panel.cache_clear()
+        with patch.object(evidence.compare.install_dev, "install", side_effect=AssertionError):
+            name, cases = evidence.panel()
+        self.assertEqual(name, "afdb-v6-af2-dev-v1")
+        self.assertEqual(len(cases), 12)
+        self.assertEqual(cases, sorted(cases))
+        self.assertEqual([size for _, size in cases[:3]], [243, 192, 203])
+
+
 class HistoryTests(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()

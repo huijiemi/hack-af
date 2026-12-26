@@ -1,11 +1,14 @@
 """Keep a small, validated public result for a specific integrated Git revision."""
 from __future__ import annotations
 
+from contextlib import closing
 from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
+import sqlite3
 import statistics
+import tarfile
 from tempfile import TemporaryDirectory
 
 from tools import compare, paired, revisions, rules
@@ -29,10 +32,32 @@ def fingerprint(data):
 
 @lru_cache(maxsize=1)
 def panel():
-    dev = compare.ROOT / "build/dev"
-    compare.install_dev.install(compare.KIT / "dev.tar.gz", dev)
-    meta, cases = compare.public.development_sample(dev, PANEL_SIZE)
-    return meta["version"], [(c.id, len(c.sequence)) for c in cases]
+    """Verify the exact public IDs and lengths without installing the structures."""
+    pins = compare.install_dev
+    required = {"index.sqlite": pins.INDEX, "metadata.json": pins.META}
+    contents = {}
+    with (compare.KIT / "dev.tar.gz").open("rb") as stream:
+        _require(hashlib.file_digest(stream, "sha256").hexdigest() == pins.ARCHIVE,
+                 "Unexpected public archive")
+        stream.seek(0)
+        with tarfile.open(fileobj=stream, mode="r|gz") as archive:
+            for item in archive:
+                name = Path(item.name).as_posix()
+                if name in required:
+                    raw = archive.extractfile(item).read()
+                    _require(hashlib.sha256(raw).hexdigest() == required[name], "Wrong public index or metadata")
+                    contents[name] = raw
+                    if contents.keys() == required.keys():
+                        break
+    _require(contents.keys() == required.keys(), "Incomplete development archive")
+    meta = json.loads(contents["metadata.json"])
+    _require(meta["split"] == "development" and meta["index_sha256"] == pins.INDEX,
+             "Unexpected public split")
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.deserialize(contents["index.sqlite"])
+        rows = db.execute("SELECT id, length(sequence) FROM cases ORDER BY id LIMIT ?",
+                          (PANEL_SIZE,)).fetchall()
+    return meta["version"], rows
 
 
 def inspect(repo: Path, oid: str):
