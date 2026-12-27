@@ -12,6 +12,11 @@ for data, derived tables and third-party terms. Keep private data out of Git.
 
 ## Choose a starting point
 
+**First agent run?** In a trusted clone, run `bin/hack-af doctor` to check
+the cached baseline and kit offline. For a fork with an upstream remote,
+add `--main upstream/main`. [Prepare the first trial](docs/improve.md)
+before using model credits.
+
 | Goal | Start here | Result |
 | --- | --- | --- |
 | Improve a rule with others | [Fork and open a PR](docs/first-pr.md) | Paired feedback on 12, 100 or 1,000 development examples |

@@ -96,6 +96,13 @@ def save(path, data):
         f.write("\n")
 
 
+def replace_record(path, data):
+    """Replace one of this run's local receipts after a confirmed GitHub response."""
+    draft = path.with_name(f".{path.name}.{uuid.uuid4().hex}")
+    save(draft, data)
+    draft.replace(path)
+
+
 def launch(args, work, task, base):
     agent = {"override_timeout_sec": args.budget}
     if args.agent == "session":
@@ -166,6 +173,9 @@ def advance(repo, review_dir, result, dest):
 
 def run(args):
     validate(args)
+    # Check for a host credential before a paid run. No GitHub request until
+    # the independent comparison qualifies. The session never sees this client.
+    publisher = improve_publish.GitHub() if args.auto_pr else None
     repo, main = args.repo.resolve(strict=True), args.main
     base = pin(repo, main, args.no_fetch, args.base)
     out = (args.out or ROOT / "build" / ("i-" + uuid.uuid4().hex[:10])).absolute()
@@ -218,9 +228,8 @@ def run(args):
             row.update({key: result[key] for key in
                         ("candidate_commit", "status", "eligible", "delta", "patch_sha256")})
             row["next_base"] = base
-            if args.auto_pr and result["eligible"]:
-                row["pull_request"] = improve_publish.publish(
-                    repo, result, bundle=evidence / "candidate.bundle", agent=label)
+            if args.auto_pr:
+                row["publication"] = "unconfirmed" if result["eligible"] else "not_eligible"
             if index < args.rounds and result["status"] == "improved":
                 dest = Path(tmp) / str(index)
                 base = advance(repo, evidence, result, dest)
@@ -228,6 +237,14 @@ def run(args):
                 row["next_base"] = base
             save(work / "round.json", row)
     save(out / "run.json", summary)
+    # An interrupted API call may already have created a branch or PR.
+    # Keep the score and the candidate SHA even on a timeout or interruption.
+    if args.auto_pr and result["eligible"]:
+        pr = improve_publish.publish(repo, result, bundle=evidence / "candidate.bundle",
+                                     agent=label, client=publisher)
+        row.update(pull_request=pr, publication="created" if pr["created"] else "reused")
+        replace_record(out / "round.json", row)
+        replace_record(out / "run.json", summary)
     return summary
 
 

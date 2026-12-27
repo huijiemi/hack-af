@@ -110,11 +110,15 @@ def _head_repo(client, upstream, login):
                 break
         else:
             raise PublishError("Fork creation still pending. Wait and retry.")
+    _validate_fork(fork, target, upstream)
+    return target
+
+
+def _validate_fork(fork, target, upstream):
     if (fork["full_name"].lower() != target.lower() or fork["fork"] is not True
             or fork["parent"]["full_name"].lower() != upstream.lower()
             or type(fork["private"]) is not bool or fork["private"] is not fork["parent"]["private"]):
         raise PublishError(f"Expected a direct fork of {upstream} with matching visibility at {target}.")
-    return target
 
 
 def _proposal(review, agent, login):

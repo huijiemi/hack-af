@@ -129,7 +129,7 @@ Candidate test files and changes to the evaluator require separate maintainer
 review in isolation. Avoid running a contributor's Makefile on the organizer host.
 
 Before opening the repository, appoint reviewers for `records/`, `.github/`, `benchmark/`,
-`benchmark.sha256`, `tests/` and `tools/`. Require an up-to-date branch, review
+`benchmark.sha256`, `bin/`, `improve/`, `tests/` and `tools/`. Require an up-to-date branch, review
 and the **Public paired evaluation** check on `main`. Configure approval for
 external workflows and check workflow changes before allowing a run. No such
 remote policies are installed by this local repository.

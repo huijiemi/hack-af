@@ -120,8 +120,9 @@ class PublishTests(unittest.TestCase):
         self.assertNotIn("secret", data["body"])
         self.assertEqual(publish._git(self.source, "branch", "--list", "proposal"), b"")
 
-    @patch("tools.improve_publish.time.sleep")
-    def test_fork_then_retry_after_interruption(self, sleep):
+    # Patch only the publisher clock. Git subprocess polling also sleeps.
+    @patch("tools.improve_publish.time")
+    def test_fork_then_retry_after_interruption(self, clock):
         self.client.login = "alice"
         self.client.move_after_push = True
         with self.assertRaisesRegex(publish.PublishError, "main moved"):
@@ -130,7 +131,7 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(self.submit()["head_repo"], "alice/hack-af")
         self.assertEqual([kind for kind, _ in self.client.writes], ["fork", "push", "pr"])
         self.assertEqual(self.client.writes[-1][1]["head"], "alice:harbor/" + self.candidate)
-        sleep.assert_called_once()
+        clock.sleep.assert_called_once_with(1)
 
     def test_invalid_review_or_wrong_bundle_before_network(self):
         self.client = Mock()
