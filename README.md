@@ -6,10 +6,23 @@ read, test and revise. Produce a single backbone in PDB format.
 
 [中文指南](README.zh-CN.md) · [Your first PR](docs/first-pr.md) · [Rules](rules/README.md) · [Leaderboard](records/README.md) · [Contribution guide](CONTRIBUTING.md)
 
-**Private preview.** Original hack-af code and documentation use the
-[MIT License](LICENSE.md). The practice kit, datasets, derived table and
-third-party materials have [separate terms](NOTICE.md). Use an authorized
-checkout and keep private data out of this repository.
+Original hack-af code and documentation, including the project's own
+evaluation kit, use the [MIT License](LICENSE.md). See [NOTICE.md](NOTICE.md)
+for data, derived tables and third-party terms. Keep private data out of Git.
+
+## Choose a starting point
+
+| Goal | Start here | Result |
+| --- | --- | --- |
+| Improve a rule with others | [Fork and open a PR](docs/first-pr.md) | Paired feedback on 12, 100 or 1,000 development examples |
+| Try the task in Harbor | [Dataset](https://hub.harborframework.com/datasets/zhoubay/hack-af) · [Task](https://hub.harborframework.com/tasks/zhoubay/hack-af-backbone) | A practice reward on the first 3 of the same 1,000 examples |
+| Freeze a community version | [Milestone handoff](docs/milestones.md) | A reproducible ZIP and a receipt linked to the integrated Git revision |
+
+The companion dataset is `zhoubay/hack-af@1.0.0-rc.2`. Access to the
+repository, dataset and results is managed separately. You can contribute
+without a Harbor account. The organizer handles blind evaluation and manual
+review separately. A PR, practice run or ZIP export never registers a team
+or posts a score to the private `blind-v1` board.
 
 ## How to take part
 

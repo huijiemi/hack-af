@@ -62,6 +62,17 @@ class ReleaseTests(unittest.TestCase):
         self.assertRegex(checkouts[0], r"(?m)^ *fetch-depth: +0 *$")
         self.assertNotRegex(checkouts[0], r"(?m)^ *ref:")
 
+    def test_milestone_freezes_only_the_requested_main_without_hub_access(self):
+        source, _, checkouts = self.check_workflow(
+            "milestone.yml", ["contents: read"],
+            ["build/milestone/submission.zip", "build/milestone/receipt.json"], 1)
+        self.assertEqual(block(source, "on:").strip(), "workflow_dispatch:")
+        self.assertIn("if: github.ref == 'refs/heads/main'", block(source, "freeze:"))
+        self.assertIn("fetch-depth: 0", checkouts[0])
+        self.assertIn('test "$(git rev-parse refs/remotes/origin/main)" = "$GITHUB_SHA"', source)
+        self.assertIn('make milestone MAIN=origin/main REVISION="$GITHUB_SHA"', source)
+        self.assertNotRegex(source, r"(?i)secrets\.|\bharbor\b|pull_request|git push")
+
     def test_comparison_keeps_pr_separate_from_trusted_tools(self):
         source, steps, checkouts = self.check_workflow(
             "compare.yml", ["contents: read", "pull-requests: read"],

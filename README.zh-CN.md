@@ -4,7 +4,17 @@
 
 [English](README.md) · [第一次提交](docs/first-pr.zh-CN.md) · [规则目录](rules/catalog.json) · [开发榜](records/README.md) · [贡献规范](CONTRIBUTING.md)
 
-hack-af 处于私有预览阶段。项目原创代码和文档采用 [MIT 许可证](LICENSE.md)。练习套件、数据、派生表和第三方材料的适用范围与署名见[单独说明](NOTICE.md)。发现凭据或私有数据时，按[安全报告指南](SECURITY.md)私下反馈。
+项目自编的预测器、评测套件、工具和文档采用 [MIT 许可证](LICENSE.md)。数据、派生表、TM-align 等第三方材料见[授权与署名说明](NOTICE.md)。发现凭据或私有数据时，按[安全报告指南](SECURITY.md)私下反馈。
+
+## 从哪里开始
+
+| 目标 | 入口 | 结果 |
+| --- | --- | --- |
+| 接着他人的工作改规则 | [提交第一个 PR](docs/first-pr.zh-CN.md) | 对照 12、100 或 1,000 条开发样本 |
+| 用 Harbor 练习 | [数据集](https://hub.harborframework.com/datasets/zhoubay/hack-af) · [任务](https://hub.harborframework.com/tasks/zhoubay/hack-af-backbone) | 同一开发集前 3 条的练习分 |
+| 冻结社区里程碑 | [移交指南](docs/milestones.md#中文摘要) | 生成 ZIP 和含主线提交号的回执 |
+
+Harbor 数据集版本为 `zhoubay/hack-af@1.0.0-rc.2`。代码仓库、练习任务和正式榜分别管理访问权限。参加社区开发无需 Harbor 账号。PR、练习和打包均不会自动报名或写入私有榜 `blind-v1`。主办方另行组织盲评并人工审核。
 
 ## 一条规则怎么成为社区知识
 

@@ -1,5 +1,11 @@
 # Changes
 
+## Harbor practice and milestone handoff
+
+- Connected the project guides to the `zhoubay/hack-af@1.0.0-rc.2` Harbor practice task.
+- Added `make milestone` to export a reviewed mainline revision and its receipt without running the submission.
+- Confirmed MIT coverage for the project's own evaluation kit. Preserved the separate notices for data and third-party software.
+
 ## Community review candidate
 
 - Adopted MIT for original code and documentation, including new original contributions. Listed the practice kit and data separately in [NOTICE.md](NOTICE.md).
