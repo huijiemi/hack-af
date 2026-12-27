@@ -15,6 +15,7 @@ for data, derived tables and third-party terms. Keep private data out of Git.
 | Goal | Start here | Result |
 | --- | --- | --- |
 | Improve a rule with others | [Fork and open a PR](docs/first-pr.md) | Paired feedback on 12, 100 or 1,000 development examples |
+| Ask an agent to improve the current main | [Run an improvement trial](docs/improve.md) | A tested patch and optional GitHub PR |
 | Try the task in Harbor | [Dataset](https://hub.harborframework.com/datasets/zhoubay/hack-af) · [Task](https://hub.harborframework.com/tasks/zhoubay/hack-af-backbone) | A practice reward on the first 3 of the same 1,000 examples |
 | Freeze a community version | [Milestone handoff](docs/milestones.md) | A reproducible ZIP and a receipt linked to the integrated Git revision |
 

@@ -1,5 +1,11 @@
 # Changes
 
+## Harbor improvement trials
+
+- Added `bin/hack-af improve` to build a task from a fixed mainline snapshot, run a host-driven or supervised agent and review its proposal in Docker.
+- Added local multi-round experiments with verified parent commits, public ablation evidence and reproducible Git bundles.
+- Added opt-in GitHub PR submission after an independent positive result on 100 or 1,000 fully valid development cases. Maintainers retain merge control.
+
 ## Harbor practice and milestone handoff
 
 - Connected the project guides to the `zhoubay/hack-af@1.0.0-rc.2` Harbor practice task.
