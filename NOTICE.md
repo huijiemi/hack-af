@@ -2,13 +2,14 @@
 
 ## Original code and contributions
 
-The [MIT License](LICENSE.md) covers original hack-af code and documentation
-that the project and its contributors have the right to license. This includes
-the project's own predictor code, tooling, tests and workflows. See the
+The [MIT License](LICENSE.md) covers original hack-af code and documentation,
+including the project's predictor, evaluator, runner, packaging and build
+scripts, tooling, tests and workflows. This includes the project's original
+code in the frozen AF-Contest practice kit under `benchmark/`. See the
 [contribution guide](CONTRIBUTING.md) for the terms for new contributions.
 
-The MIT grant excludes the frozen `benchmark/` kit, the data and derived
-table described below, and third-party materials. Keep their respective
+The MIT grant excludes the data and derived table described below and
+third-party materials, including TM-align. Keep their respective
 licenses, notices and source credits with any authorized copies.
 
 ## Data and derived statistics
@@ -33,6 +34,7 @@ AlphaFold Data Copyright (2022) DeepMind Technologies Limited.
 - [TM-align](benchmark/TMalign.cpp) by Y. Zhang and J. Skolnick is included
   with the original notice and references in its header. Keep them with copies.
 - The public evaluation files come from the AF-Contest 1.0.0-rc.1 practice kit.
-  [File digests](benchmark.sha256) identify the snapshot. Redistribution
-  terms for the kit's evaluator, runner, packaging tools and build scripts
-  remain to be confirmed with the rights holders.
+  [File digests](benchmark.sha256) identify the snapshot. The companion
+  [Harbor practice task](https://hub.harborframework.com/tasks/zhoubay/hack-af-backbone)
+  is distributed separately as hack-af 1.0.0-rc.2. Keep the MIT license
+  with copies or substantial portions of the project's software.

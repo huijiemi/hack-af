@@ -6,15 +6,17 @@ LIMIT ?=
 PANEL_ARGS = $(if $(TIER),--tier "$$TIER") $(if $(LIMIT),--limit "$$LIMIT")
 OUT ?= build/comparison$(if $(TIER),-$(TIER))
 ZIP ?= build/submission.zip
+MAIN ?= main
+MILESTONE_OUT ?= build/milestone
 HISTORY_OUT ?= build/history
 SIDE ?= candidate
-export HISTORY_OUT REVISION REPORT SIDE
+export HISTORY_OUT REVISION REPORT SIDE MAIN MILESTONE_OUT
 RUNNER ?= hack-af-runner:rc1
 SCORER ?= hack-af-scorer:rc1
 export BASE CANDIDATE TIER LIMIT OUT ZIP RUNNER SCORER
 export PYTHONDONTWRITEBYTECODE = 1
 
-.PHONY: start check test kit data images setup compare review package verify-v0 history leaderboard record
+.PHONY: start check test kit data images setup compare review package milestone verify-v0 history leaderboard record
 
 check:
 	$(PYTHON) -IB tools/rules.py
@@ -52,6 +54,9 @@ compare: kit
 
 package: check
 	PYTHONPATH=benchmark $(PYTHON) -PB -m evaluator.package pack --submission submission --out "$$ZIP"
+
+milestone: kit
+	$(PYTHON) -IB tools/milestone.py --main "$$MAIN" --revision "$${REVISION:?Supply a full commit ID or tag}" --out "$$MILESTONE_OUT"
 
 history: kit
 	$(PYTHON) -IB tools/history.py build --out "$$HISTORY_OUT"

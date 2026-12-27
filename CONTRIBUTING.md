@@ -3,7 +3,8 @@
 [First PR walkthrough](docs/first-pr.md) · [中文教程](docs/first-pr.zh-CN.md) ·
 [Security reports](SECURITY.md) · [MIT License](LICENSE.md) · [Third-party notices](NOTICE.md)
 
-The project is in private review. Use an authorized branch or fork.
+Use an authorized branch or fork. The [milestone guide](docs/milestones.md)
+explains how to freeze a reviewed version for a contest round.
 By contributing original code or documentation, you agree to license it
 under the [MIT License](LICENSE.md) and confirm that you have the right to
 do so. Retain existing copyright and permission notices.
