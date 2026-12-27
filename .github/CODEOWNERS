@@ -1,0 +1,12 @@
+# Review boundaries for the contest maintainer. Enforce separately on main.
+/.github/             @zhoubay
+/benchmark/           @zhoubay
+/benchmark.sha256     @zhoubay
+/Makefile             @zhoubay
+/tools/               @zhoubay
+/tests/               @zhoubay
+/records/             @zhoubay
+/LICENSE.md           @zhoubay
+/NOTICE.md            @zhoubay
+/CONTRIBUTING.md      @zhoubay
+/SECURITY.md          @zhoubay
