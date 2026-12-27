@@ -28,5 +28,5 @@ Do not paste private targets, logs containing credentials or blind scores.
 - [ ] I reviewed the diff against the current target branch.
 - [ ] I updated the rule catalog, source explanations and tests where applicable.
 - [ ] The predictor contains no per-input answers, learned weights, database retrieval or outside services.
-- [ ] I have permission to share the changes and their supporting material.
+- [ ] I can license my original code and documentation under MIT and have identified any third-party terms.
 - [ ] All evidence is from development data. No private targets or credentials are included.

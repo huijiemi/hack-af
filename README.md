@@ -6,8 +6,10 @@ read, test and revise. Produce a single backbone in PDB format.
 
 [中文指南](README.zh-CN.md) · [Your first PR](docs/first-pr.md) · [Rules](rules/README.md) · [Leaderboard](records/README.md) · [Contribution guide](CONTRIBUTING.md)
 
-**Private preview.** The [code and data terms](LICENSE.md) are under review.
-Use an authorized checkout. Keep private data out of this repository.
+**Private preview.** Original hack-af code and documentation use the
+[MIT License](LICENSE.md). The practice kit, datasets, derived table and
+third-party materials have [separate terms](NOTICE.md). Use an authorized
+checkout and keep private data out of this repository.
 
 ## How to take part
 
@@ -133,5 +135,6 @@ No job publishes a blind result, writes to a PR or merges code.
 | [rules/provenance.md](rules/provenance.md) | Rebuild the original statistics from public data |
 | [benchmark.sha256](benchmark.sha256) | File digests for the practice kit from AF-Contest 1.0.0-rc.1 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Forks, experiments, review, attribution and rollback |
-| [LICENSE.md](LICENSE.md) | Distribution status and third-party notices |
+| [LICENSE.md](LICENSE.md) | MIT License for original code and documentation |
+| [NOTICE.md](NOTICE.md) | License scope, data attribution and third-party notices |
 | [SECURITY.md](SECURITY.md) | How to report a private issue and review untrusted changes |

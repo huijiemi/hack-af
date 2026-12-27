@@ -2,6 +2,7 @@
 
 ## Community review candidate
 
+- Adopted MIT for original code and documentation, including new original contributions. Listed the practice kit and data separately in [NOTICE.md](NOTICE.md).
 - Added a first contribution walkthrough in English and Chinese, `make start`, proposal forms and a PR checklist for attribution and review.
 - Added `make leaderboard` and an offline development leaderboard to the history page. Each tier and configuration has its own rankings.
 - Documented distribution and security review, restricted the runner build context and limited the history artifact workflow to the main branch.

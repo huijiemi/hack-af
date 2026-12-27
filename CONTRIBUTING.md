@@ -1,12 +1,16 @@
 # Contributing a rule or a maintenance change
 
 [First PR walkthrough](docs/first-pr.md) · [中文教程](docs/first-pr.zh-CN.md) ·
-[Security reports](SECURITY.md) · [Distribution status](LICENSE.md)
+[Security reports](SECURITY.md) · [MIT License](LICENSE.md) · [Third-party notices](NOTICE.md)
 
-The project is in private review. Use an authorized branch or fork. Before
-offering third-party material, identify its owner, source, version, changes
-and redistribution terms. Keep material with unresolved rights out of the PR.
-The project-wide license and incoming contribution terms await owner selection.
+The project is in private review. Use an authorized branch or fork.
+By contributing original code or documentation, you agree to license it
+under the [MIT License](LICENSE.md) and confirm that you have the right to
+do so. Retain existing copyright and permission notices.
+
+For third-party material, identify its owner, source, version, changes and
+redistribution terms. Document separate terms in [NOTICE.md](NOTICE.md).
+Keep material with unresolved rights out of the PR.
 
 ## Coordinate before writing code
 

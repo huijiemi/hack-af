@@ -4,7 +4,7 @@
 
 [English](README.md) · [第一次提交](docs/first-pr.zh-CN.md) · [规则目录](rules/catalog.json) · [开发榜](records/README.md) · [贡献规范](CONTRIBUTING.md)
 
-hack-af 还在私有预览阶段，[项目授权](LICENSE.md)待确认。请使用已获授权的副本。发现凭据或私有数据时，按[安全报告指南](SECURITY.md)私下反馈。
+hack-af 处于私有预览阶段。项目原创代码和文档采用 [MIT 许可证](LICENSE.md)。练习套件、数据、派生表和第三方材料的适用范围与署名见[单独说明](NOTICE.md)。发现凭据或私有数据时，按[安全报告指南](SECURITY.md)私下反馈。
 
 ## 一条规则怎么成为社区知识
 
@@ -65,4 +65,4 @@ make package ZIP=build/my-rule.zip
 
 维护者可在 GitHub 的 **Actions → hack-af · Compare public predictions → Run workflow** 选择 `main`，填写开放中的 PR 编号，选择 `extended` 或 `full`。评审时核对报告中的提交号，若目标分支或 PR 已更新，按新版本重跑。详见[运行和复核步骤](CONTRIBUTING.md#request-a-larger-comparison)。
 
-仅对正式冻结的里程碑另行盲评。社区 PR 不接触正式题、不自动报名、不写入 Harbor。请在对外发布前核对[授权范围](LICENSE.md)和[贡献指南](CONTRIBUTING.md)。
+仅对正式冻结的里程碑另行盲评。社区 PR 不接触正式题、不自动报名、不写入 Harbor。提交原创代码或文档时，请确认有权按 MIT 授权，并按[贡献指南](CONTRIBUTING.md)和[署名说明](NOTICE.md)标注第三方材料。
