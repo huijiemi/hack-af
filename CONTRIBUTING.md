@@ -65,9 +65,11 @@ the next 88 or 900 examples. Each dispatch runs both versions from scratch.
    `extended` or `full` under `tier`. GitHub enables [manual runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
    once the workflow is on the default branch.
 2. Check the base and proposed merge commits in the summary. The manual job
-   uses the evaluator from the dispatched main revision. A stale or conflicting
-   merge can fail verification. Wait for the current merge to resolve and rerun
-   if the base or head changed.
+   checks the live `main` branch against the dispatched commit. An older PR
+   can report an earlier base. The actual merge must still have the dispatched
+   commit and the PR head as its two parents, in that order. If `main` advances,
+   start a new **Run workflow** on `main`. If GitHub is still calculating the
+   merge after the automatic retries, wait for the PR page to finish updating.
 3. Download the artifact for this PR, tier and merge SHA. Review the aggregate
    and added cases in `comparison.md`, then use `comparison.json` for the
    individual pairs. Keep the JSON with the review before artifacts expire.
