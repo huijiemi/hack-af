@@ -1,5 +1,26 @@
 # Contributing a rule or a maintenance change
 
+[First PR walkthrough](docs/first-pr.md) · [中文教程](docs/first-pr.zh-CN.md) ·
+[Security reports](SECURITY.md) · [Distribution status](LICENSE.md)
+
+The project is in private review. Use an authorized branch or fork. Before
+offering third-party material, identify its owner, source, version, changes
+and redistribution terms. Keep material with unresolved rights out of the PR.
+The project-wide license and incoming contribution terms await owner selection.
+
+## Coordinate before writing code
+
+- Search open PRs and the rule history. Use the [proposal form](.github/ISSUE_TEMPLATE/rule.md)
+  to share the parent commit, hypothesis, affected rule IDs and a way to
+  disprove the idea. If two contributors choose the same new ID, coordinate
+  before merging and update dependencies and documentation together.
+- Small fixes can go directly to a PR. Reproductions and negative results
+  are useful. For a public evaluation issue, use the
+  [reproduction form](.github/ISSUE_TEMPLATE/evaluation.md).
+- Keep one reviewable change per PR. A maintainer checks the white-box
+  explanation, evidence, provenance and regressions. A successful workflow
+  supplies evidence. It does not confer eligibility or publish a record.
+
 ## Start from another contributor's work
 
 1. Fetch the upstream project or a collaborator's branch. Record the commit you used.
@@ -11,6 +32,11 @@
    credentials, raw private conversations and personal details.
 4. Commit the implementation and evidence. Open a PR against `main`. Use the
    [template](.github/pull_request_template.md) even for tests or documentation.
+
+Use your public display name and an email you are willing to publish.
+Keep any `Co-authored-by` trailers with consent. The history builder reads
+commit authors, co-authors and PR references. Git retains the original author
+metadata even when the report omits email addresses.
 
 Parallel ideas can live on separate branches. A rule that works alone can
 interact badly with another rule. Refresh the proposed merge and rerun the
@@ -70,6 +96,9 @@ the next 88 or 900 examples. Each dispatch runs both versions from scratch.
    commit and the PR head as its two parents, in that order. If `main` advances,
    start a new **Run workflow** on `main`. If GitHub is still calculating the
    merge after the automatic retries, wait for the PR page to finish updating.
+   If the preview still has stale parents, ask the author to merge the latest
+   `upstream/main` into the topic branch. Check the new diff and both parents
+   before launching a fresh run. Keep the parent validation enabled.
 3. Download the artifact for this PR, tier and merge SHA. Review the aggregate
    and added cases in `comparison.md`, then use `comparison.json` for the
    individual pairs. Keep the JSON with the review before artifacts expire.

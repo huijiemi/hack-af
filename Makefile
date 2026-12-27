@@ -14,7 +14,7 @@ SCORER ?= hack-af-scorer:rc1
 export BASE CANDIDATE TIER LIMIT OUT ZIP RUNNER SCORER
 export PYTHONDONTWRITEBYTECODE = 1
 
-.PHONY: check test kit data images setup compare review package verify-v0 history record
+.PHONY: start check test kit data images setup compare review package verify-v0 history leaderboard record
 
 check:
 	$(PYTHON) -IB tools/rules.py
@@ -22,6 +22,11 @@ check:
 
 test:
 	$(PYTHON) -B -m unittest discover -s tests -v
+
+# Offline orientation for a full, trusted clone. A changed predictor need
+# not reproduce the original V0 fingerprint, so verify-v0 stays separate.
+start: kit check test history
+	@printf 'Open %s/history.html for the leaderboard and contribution history.\n' "$$HISTORY_OUT"
 
 verify-v0: kit check
 	$(PYTHON) -IB tools/verify_v0.py
@@ -33,7 +38,7 @@ data: kit
 	$(PYTHON) -B benchmark/install_dev.py build/dev
 
 images: kit
-	docker build --platform linux/amd64 -t "$$RUNNER" benchmark/runner
+	tar -C benchmark/runner -cf - Dockerfile entrypoint.py requirements.txt | docker build --platform linux/amd64 -t "$$RUNNER" -
 	docker build --platform linux/amd64 --target scorer -t "$$SCORER" benchmark
 
 setup: data images
@@ -50,6 +55,9 @@ package: check
 
 history: kit
 	$(PYTHON) -IB tools/history.py build --out "$$HISTORY_OUT"
+
+leaderboard: history
+	@cat "$$HISTORY_OUT/leaderboard.md"
 
 record: kit
 	$(PYTHON) -IB tools/history.py record --revision "$${REVISION:?Supply REVISION}" \

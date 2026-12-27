@@ -1,5 +1,11 @@
 # Changes
 
+## Community review candidate
+
+- Added a first contribution walkthrough in English and Chinese, `make start`, proposal forms and a PR checklist for attribution and review.
+- Added `make leaderboard` and an offline development leaderboard to the history page. Each tier and configuration has its own rankings.
+- Documented distribution and security review, restricted the runner build context and limited the history artifact workflow to the main branch.
+
 ## Tiered public evaluation
 
 - Keep automatic PR checks at 12 cases. Maintainers can request 100 or 1,000 cases for an open PR.

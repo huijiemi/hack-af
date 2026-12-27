@@ -1,16 +1,18 @@
-# Development record history
+# Development records and leaderboards
 
 A contribution is an integrated Git revision. A performance record is a reviewed
 measurement that improves on every earlier eligible score in its own panel.
 Documentation, tests and maintenance stay visible even without measurements.
 
-## Read the timeline
+## Build the reports
 
 From a full clone on Linux run `make history`. This verifies the public kit,
-reads committed Git objects and writes three files in `build/history/`.
+reads committed Git objects and writes five files in `build/history/`.
 
 | File | Use |
 | --- | --- |
+| `leaderboard.md` | Read standings by tier and configuration. Follow a revision link to its contribution in the timeline. |
+| `leaderboard.json` | Reuse ranks, validity counts, full revision IDs, receipt digests and exact panel settings. |
 | `history.html` | Open offline. Search for a contributor, PR, rule ID or commit, and switch between performance panels. |
 | `history.md` | Review milestones and every integrated change in a text diff. |
 | `history.json` | Inspect full commit IDs, parents, contributor credits, source and catalog hashes, changes to rules, measurements and panel settings. |
@@ -18,6 +20,34 @@ reads committed Git objects and writes three files in `build/history/`.
 The output is regenerated. Keep your own notes elsewhere. No Docker, online
 account or hidden targets are needed. A shallow clone cannot prove ancestry.
 Use `git fetch --unshallow` from your configured source if necessary.
+
+## Read the standings
+
+Each table ranks revisions on one public development panel. Even within a
+tier, different runner or scorer image IDs create separate tables. Each row
+credits the contributors to the integrated revision. Only measurements with
+committed, validated receipts appear. An open PR's comparison stays in its
+own review until integration and publication of a receipt.
+
+- A revision needs valid predictions on every case to rank. Other measurements
+  appear below the ranked entries with their valid counts. An empty tier has
+  no measurements yet.
+- Higher mean fixed TM-score wins. Scores within `1e-12` of the highest score
+  at a rank share the rank, so two leaders are followed by rank 3. Equal
+  scores keep integration order. The table displays six decimals and ranks
+  using full precision.
+- The case count and per-prediction timeout describe the evaluation budget.
+  For measured runtime, check the original paired comparison. Receipts omit
+  timing data.
+
+In `leaderboard.json`, `measured_count` counts integrated revisions with at
+least one measurement. Read `tiers[].panels[].rows` for the rankings. A
+`null` rank marks a partially or wholly invalid run. A panel without a ranked
+revision has a `null` best score. Use `commit` and the tier to locate the
+receipt below and compare its `receipt_sha256` field with the row. The
+`measured_commit` may be a temporary merge tested before integration.
+
+## Trace a contribution
 
 Follow the first parent from the branch tip. A merge counts once and includes
 authors from newly integrated commits and Git co-author trailers. Squashed
