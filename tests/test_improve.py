@@ -139,12 +139,38 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(self.git("status", "--porcelain"), "")
         self.assertIn("no_improvement", (self.out / "round-03/hack-af-improve/instruction.md").read_text())
 
-    def test_publication_uses_only_new_host_results(self):
+    def test_missing_credential_stops_before_fetch_or_paid_work(self):
+        with patch.dict(os.environ, {"GH_TOKEN": "", "GITHUB_TOKEN": ""}), \
+                patch.object(improve, "pin") as pin, patch.object(improve, "launch") as launch:
+            with self.assertRaisesRegex(improve.improve_publish.PublishError, "GH_TOKEN"):
+                self.call("--auto-pr", "--model", "provider/model")
+        pin.assert_not_called()
+        launch.assert_not_called()
+        self.assertFalse(self.out.exists())
+
+    @patch.object(improve.improve_publish, "GitHub")
+    def test_interrupted_submission_retains_the_host_review(self, client):
+        result = {"status": "improved", "candidate_commit": "c" * 40, "eligible": True,
+                  "delta": .002, "patch_sha256": "b" * 64}
+        with patch.object(improve.improve_review, "review", return_value=result), \
+                patch.object(improve.improve_publish, "publish",
+                             side_effect=improve.improve_publish.PublishError("interrupted")):
+            with self.assertRaisesRegex(improve.improve_publish.PublishError, "interrupted"):
+                self.call("--proposal", "prior", "--auto-pr")
+        row = json.loads((self.out / "round.json").read_text())
+        self.assertEqual(row, json.loads((self.out / "run.json").read_text())["rounds"][0])
+        self.assertEqual(row["candidate_commit"], result["candidate_commit"])
+        self.assertEqual(row["publication"], "unconfirmed")
+        self.assertNotIn("pull_request", row)
+
+    @patch.object(improve.improve_publish, "GitHub")
+    def test_publication_uses_only_new_host_results(self, client):
         result = {"status": "no_improvement", "candidate_commit": "a" * 40,
                   "eligible": False, "delta": 0, "patch_sha256": "a" * 64}
         with patch.object(improve.improve_review, "review", return_value=result) as review, \
                 patch.object(improve.improve_publish, "publish") as submit:
-            self.call("--proposal", "previous", "--auto-pr")
+            report = self.call("--proposal", "previous", "--auto-pr")
+            self.assertEqual(report["rounds"][0]["publication"], "not_eligible")
             self.assertEqual(review.call_args.kwargs["tier"], "extended")
             submit.assert_not_called()
             self.out = self.tmp / "second"
@@ -152,5 +178,9 @@ class FlowTests(unittest.TestCase):
             submit.return_value = {"created": True}
             self.call("--proposal", "previous", "--auto-pr")
             self.assertEqual(review.call_count, 2)
+            row = json.loads((self.out / "round.json").read_text())
+            self.assertEqual(row["publication"], "created")
+            self.assertEqual(row, json.loads((self.out / "run.json").read_text())["rounds"][0])
+            self.assertIs(submit.call_args.kwargs["client"], client.return_value)
             self.assertIs(submit.call_args.args[1], result)
             self.assertEqual(submit.call_args.kwargs["bundle"], self.out / "review/candidate.bundle")

@@ -8,6 +8,8 @@
 
 ## 从哪里开始
 
+**首次运行 Agent 前**，请在可信克隆中执行 `bin/hack-af doctor`，离线核对基线和开发套件。使用已设置上游的 fork 时加 `--main upstream/main`。按[起步指南](docs/improve.zh-CN.md)先跑一次无需模型的对照。
+
 | 目标 | 入口 | 结果 |
 | --- | --- | --- |
 | 接着他人的工作改规则 | [提交第一个 PR](docs/first-pr.zh-CN.md) | 对照 12、100 或 1,000 条开发样本 |

@@ -1,5 +1,12 @@
 # Changes
 
+## Contributor setup and publication checks
+
+- Added `bin/hack-af doctor` for offline setup checks and `--trial` for Harbor and Docker checks.
+- Added the read-only `bin/hack-af preflight` check for GitHub access, fork identity and the live main commit.
+- Check for a GitHub credential before starting an automatic submission run and preserve review receipts through interrupted API calls.
+- Updated both contributor guides and assigned the launcher and Harbor task templates to the maintainer in CODEOWNERS.
+
 ## Harbor improvement trials
 
 - Added `bin/hack-af improve` to build a task from a fixed mainline snapshot, run a host-driven or supervised agent and review its proposal in Docker.

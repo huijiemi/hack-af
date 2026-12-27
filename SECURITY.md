@@ -28,3 +28,18 @@ The public review covers the current development branch and its frozen
 benchmark. Send scoring discrepancies that involve only public data through
 the [evaluation issue template](.github/ISSUE_TEMPLATE/evaluation.md).
 Report a potential disclosure privately even when it also changes a score.
+
+## Agent and publication boundaries
+
+Review changes to `bin/`, `tools/` and `improve/` before running a contribution.
+The launcher runs on a trusted host. Task templates control what gets copied
+into the build and which programs run during verification. Inspect generated
+proposals and their tests as untrusted input. Keep job directories and local
+session transcripts out of commits.
+
+Use `bin/hack-af preflight` from a trusted checkout to diagnose GitHub reads.
+A successful read cannot establish permission to write a branch or open a PR.
+For separate development and publication machines, move only the exported
+proposal to the publication host and run a fresh review against the current
+upstream commit. If the base changed, re-evaluate the proposed code against
+the new snapshot. Editing a commit ID alone loses the experiment's context.

@@ -3,6 +3,8 @@
 /benchmark/           @zhoubay
 /benchmark.sha256     @zhoubay
 /Makefile             @zhoubay
+/bin/                 @zhoubay
+/improve/             @zhoubay
 /tools/               @zhoubay
 /tests/               @zhoubay
 /records/             @zhoubay
