@@ -114,6 +114,17 @@ open(os.path.join(os.environ["HOME"], "done"), "w").close()
         with self.assertRaises(QuotaError):
             codex.probe()
 
+    def test_host_proxy_for_live_reads_without_expanding_credential_access(self):
+        proxies = {key: "http://proxy.example.invalid:1234" for key in
+                   ("HTTP_PROXY", "https_proxy", "ALL_PROXY", "all_proxy")}
+        proxies.update(NO_PROXY="localhost", no_proxy="localhost")
+        with patch.dict(os.environ, {**proxies, "SECRET_PROXY": "secret",
+                                     "CODEX_THREAD_ID": "private"}):
+            env = codex._environment()
+        self.assertTrue(proxies.items() <= env.items())
+        self.assertTrue({"SECRET_PROXY", "CODEX_THREAD_ID", "GH_TOKEN",
+                         "OPENAI_API_KEY", "HARBOR_API_KEY"}.isdisjoint(env))
+
     def test_partial_line_has_a_deadline_and_a_total_size_limit(self):
         for timeout, size in ((0.2, 1000), (10, 8)):
             self.fake('input()\nprint("incomplete", end="", flush=True)\ntime.sleep(12)')

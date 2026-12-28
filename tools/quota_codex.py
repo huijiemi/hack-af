@@ -126,6 +126,10 @@ def _environment():
     # startup options, or a relative PATH that could select checkout code.
     allow = {"HOME", "CODEX_HOME", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR",
              "LANG", "LC_ALL", "SSL_CERT_FILE"}
+    # The user's Codex CLI can require an egress proxy even for read-only
+    # account checks. Only pass the standard routing settings to this process.
+    for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"):
+        allow.update((key, key.lower()))
     env = {key: val for key, val in os.environ.items() if key in allow}
     if any(key in env and not os.path.isabs(env[key]) for key in ("HOME", "CODEX_HOME")):
         raise QuotaError(_UNKNOWN)
