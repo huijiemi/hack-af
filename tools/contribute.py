@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from tools import community, dev_branch, doctor, improve, improve_publish, publish_preflight
+from tools import attempt_sharing, community, dev_branch, doctor, improve, improve_publish, publish_preflight
 from tools import session_client, session_supervisor as supervisor
 
 PROJECT = publish_preflight.UPSTREAM
@@ -42,11 +42,17 @@ def options():
     sub.add_parser("start", parents=[shared], allow_abbrev=False, help="Start or reconnect to one supervised local session")
     sub.add_parser("list", help="List local runs and their states")
     for action, help_text in (("status", "Check progress and host review"),
+                              ("report", "Create or read a private research attempt for a terminal run"),
+                              ("share", "Preview a completed attempt or explicitly publish it"),
                               ("task", "Read the session instructions"),
                               ("exec", "Send one command on stdin to the isolated workspace"),
                               ("finish", "Pack the proposal and begin independent verification")):
-        p = sub.add_parser(action, help=help_text)
+        p = sub.add_parser(action, help=help_text, allow_abbrev=False)
         p.add_argument("run", metavar="RUN", help="Local 12-character run ID")
+        if action == "share":
+            p.add_argument("--issue", type=int, help="Pin the task issue, required for offline runs to post")
+            p.add_argument("--publish", action="store_true", help="Authorize this exact GitHub comment")
+            p.add_argument("--confirm", help="SHA-256 of the preview and destination")
         if action == "status":
             p.add_argument("--online", action="store_true", help="Look up the confirmed PR and its CI run")
     return parser
@@ -245,6 +251,13 @@ def dispatch(args):
         raise ValueError("Expected a local run ID. Use hack-af contribute list.")
     directory = folder / args.run
     row = receipt(directory)
+    if args.action in ("report", "share"):
+        with supervisor._exclusive(directory):
+            state = supervisor.status(directory)["status"]
+            if args.action == "report":
+                return attempt_sharing.report(directory, row, state)
+            return attempt_sharing.share(directory, row, state, issue=args.issue,
+                                         publish=args.publish, confirm=args.confirm)
     if args.action == "exec":
         data = sys.stdin.buffer.read(session_client.REQUEST_LIMIT + 1)
         reply = supervisor.execute(directory, data.decode())

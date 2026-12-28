@@ -13,7 +13,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools import dev_branch, evidence, history, milestone, tiers
+from tools import attempts, dev_branch, evidence, history, milestone, tiers
 
 
 # Public-safe text and patch excerpts require explicit review before release.
@@ -74,6 +74,30 @@ def _study(path, commits):
         return dict(study, ranked=False)
 
 
+def _attempts(commits):
+    """Do not expose a branch of the research graph with missing ancestry."""
+    visible = set()
+    records = []
+    # reviewed() checks the archive and puts every parent before its children.
+    # Project approved credits and summaries separately from raw Git authors,
+    # unreviewed Issue comments, and private Harbor identifiers.
+    for record in attempts.reviewed():
+        if record["base_commit"] not in commits or not visible.issuperset(record["parent_attempts"]):
+            continue
+        row = {key: record[key] for key in (
+            "attempt_id", "task", "base_commit", "contributor", "author_id", "issue", "comment",
+            "created_at", "parent_attempts", "status", "hypothesis", "experiments", "findings",
+            "limitations", "next_steps")}
+        measurements = record["evidence"]
+        row["evidence"] = {key: measurements[key] for key in (
+            "evaluation_tier", "result", "candidate_commit", "patch_sha256", "task_digest",
+            "base_score", "candidate_score", "base_valid_rate", "candidate_valid_rate",
+            "delta", "total_cases", "wins", "ties", "losses", "pr") if key in measurements}
+        records.append(dict(row, ranked=False))
+        visible.add(row["attempt_id"])
+    return records
+
+
 def build(repo, base):
     """Project the verified ledger. Neither the checkout nor any other ref supplies history."""
     rows = history.build(repo, base)["versions"]
@@ -103,7 +127,7 @@ def build(repo, base):
         if study:
             studies.append(study)
     return {"format": 1, "base_commit": base, "versions": versions,
-            "catalogs": catalogs, "experiments": studies}
+            "catalogs": catalogs, "experiments": studies, "attempts": _attempts(commits)}
 
 
 def _viewer():

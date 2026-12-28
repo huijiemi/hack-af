@@ -30,7 +30,13 @@
 
 当前 Agent 在本地 Harbor 容器里工作，构建和复测时间另计。第二句允许在需要时创建 fork 和推送工作分支。发布认领评论需要另行授权。两种方式都不会启动其他模型或托管任务。
 
-[首次环境准备](docs/improve.zh-CN.md) · [社区任务与认领](docs/community.md#中文) · [Agent 操作说明](SKILL.md)
+**接续前人的研究**
+
+> 按 SKILL.md 在当前会话做一轮 30 分钟的 T001，先读已审核的研究记录，说明这次要验证什么。无论是否提分，生成本地报告并注明继承的记录。先给我看分享预览，暂不发布。
+
+读完 `brief` 后，可以用 `history --task T001` 查看引用关系。报告、Issue 评论和规则 PR 各有独立的授权范围。
+
+[首次环境准备](docs/improve.zh-CN.md) · [社区任务与认领](docs/community.md#中文) · [研究接力](docs/attempts.md#中文) · [Agent 操作说明](SKILL.md)
 
 也可以先查看课题和环境，不启动实验。
 

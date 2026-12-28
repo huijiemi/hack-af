@@ -9,6 +9,10 @@ case "${1:-}" in
     brief|claim)
         exec "${PYTHON:-python3}" -IB "$root/tools/community.py" "$@"
         ;;
+    attempts)
+        shift
+        exec "${PYTHON:-python3}" -IB "$root/tools/attempt_archive.py" "$@"
+        ;;
     history)
         shift
         exec "${PYTHON:-python3}" -IB "$root/tools/research_history.py" "$@"
@@ -26,10 +30,11 @@ case "${1:-}" in
         exec "${PYTHON:-python3}" -IB "$root/tools/publish_preflight.py" "$@"
         ;;
     ''|-h|--help)
-        echo 'usage: hack-af {brief,claim,contribute,doctor,improve,import-trial,find-trial,history,preflight} ...'
+        echo 'usage: hack-af {brief,claim,contribute,attempts,doctor,improve,import-trial,find-trial,history,preflight} ...'
         echo '  brief       Read the research queue and suggested work'
     echo '  claim       Preview or post a temporary non-exclusive research claim'
-    echo '  contribute  Plan, start or resume a supervised local Harbor session'
+    echo '  contribute  Run a local Harbor session, report findings or preview sharing'
+    echo '  attempts    Check reviewed handoffs or stage an issue comment for review'
     echo '  doctor    Check the local baseline and optional trial dependencies'
         echo '  improve   Run a Harbor trial or review an exported proposal'
         echo '  import-trial  Retrieve an authorized Harbor trial and independently review it'

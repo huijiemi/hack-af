@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from tools import improve_publish, trial_links
+from tools import attempts, improve_publish, trial_links
 
 
 PROJECT = trial_links.PROJECT
@@ -121,9 +121,13 @@ def _event(row, task, issue):
                 return None
 
 
-def _active(client, task, issue, actor, now):
+def _active(client, task, issue, actor, now, *, pending=None):
     latest = {}
     for row in _rows(client, f"{ISSUES}/{issue}/comments"):
+        if pending is not None:
+            item = attempts.from_comment(row, task, issue)
+            if item and item["attempt_id"] not in attempts.REVIEWED:
+                pending.setdefault(item["attempt_id"], []).append(item)
         event = _event(row, task, issue)
         if event:
             who, at, number, action = event
@@ -160,12 +164,17 @@ def _issues(client, tasks):
 def brief(client=None, *, now=None):
     """Return sanitized task data without contacting GitHub unless given a host client."""
     tasks = _catalog()
+    reviewed = attempts.reviewed()
     prs, boards = None, {}
     if client is not None:
         actor = _number(client.api("user")["id"])
         prs, boards = _issues(client, tasks)
     for task, item in tasks.items():
         item.update(issue=None, claims=[], status="offline" if client is None else "seed")
+        # Independent auditors must read the source before consulting earlier conclusions.
+        item["reviewed_attempts"] = [attempts.summary(row, pending=item["kind"] == "review")
+                                     for row in reviewed if row["task"] == task]
+        item["pending_attempts"] = []
         if task not in boards:
             continue
         rows = boards[task]
@@ -173,7 +182,10 @@ def brief(client=None, *, now=None):
             item["status"] = "unavailable"
             continue
         issue = rows[0]["number"]
-        claims = _active(client, task, issue, actor, now)
+        pending = {}
+        claims = _active(client, task, issue, actor, now, pending=pending)
+        item["pending_attempts"] = [attempts.summary(entries[0], pending=True)
+                                    for entries in pending.values() if len(entries) == 1]
         status = "mine" if any(c["mine"] for c in claims) else "active" if claims else "available"
         item.update(issue=issue, claims=claims, status=status)
     priorities = ("mine", "available", "seed", "offline", "active")
@@ -259,7 +271,7 @@ def main():
         parser.error(str(exc))
     except (AttributeError, KeyError, TypeError, OSError, RecursionError):
         parser.error("Cannot verify the task catalog or community board")
-    print(json.dumps(result, indent=2))
+    print(json.dumps(result, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":
