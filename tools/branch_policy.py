@@ -100,6 +100,13 @@ def client(key):
 
 def matches(actual, expected):
     """Allow server-assigned object metadata, but no extra rules, targets or actors."""
+    # GitHub can omit the fork-sync option on an ordinary repository.
+    # Normalize only that exact disabled update rule, never a missing actor
+    # list, required check, or an explicit value of a different type.
+    if (isinstance(actual, dict) and actual.get("type") == "update"
+            and actual.get("parameters", {}) == {}
+            and expected == {"type": "update", "parameters": {"update_allows_fetch_and_merge": False}}):
+        actual = dict(actual, parameters={"update_allows_fetch_and_merge": False})
     if isinstance(expected, dict):
         return isinstance(actual, dict) and all(
             k in actual and matches(actual[k], v) for k, v in expected.items())

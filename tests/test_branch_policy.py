@@ -67,6 +67,37 @@ class PolicyTests(unittest.TestCase):
             self.assertEqual(status["required_status_checks"],
                              [{"context": policy.CHECKS[branch], "integration_id": policy.ACTIONS}])
 
+    def test_resume_after_github_omits_update_parameters(self):
+        api = GitHub()
+        existing, dev, main = policy.rulesets(42)
+        existing["rules"] = [{"type": "update"}]
+        api.rules[1] = dict(id=1, **existing)
+        policy.configure(api, True)
+        self.assertEqual([body for _, _, body in api.writes],
+                         [dev, main, {"default_branch": "dev"}])
+        api.writes.clear()
+        policy.configure(api, True)
+        policy.configure(api)
+        self.assertFalse(api.writes)
+
+    def test_only_empty_update_parameters_can_mean_disabled(self):
+        owner, dev, _ = policy.rulesets(42)
+        update, = owner["rules"]
+        self.assertTrue(policy.matches({"type": "update", "parameters": {}}, update))
+        for value in (True, 0, "false", None):
+            rule = {"type": "update", "parameters": {"update_allows_fetch_and_merge": value}}
+            self.assertFalse(policy.matches(rule, update))
+        for rule in ({"type": "deletion"}, {"type": "update", "parameters": None},
+                     {"type": "update", "parameters": {"other": True}}):
+            self.assertFalse(policy.matches(rule, update))
+        for spec in (owner, dev):
+            actual = deepcopy(spec)
+            del actual["bypass_actors"]
+            self.assertFalse(policy.matches(actual, spec))
+        for rule in dev["rules"]:
+            if "parameters" in rule:
+                self.assertFalse(policy.matches({"type": rule["type"]}, rule))
+
     def test_no_changes_on_check_or_second_apply(self):
         api = GitHub()
         with self.assertRaises(policy.Failure):
