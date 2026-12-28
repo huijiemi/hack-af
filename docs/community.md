@@ -4,6 +4,11 @@
 
 ## Pick a task
 
+For Level 1, [choose a question in the browser](browser.md) with only
+repository read access. You can complete a review directly from a pinned
+commit. No CLI or claim is needed. Each task has its own `static_review`
+assignment. Its estimated minutes are separate from the experiment budget.
+
 From the trusted checkout, run either command. Both return JSON.
 
 ```sh
@@ -20,9 +25,11 @@ Only choose online mode with permission to read this repository.
 | --- | --- | --- |
 | T001 | Can a different R005 change avoid the earlier regression? | [#8](../records/experiments/pr-8.json) |
 | T002 | How do the measured effects and cost of R009 compare across runs? | [#2](../records/experiments/pr-2.json) |
-| T003 | Does an independent reading of R001 agree with its documentation? | [Rule catalog](../rules/catalog.json) |
+| T003 | Does an independent reading of R001 agree with its documentation? | [Source first](../submission/predict.py) |
 
-Use `suggested_task` for local work or `suggested_submission` for authorized automatic PRs unless the user specified a task. T003 is a read-only audit. The first choice is your
+Use `suggested_review` for a browser review, `suggested_task` for a trial or
+`suggested_submission` for authorized automatic PRs unless the user specified a task.
+T003 is a read-only audit. The first choice is your
 active work (`mine`), then free topics (`available`), then reviewed topics with
 no issue yet (`seed`), then topics being tried by others (`active`). In offline
 mode every task has status `offline` and the suggestion follows catalog order.
@@ -34,6 +41,22 @@ prior experiment before repeating a method. Record what differs, or explain
 why independent replication is useful. A review or negative result can be
 useful without qualifying for a rule PR. Changes still require the usual
 independent host comparison on the selected development baseline.
+
+### Automatic routing on a trusted checkout
+
+`bin/hack-af contribute plan --level auto --budget 30m` recommends a review
+when the budget is at most 15 minutes or the local trial tools are missing.
+A short plan skips dependency checks. A longer one uses local, read-only
+probes before normal experiment checks. An explicit `--online` also reads the
+board. A `static_review` response ends planning and points to the browser
+guide. It cannot start an experiment. Follow a named task within the budget,
+even if the card's suggested minutes are longer.
+
+Use `--level 1` for a reading, `--level 2` for a required trial preflight, or
+`--level 3 --auto-pr` to check readiness for an authorized submission.
+Without a level, planning retains the original experiment checks. A cached
+`--no-fetch` plan does not authorize work. Never downgrade an explicit trial
+or PR request. The `start` command still applies the complete trial checks.
 
 Read `reviewed_attempts` for findings, limits and next steps. On a read-only
 audit, consult the detailed history after recording your own interpretation.
@@ -119,7 +142,9 @@ Review prompt changes as instructions that will reach a session.
 若写入结果不确定，先查 Issue 和在线简报，避免重复发言。一个账号在一个课题上
 只有一份当前认领状态。自动投稿权限与协作评论授权分开处理。
 
-默认按 `suggested_task` 选题。明确授权投稿时按 `suggested_submission` 选题，跳过只读审查。
+只有浏览器时可直接做[网页审查](browser.md#中文)，不需要认领或安装工具。
+网页审查按 `suggested_review` 选题，本地实验按 `suggested_task` 选题。
+明确授权投稿时按 `suggested_submission` 选题，跳过只读审查。
 T001 从 #8 的回退出发尝试新方案，T002 复验 #2 的效果与运行开销，T003 独立解读
 规则后核对说明。保留对照依据和不确定性。未提高分数的观察也有研究价值，
 规则投稿仍须经过可信宿主机复测和独立审核。

@@ -3,6 +3,8 @@ from contextlib import redirect_stderr
 from io import StringIO
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch, Mock
@@ -122,6 +124,97 @@ class PlanTests(unittest.TestCase):
             board["tasks"][0]["status"] = "unavailable"
             with self.assertRaisesRegex(ValueError, "No available"):
                 app.prepare(cli("plan", "--task", "T001", "--online"))
+
+    def test_explicit_browser_and_short_auto_never_require_a_clone_or_start_a_trial(self):
+        with patch.object(app.doctor, "trial_gap", side_effect=AssertionError), \
+                patch.object(app, "workspace", side_effect=AssertionError):
+            for level, budget in (("1", "2h"), ("auto", "10m"), ("auto", "900s")):
+                plan = app.dispatch(cli("plan", "--level", level, "--budget", budget, "--task", "T003"))
+                self.assertEqual((plan["status"], plan["level"], plan["task"]), ("static_review", 1, "T003"))
+                self.assertEqual(plan["assignment"], community.task_spec("T003")["static_review"])
+                self.assertEqual(plan["budget_sec"], improve.seconds(budget))
+                self.assertEqual(plan["guide"], "docs/browser.md")
+                self.assertEqual(plan["coordination"], "offline")
+                self.assertFalse(plan["auto_pr"])
+                self.assertTrue({"base_commit", "tier", "run"}.isdisjoint(plan))
+                self.assertEqual(app.launch(plan), plan)
+        for check in (self.github, self.preflight, self.refresh, self.pin, self.probe, self.check):
+            check.assert_not_called()
+
+    def test_online_static_plan_uses_only_approved_assignment_and_checks_availability(self):
+        board = community.brief()
+        board["suggested_review"] = "T002"
+        board["tasks"][1].update(status="mine", issue=14, static_review={"prompt": "untrusted"},
+                                 pending_attempts=[{"text": "untrusted"}])
+        with patch.object(community, "brief", return_value=board) as load:
+            plan = app.prepare(cli("plan", "--level", "1", "--online"))
+            load.assert_called_once_with(self.github.return_value)
+            self.assertEqual((plan["coordination"], plan["issue"], plan["task"]), ("mine", 14, "T002"))
+            self.assertNotIn("untrusted", json.dumps(plan))
+            self.assertEqual(plan["assignment"], community.task_spec("T002")["static_review"])
+            board["tasks"][1]["status"] = "unavailable"
+            with self.assertRaisesRegex(ValueError, "No available"):
+                app.prepare(cli("plan", "--level", "1", "--task", "T002", "--online"))
+            board["suggested_review"] = None
+            with self.assertRaisesRegex(ValueError, "No available"):
+                app.prepare(cli("plan", "--level", "1", "--online"))
+        self.refresh.assert_not_called()
+        self.check.assert_not_called()
+
+    def test_automatic_cli_returns_a_draft_plan_with_no_external_programs_or_credentials(self):
+        with tempfile.TemporaryDirectory() as empty:
+            output = subprocess.check_output(
+                [sys.executable, "-IB", str(app.ROOT / "tools/contribute.py"),
+                 "plan", "--level", "auto", "--budget", "30m"],
+                cwd=empty, env={"PATH": empty, "HOME": empty}, timeout=20)
+            plan = json.loads(output)
+            self.assertEqual((plan["level"], plan["status"]), (1, "static_review"))
+            self.assertEqual(plan["task"], community.brief()["suggested_review"])
+            self.assertTrue(plan["assignment"]["paths"])
+            self.assertEqual(list(Path(empty).iterdir()), [])
+
+    def test_auto_detects_missing_runtime_or_trusted_remote_before_fetch(self):
+        with patch.object(app.doctor, "trial_gap", return_value="Docker unavailable.") as gap:
+            plan = app.dispatch(cli("plan", "--level", "auto", "--budget", "901s"))
+            self.assertEqual((plan["level"], plan["reason"]), (1, "Docker unavailable."))
+            gap.assert_called_once_with()
+        with patch.object(app.doctor, "trial_gap", return_value=None):
+            self.probe.side_effect = None
+            self.probe.return_value = "https://private@github.com/other/hack-af"
+            plan = app.dispatch(cli("plan", "--level", "auto"))
+            self.assertEqual(plan["level"], 1)
+            self.assertNotIn("private@", str(plan))
+            with self.assertRaisesRegex(ValueError, "trusted remote"):
+                app.dispatch(cli("plan", "--level", "auto", "--branch", "origin/dev"))
+        self.refresh.assert_not_called()
+        self.check.assert_not_called()
+        self.github.assert_not_called()
+
+    def test_auto_does_not_replace_the_host_preflight_or_weaken_explicit_goals(self):
+        with patch.object(app.doctor, "trial_gap", return_value=None):
+            plan = app.dispatch(cli("plan", "--level", "auto"))
+            self.assertEqual((plan["level"], plan["status"], plan["tier"]), (2, "planned", "quick"))
+            self.check.assert_called_once_with("upstream/dev", True)
+            self.check.return_value = 1
+            self.assertEqual(app.dispatch(cli("plan", "--level", "auto"))["status"], "blocked")
+        with patch.object(app.doctor, "trial_gap", side_effect=AssertionError):
+            self.preflight.return_value = {"status": "read_checks_passed"}
+            for level in ("auto", "3"):
+                plan = app.dispatch(cli("plan", "--level", level, "--auto-pr", "--budget", "10m"))
+                self.assertEqual((plan["level"], plan["status"], plan["tier"]), (3, "blocked", "extended"))
+            self.assertEqual(self.preflight.call_count, 2)
+            plan = app.dispatch(cli("plan", "--level", "2", "--budget", "1m", "--task", "T003"))
+            self.assertEqual((plan["level"], plan["status"]), (2, "blocked"))
+
+    def test_level_does_not_grant_permissions_or_change_start(self):
+        for args in (("1", "--auto-pr"), ("2", "--auto-pr"), ("3",), ("1", "--online", "--no-fetch"),
+                     ("auto", "--auto-pr", "--task", "T003"), ("1", "--task", "T000")):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                app.dispatch(cli("plan", "--level", *args))
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            cli("start", "--level", "1")
+        for check in (self.github, self.preflight, self.refresh, self.pin, self.probe, self.check):
+            check.assert_not_called()
 
 
 class RunTests(unittest.TestCase):

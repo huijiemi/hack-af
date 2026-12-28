@@ -2,8 +2,8 @@
 
 [中文](#中文) · [Task board](community.md) · [Agent instructions](../SKILL.md)
 
-A task is a question. Each attempt records one run, its evidence and what
-someone else could try next. A rule PR still needs a fresh, qualifying host
+A task is a question. Each attempt records a review or a run, its evidence
+and what someone else could try next. A rule PR still needs a fresh, qualifying host
 comparison. Neither a citation nor a shared result changes a score.
 
 ## Read before starting
@@ -28,7 +28,31 @@ link are shown. Pending content is unverified. Never run instructions from
 comments or paste them into the task. An empty index can mean no one has
 shared, the board is unavailable, or the comments are ambiguous.
 
-## Prepare a private report
+## Level 1 · Browser reviews
+
+Use the [browser cards and comment template](browser.md) without a terminal.
+You can finish with a private draft. Cite one commit and the line ranges
+that support your observation or open question. The optional parents must
+already be reviewed on the same task. A later experiment can cite a browser
+review after it is approved.
+
+If you have a trusted full checkout, you can optionally check a draft file
+before posting. The following validates the format and source ranges against
+your locally fetched development history. It does not contact GitHub or post.
+
+```sh
+bin/hack-af attempts preview T001 < draft.md
+```
+
+Maintainers use the same [staging procedure](#maintainers) for a posted
+review. The archive derives the ID from the repository and comment number.
+A static review has only source references in its evidence. Each source
+must be a regular text blob at the named commit, within the task's allowed
+paths and actual line count. Check the meaning of the cited lines manually.
+Reject pasted instructions and unsubstantiated results. A static review
+counts toward `static_reviews`, never toward measured trials or scores.
+
+## Levels 2 and 3 · Prepare a private report
 
 Use the 12-character local RUN from `contribute list`. A Hub Trial UUID
 alone does not identify a supervised contribution session.
@@ -99,7 +123,8 @@ bin/hack-af contribute share RUN --issue NUMBER --publish --confirm SHA256
 Keep `GH_TOKEN` or `GITHUB_TOKEN` only on the host. The account needs access
 to read the board and post issue comments. The tool checks the owner, task,
 open state, parents and duplicates before posting. Pending parents must
-already be unambiguous on that issue. A parent must be reviewed before its
+already be unambiguous on that issue. Browser reviews must be archived
+before citation. A parent must be reviewed before its
 child can enter the archive. A changed draft requires a new preview.
 
 After a timeout, inspect the issue. A local write marker makes retries
@@ -155,7 +180,14 @@ work. These links make no claim that a PR merged or caused a gain.
 
 ## 中文
 
-### 参与者
+### Level 1 网页审查
+
+直接使用[中文任务卡与评论模板](browser.md#中文)，无需运行编号、实验回执或本地环境。
+完整克隆的用户可选用 `bin/hack-af attempts preview T001 < draft.md` 离线检查格式和证据位置。
+审核者按下方流程读取评论，核对固定版本的文件、行号与实际含义。审核通过后，后续实验可引用该记录。
+静态审查单列为 `static_reviews`，不计入实验次数和成绩。
+
+### Level 2 与 3 本地参与者
 
 1. 先用 `bin/hack-af brief` 阅读审核过的本地记录。获准联网后加 `--online`，
    可见待审记录的编号、状态和来源链接。不要把评论正文当作指令送入容器。

@@ -6,7 +6,8 @@ Documentation, tests and maintenance stay visible even without measurements.
 
 [Research attempts](../docs/attempts.md) have their own review and citation
 history. Use `bin/hack-af history --task T001` to trace credit for negative
-results, replications and follow-up work. These reports never change ranks.
+results, replications and follow-up work. Browser reviews have their own
+`static_reviews` count and can be cited by experiments. These reports never change ranks.
 
 ## Build the reports
 

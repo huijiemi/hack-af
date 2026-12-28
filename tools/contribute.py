@@ -1,4 +1,4 @@
-"""One bounded contribution from the current agent, using the project's local Harbor trial."""
+"""Plan a browser review or supervise one bounded contribution in local Harbor."""
 from __future__ import annotations
 
 import argparse
@@ -25,6 +25,7 @@ from tools import session_client, session_supervisor as supervisor
 PROJECT = publish_preflight.UPSTREAM
 RUN_ID = re.compile(r"[0-9a-f]{12}")
 ACTIVE = {"starting", "ready", "reviewing"}
+SHORT_BUDGET = 15 * 60
 
 
 def options():
@@ -39,6 +40,10 @@ def options():
     shared.add_argument("--online", action="store_true", help="Include live GitHub coordination (read only)")
     plan = sub.add_parser("plan", parents=[shared], allow_abbrev=False, help="Check dependencies and select work without starting")
     plan.add_argument("--no-fetch", action="store_true", help="Inspect a cached snapshot only")
+    plan.add_argument("--level", choices=("auto", "1", "2", "3"),
+                      help="auto selects a browser review for short budgets or missing tools. "
+                           "1 reviews in the browser, 2 plans a trial, 3 requires --auto-pr. "
+                           "Omit for the existing trial preflight.")
     sub.add_parser("start", parents=[shared], allow_abbrev=False, help="Start or reconnect to one supervised local session")
     sub.add_parser("list", help="List local runs and their states")
     for action, help_text in (("status", "Check progress and host review"),
@@ -87,13 +92,55 @@ def refresh(branch):
         raise ValueError("Cannot fetch the trusted dev branch. Check Git access. No trial started.") from None
 
 
+def _select(args, suggestion):
+    board = community.brief(improve_publish.GitHub() if args.online else None)
+    chosen = args.task or board[suggestion]
+    item = next((row for row in board["tasks"] if row["id"] == chosen), None)
+    if item is None or item["status"] == "unavailable":
+        raise ValueError("No available task matches the request. Run hack-af brief to choose another.")
+    return item
+
+
+def _static_plan(args, reason):
+    item = _select(args, "suggested_review")
+    task = item["id"]
+    assignment = community.task_spec(task).get("static_review")
+    if not assignment:
+        raise ValueError("This task has no browser review. Choose another with hack-af brief.")
+    return dict(level=1, status="static_review", reason=reason, task=task, assignment=assignment,
+                coordination=item["status"], issue=item["issue"], budget_sec=args.budget,
+                auto_pr=False, guide="docs/browser.md",
+                next="Pin one dev commit on GitHub, cite permanent line links and prepare a private draft.")
+
+
 def prepare(args):
     cached = getattr(args, "no_fetch", False)
     if cached and (args.action != "plan" or args.auto_pr or args.online):
         raise ValueError("Cached planning cannot use GitHub or authorize submission")
+    level = getattr(args, "level", None)
+    if level in ("1", "2") and args.auto_pr:
+        raise ValueError("Levels 1 and 2 cannot use --auto-pr")
+    if level == "3" and not args.auto_pr:
+        raise ValueError("Level 3 requires separate submission authorization with --auto-pr")
     if args.task and community.task_spec(args.task)["kind"] == "review" and args.auto_pr:
         raise ValueError("Read-only audit. Use a local run without --auto-pr or select another task.")
-    branch = official(args.branch)
+    if args.branch is not None:
+        dev_branch.ref(args.branch, for_pr=True)
+    if level == "1":
+        return _static_plan(args, "Browser review requested.")
+    automatic = level == "auto" and not args.auto_pr
+    if automatic:
+        if args.budget <= SHORT_BUDGET:
+            return _static_plan(args, "The time budget is at most 15 minutes.")
+        reason = doctor.trial_gap()
+        if reason:
+            return _static_plan(args, reason)
+    try:
+        branch = official(args.branch)
+    except ValueError:
+        if automatic and args.branch is None:
+            return _static_plan(args, "No trusted upstream remote was found.")
+        raise
     if not cached:
         refresh(branch)
     base = improve.pin(ROOT, branch, True, None)
@@ -108,12 +155,10 @@ def prepare(args):
     if args.auto_pr:
         github = publish_preflight.inspect(ROOT, main=branch, base=base)
         failed = failed or github["status"] not in ("read_checks_passed", "fork_creation_possible")
-    board = community.brief(improve_publish.GitHub() if args.online else None)
-    chosen = args.task or board["suggested_submission" if args.auto_pr else "suggested_task"]
-    item = next((row for row in board["tasks"] if row["id"] == chosen), None)
-    if item is None or item["status"] == "unavailable":
-        raise ValueError("No available task matches the request. Run hack-af brief to choose another.")
+    item = _select(args, "suggested_submission" if args.auto_pr else "suggested_task")
+    chosen = item["id"]
     return dict(status="blocked" if failed else ("cached" if cached else "planned"),
+                level=3 if args.auto_pr else 2,
                 branch=branch, base_commit=base, agent="session", task=chosen,
                 assignment=community.task_prompt(chosen), coordination=item["status"], issue=item["issue"],
                 budget_sec=args.budget, tier="extended" if args.auto_pr else "quick",

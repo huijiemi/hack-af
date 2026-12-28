@@ -2,6 +2,11 @@
 
 [中文指南](improve.zh-CN.md)
 
+For a read-only contribution, follow the [browser guide](browser.md). A
+trusted local checkout can also suggest a level with
+`bin/hack-af contribute plan --level auto --budget 30m`. A static review
+finishes with a draft. Use the steps below for an actual trial.
+
 Each trial starts from a fixed `dev` commit. An agent tries one interpretable change,
 records its experiments and hands back a candidate. A separate verifier and
 the community evaluator each rerun both versions. Maintainers decide what

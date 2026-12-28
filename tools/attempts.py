@@ -84,12 +84,16 @@ def _line(text):
             "Use short plain text. Remove credentials, private identifiers, paths, links and markup.")
 
 
-def validate(record, *, archived=False, draft=False):
+def validate_parents(record):
+    parents = record["parent_attempts"]
+    require(isinstance(parents, list) and len(parents) <= 8 and all(map(valid_id, parents))
+            and len(set(parents)) == len(parents) and record.get("attempt_id") not in parents,
+            "Expected up to eight distinct parent attempts")
+
+
+def _experiment(record, draft):
     from tools import community
 
-    require(isinstance(record, dict)
-            and set(record) == FIXED | NOTES | (SOURCE if archived else set()),
-            "Unexpected or missing attempt fields")
     require(type(record["format"]) is int and record["format"] == 1
             and valid_id(record["attempt_id"]) and isinstance(record["task"], str)
             and improve_contract._oid(record["base_commit"]))
@@ -101,10 +105,7 @@ def validate(record, *, archived=False, draft=False):
         allowed.update(("partial_result", "inconclusive", "replication"))
     require(isinstance(record["status"], str) and record["status"] in allowed,
             "Attempt status disagrees with the recorded measurement")
-    parents = record["parent_attempts"]
-    require(isinstance(parents, list) and len(parents) <= 8 and all(map(valid_id, parents))
-            and len(set(parents)) == len(parents) and record["attempt_id"] not in parents,
-            "Expected up to eight distinct parent attempts")
+    validate_parents(record)
     if not draft or record["hypothesis"] != "":
         _line(record["hypothesis"])
     for field in TEXT_LISTS:
@@ -113,6 +114,22 @@ def validate(record, *, archived=False, draft=False):
                 f"Complete {field} with one to six short observations before sharing")
         for text in lines:
             _line(text)
+
+
+def validate(record, *, archived=False, draft=False):
+    from tools import static_review
+
+    require(isinstance(record, dict), "Expected a research record")
+    if record.get("kind") == "static_review":
+        require(archived and not draft
+                and set(record) == static_review.FIELDS | SOURCE | {"attempt_id"}
+                and record["attempt_id"] == static_review.identifier(record["comment"]),
+                "Static review fields or comment identity mismatch")
+        static_review.validate(record)
+    else:
+        require(set(record) == FIXED | NOTES | (SOURCE if archived else set()),
+                "Unexpected or missing attempt fields")
+        _experiment(record, draft)
     if archived:
         for key in ("issue", "comment", "author_id"):
             number(record[key])
@@ -132,7 +149,7 @@ def source_order(row):
 def ordered(records):
     """Validate identities and the complete attribution graph before exposing any records."""
     index = {}
-    sources, trials = set(), set()
+    sources, trials, reviews = set(), set(), set()
     for record in records:
         validate(record, archived=True)
         key = record["attempt_id"]
@@ -140,6 +157,11 @@ def ordered(records):
                 "Duplicate attempt or GitHub source")
         index[key] = record
         sources.add(record["comment"])
+        if record.get("kind") == "static_review":
+            content = encode({k: v for k, v in record.items() if k not in SOURCE | {"attempt_id"}})
+            review = (record["author_id"], sha256(content).digest())
+            require(review not in reviews, "Duplicate static review from the same contributor")
+            reviews.add(review)
         if "trial_id" in record["evidence"]:
             trial = record["evidence"]["trial_id"]
             require(trial not in trials, "A measured Trial may be credited only once")
@@ -177,17 +199,23 @@ def body(record):
 
 def from_comment(comment, task, issue):
     """Only the GitHub response can supply identity, time and source. Ignore edited prose."""
-    from tools import community
+    from tools import community, static_review
 
     try:
         text = comment["body"]
-        if (not isinstance(text, str) or not text.startswith(MARK) or len(text) > LIMIT + 512
+        if (not isinstance(text, str) or len(text) > LIMIT + 512
                 or comment["issue_url"] != f"https://api.github.com/{community.ISSUES}/{issue}"
                 or comment["created_at"] != comment["updated_at"]):
             return None
-        data = text.split(FENCE + "json\n", 1)[-1].removesuffix(FENCE)
-        record = decode(data.encode())
-        if body(record) != text or record["task"] != task:
+        if text.startswith(MARK):
+            data = text.split(FENCE + "json\n", 1)[-1].removesuffix(FENCE)
+            record = decode(data.encode())
+            if body(record) != text or record["task"] != task:
+                return None
+        elif text.lstrip("\r\n").startswith(static_review.HEADING):
+            record = static_review.parse(text, task)
+            record["attempt_id"] = static_review.identifier(comment["id"])
+        else:
             return None
         row = dict(record, issue=issue, comment=comment["id"], contributor=comment["user"]["login"],
                    author_id=comment["user"]["id"], created_at=comment["created_at"])
@@ -202,7 +230,11 @@ def summary(record, *, pending=False):
     from tools.trial_links import PROJECT
 
     fields = ["attempt_id", "author_id", "status", "base_commit", "created_at", "parent_attempts"]
+    if record.get("kind") == "static_review":
+        fields.append("kind")
     if not pending:
-        fields += ["contributor", "hypothesis", *TEXT_LISTS, "evidence"]
+        fields += ["contributor", "hypothesis", "findings", "limitations", "next_steps", "evidence"]
+        if "experiments" in record:
+            fields.append("experiments")
     source = f"https://github.com/{PROJECT}/issues/{record['issue']}#issuecomment-{record['comment']}"
     return {**{key: record[key] for key in fields}, "source": source}

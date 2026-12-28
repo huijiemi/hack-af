@@ -6,6 +6,12 @@ and propose one change that another contributor can understand, reproduce
 and revert. Explain the hypothesis, compare against the unchanged code and
 report where the change fails.
 
+Have only a browser or a few minutes? With repository access, follow the
+[browser review guide](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/browser.md)
+to check a claim and leave a draft for the next investigator. A static review
+requires no installation or Harbor run. The trial instructions below apply
+to experiments.
+
 [中文贡献指南](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/improve.zh-CN.md)
 · [Contributor guide](https://github.com/zhoubay/hack-af/blob/@BASE@/CONTRIBUTING.md)
 
@@ -59,7 +65,10 @@ Inside the sandbox, run `python -IB /opt/af/history.py --rule R005` to
 inspect earlier work without a GitHub token.
 Use `python -IB /opt/af/history.py --task T001` for reviewed attempts,
 including negative findings and follow-up credits. Substitute the selected
-task ID. [Research handoffs](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/attempts.md)
+task ID. Contributor totals list `static_reviews` separately from session
+`attempts`. Cite any earlier review you build on. For T003, write your own
+reading of the source before opening past reviews.
+[Research handoffs](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/attempts.md)
 can be prepared on the host for local `contribute` sessions.
 
 ## Hand off a local trial to GitHub
@@ -94,6 +103,9 @@ release or generate a new trial from the current upstream. Never edit
 
 ## 中文说明
 
+如果只有浏览器或几分钟时间，有仓库访问权限即可按[网页审查指南](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/browser.md)
+核对一项主张并撰写草稿，无需安装软件或运行 Harbor。
+
 本任务从 `dev` 提交 `@SHORT@` 出发，邀请贡献者通过 AI 提出一条可解释、可复测、可撤销的规则改动。
 先用 Oracle 核对原样提交，再开展模型实验。任务使用 12 对开发样本初筛，只导出提案。
 在可信宿主机上独立复测、审核差异后，再按贡献指南决定是否投稿。`dev` 更新后需使用相应的新快照。
@@ -101,6 +113,8 @@ release or generate a new trial from the current upstream. Never edit
 再按[中文试验指南](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/trials.md#中文)独立复测。
 在任务内使用 `python -IB /opt/af/history.py --experiments` 查阅未计榜的实验记录。
 用 `--task T001` 查询审核过的研究、负向结果和后续引用。请把 T001 换成所选题号。
+静态审查次数 `static_reviews` 与研究会话次数 `attempts` 分开统计。后续实验可以引用启发它的审查记录。
+T003 请先写下独立的源码解读，再查阅前人的意见。
 本地 `contribute` 会话可以在宿主机准备[研究接力报告](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/attempts.md#中文)。
 正式盲评与社区开发分开进行。
 

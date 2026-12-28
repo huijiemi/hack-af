@@ -19,7 +19,7 @@ PROJECT = trial_links.PROJECT
 OWNER = PROJECT.split("/")[0]
 ISSUES = f"repos/{PROJECT}/issues"
 TASKS = ROOT / "records/tasks.json"
-TASKS_SHA256 = "157b7ca2423d85418a3f857acaaa234d35479af25c4cfffeeb1fa2e1cd4a5401"
+TASKS_SHA256 = "21f15778f70c26fb71f04a8f4aba23792e969a062ee6896c30966aee0125c0eb"
 TTL = timedelta(hours=1)
 RENEW_WINDOW = timedelta(minutes=15)
 ACTIONS = {
@@ -65,6 +65,8 @@ def issue_body(task):
     return "\n".join([
         f"## {row['title']}", "", row["prompt"], "",
         "## How to participate", "",
+        f"For a browser-only review, see the [task cards](https://github.com/{PROJECT}/blob/dev/docs/browser.md). "
+        "Use the static review template and keep your draft private until sharing is authorized.", "",
         f"Run `bin/hack-af brief --online` to check for other attempts on `{task}`. "
         "Parallel approaches and independent replications are welcome.",
         f"Use `bin/hack-af claim {task}` to preview a coordination comment. "
@@ -191,9 +193,11 @@ def brief(client=None, *, now=None):
     priorities = ("mine", "available", "seed", "offline", "active")
     ranked = [task for status in priorities for task in tasks if tasks[task]["status"] == status]
     submission = next((task for task in ranked if tasks[task]["kind"] != "review"), None)
+    review = next((task for task in ranked if tasks[task].get("static_review")), None)
     return {"project": PROJECT, "mode": "offline" if client is None else "online",
             "tasks": list(tasks.values()), "open_prs": prs,
-            "suggested_task": ranked[0] if ranked else None, "suggested_submission": submission}
+            "suggested_task": ranked[0] if ranked else None, "suggested_submission": submission,
+            "suggested_review": review}
 
 
 def claim(task, *, issue=None, action="claim", client=None, now=None):

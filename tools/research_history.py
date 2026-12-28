@@ -86,13 +86,22 @@ def _attempts(commits):
             continue
         row = {key: record[key] for key in (
             "attempt_id", "task", "base_commit", "contributor", "author_id", "issue", "comment",
-            "created_at", "parent_attempts", "status", "hypothesis", "experiments", "findings",
+            "created_at", "parent_attempts", "status", "hypothesis", "findings",
             "limitations", "next_steps")}
-        measurements = record["evidence"]
-        row["evidence"] = {key: measurements[key] for key in (
-            "evaluation_tier", "result", "candidate_commit", "patch_sha256", "task_digest",
-            "base_score", "candidate_score", "base_valid_rate", "candidate_valid_rate",
-            "delta", "total_cases", "wins", "ties", "losses", "pr") if key in measurements}
+        if record.get("kind") == "static_review":
+            # The references point to the review's own baseline. Never copy the
+            # source text, follow a link or attribute a cited result to the reader.
+            row["kind"] = "static_review"
+            row["evidence"] = {"references": [
+                {key: ref[key] for key in ("path", "start", "end")}
+                for ref in record["evidence"]["references"]]}
+        else:
+            row["experiments"] = record["experiments"]
+            measurements = record["evidence"]
+            row["evidence"] = {key: measurements[key] for key in (
+                "evaluation_tier", "result", "candidate_commit", "patch_sha256", "task_digest",
+                "base_score", "candidate_score", "base_valid_rate", "candidate_valid_rate",
+                "delta", "total_cases", "wins", "ties", "losses", "pr") if key in measurements}
         records.append(dict(row, ranked=False))
         visible.add(row["attempt_id"])
     return records

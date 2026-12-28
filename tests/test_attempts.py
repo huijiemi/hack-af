@@ -231,6 +231,28 @@ class HandoffTests(unittest.TestCase):
         self.assertNotIn("本轮观察", str(community.brief()))
         self.assertIn("本轮观察", str(research_history._attempts({"a"*40})))
 
+    def test_experiments_can_cite_browser_reviews_only_after_archival(self):
+        text = """### hack-af static review v1
+- Task: T001
+- Status: observation
+- Question: Does the evidence support this comparison?
+- Source: https://github.com/zhoubay/hack-af/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/records/experiments/pr-8.json#L17-L25
+- Finding: One panel is smaller.
+- Limit: No new measurement.
+- Next: Verify both sets of inputs."""
+        source = self.gh.comment(15, text)
+        key = attempts.from_comment(source, "T001", 15)["attempt_id"]
+        self.start(2)
+        self.complete(key)
+        with self.assertRaisesRegex(ValueError, "parent"):
+            self.post()
+        self.assertFalse(self.gh.writes)
+        with patch.object(archive.static_review, "verify_sources") as check:
+            self.review(source["id"])
+            check.assert_called()
+            child = self.review(self.post()["comment"])
+        self.assertEqual(child["parent_attempts"], [key])
+
     def test_unreviewed_citations_and_parent_integrity(self):
         self.start()
         first = self.complete()
