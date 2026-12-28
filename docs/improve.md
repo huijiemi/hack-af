@@ -49,9 +49,17 @@ the selected branch has moved. Use `--branch dev` for a local branch.
 read `main` for historical reproduction. PR preflight and publication require
 a `dev` baseline.
 
-The [Harbor Hub task](https://hub.harborframework.com/tasks/zhoubay/hack-af-improve)
-at revision `@1` captures commit `7e23f76`. It stays fixed when GitHub changes.
-After `dev` advances, generate a new snapshot as above for current proposals.
+Each [Harbor Hub task](https://hub.harborframework.com/tasks/zhoubay/hack-af-improve)
+revision is fixed. For example, `@1` replays `7e23f76`. Use the tag for your
+fetched `dev` commit to avoid starting a paid trial from a stale baseline.
+
+```bash
+base=$(git rev-parse "$branch") &&
+harbor run --task "zhoubay/hack-af-improve@0.1.0-g$base" --agent oracle --dry-run --skip-credential-checks
+```
+
+If that tag is missing or inaccessible, build locally as above.
+[Maintainer instructions](hub-sync.md) describe automatic publication and recovery.
 
 The trusted CLI checkout supplies task code and the checksum-verified kit.
 The selected commit supplies the predictor, catalog, selected documentation
@@ -206,9 +214,12 @@ bin/hack-af preflight --branch "$branch"
 
 In a fork use `bin/hack-af preflight --branch upstream/dev` after fetching
 upstream. `read_checks_passed` confirms GitHub reads, a matching `dev` commit
-and a reported push role on the target repository. `unverified` means the
-write was never attempted. `null` means no answer was obtained. A
-`blocked` result includes a reason to check before proceeding.
+and a reported push role on the target repository. First-time contributors may
+see `fork_creation_possible` and exit code 0. No personal fork was visible.
+A public upstream must allow forks and a private upstream must explicitly
+report `allow_forking: true`. Only `--auto-pr` can attempt creation.
+`unverified` means no write was attempted. `null` means no answer was obtained.
+A `blocked` result includes a reason to check before proceeding.
 
 The next command performs a fresh host evaluation. **It may create a fork,
 push a branch and open a real PR against `zhoubay/hack-af:dev`** if the
@@ -229,8 +240,10 @@ commit. GitHub receives the commit and a host-generated summary. The raw
 experiment notes and transcripts stay local.
 
 The publisher checks the patch digest, parent, live upstream `dev` and topic
-branch. It can reuse the same open PR. Inspect remote state after a network
-failure or an update to `dev`. A branch or PR may already exist.
+branch. It searches all PR targets and states for that branch. Only a single
+matching open PR targeting `dev` can be reused. If a maintainer retargeted,
+closed or updated it, or the branch has multiple PRs, inspect the history
+before retrying. Never overwrite a manually synchronized branch.
 Actions evaluates the proposed merge again. A maintainer reviews white-box
 compliance, sources and regressions. Only the official `dev` branch can be
 proposed for [release to `main`](branch-policy.md).

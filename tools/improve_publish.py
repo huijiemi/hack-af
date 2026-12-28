@@ -60,7 +60,10 @@ class GitHub:
                 return None
             if response.status not in (200, 201, 202):
                 raise PublishError(f"GitHub {method} {path} returned HTTP {response.status}.")
-            return json.loads(response.read())
+            payload = json.loads(response.read())
+            if missing and payload is None:
+                raise PublishError("Only HTTP 404 can indicate a missing GitHub resource.")
+            return payload
         except (OSError, http.client.HTTPException, ValueError):
             raise PublishError(f"GitHub {method} {path} failed. Check access and retry.") from None
         finally:
@@ -95,13 +98,15 @@ def _tip(client, repo, branch, *, missing=False):
     return result["object"]["sha"]
 
 
-def _head_repo(client, upstream, login):
+def _head_repo(client, upstream, login, *, create):
     owner, name = upstream.split("/")
     if owner.lower() == login.lower():
         return upstream
     target = f"{login}/{name}"
     fork = client.api("repos/" + target, missing=True)
     if fork is None:
+        if not create:
+            raise PublishError("The prior PR's fork is missing. Inspect it before retrying.")
         client.api(f"repos/{upstream}/forks", {"default_branch_only": True})
         for delay in (1, 2, 4, 8):
             time.sleep(delay)
@@ -187,11 +192,18 @@ def _submit(client, temp, review, upstream, agent):
         raise PublishError("Expected a GitHub user login.")
     title, body = _proposal(review, agent, login)
     check_dev()
-    head_repo = _head_repo(client, upstream, login)
     head = f"{login}:{branch}"
-    prior = client.api(pulls + "?" + urlencode({"head": head, "base": dev_branch.TARGET, "state": "all"}))
-    if not isinstance(prior, list) or len(prior) > 1:
-        raise PublishError("Unexpected results looking up the PR. Check it manually.")
+
+    def history():
+        # Filtering by base would hide retargeted PRs. Two matches already block reuse.
+        query = urlencode({"head": head, "state": "all", "per_page": 2})
+        matches = client.api(pulls + "?" + query)
+        if not isinstance(matches, list) or len(matches) > 1:
+            raise PublishError("Unexpected results looking up the PR. Check it manually.")
+        return matches
+
+    prior = history()
+    head_repo = _head_repo(client, upstream, login, create=not prior)
     tip = _tip(client, head_repo, branch, missing=True)
     if tip is None and not prior:
         check_dev()
@@ -200,6 +212,9 @@ def _submit(client, temp, review, upstream, agent):
     if tip != candidate:
         raise PublishError("The topic branch changed or disappeared. Refusing to overwrite it.")
     check_dev()
+    if not prior:
+        # Another publisher may have finished while we prepared or checked the branch.
+        prior = history()
     pr = prior[0] if prior else client.api(pulls, {
         "base": dev_branch.TARGET, "head": branch if head_repo == upstream else head,
         "title": title, "body": body, "maintainer_can_modify": False,

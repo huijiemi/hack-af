@@ -33,7 +33,14 @@ cat build/start/hack-af-improve/environment/base.json
 
 核对 `base_commit` 与自检输出的提交号是否相同。每次运行使用新的输出目录。后续命令默认刷新远端分支。离线复现时加 `--no-fetch`，要求分支保持在指定版本时加 `--base <完整提交号>`。本地分支可用 `--branch dev`。`--main` 仍可作为 `--branch` 的别名。自检和本地实验可以指定 `main` 复现历史版本，投稿预检和自动 PR 只接受 `dev` 基线。
 
-[Harbor Hub 社区任务](https://hub.harborframework.com/tasks/zhoubay/hack-af-improve)的修订版 `@1` 固定在 `7e23f76`，不会随 GitHub 分支更新。`dev` 前移后，按上方命令生成新快照再投稿。
+[Harbor Hub 社区任务](https://hub.harborframework.com/tasks/zhoubay/hack-af-improve)每个修订版对应一个固定提交。例如 `@1` 可用来复现 `7e23f76`。启动付费试验前，先按刚抓取的 `dev` 完整提交号检查对应标签，避免误用旧基线。
+
+```bash
+base=$(git rev-parse "$branch") &&
+harbor run --task "zhoubay/hack-af-improve@0.1.0-g$base" --agent oracle --dry-run --skip-credential-checks
+```
+
+标签还不存在或无权访问时，可按上方命令在本地生成。维护者可查看[自动同步与恢复说明](hub-sync.md)。
 
 可信的工具仓库提供任务代码和校验过的开发套件。指定提交提供预测程序、规则目录、部分说明及预留测试文件名。未提交的规则修改和 Git 历史不会进入快照。
 
@@ -120,7 +127,7 @@ fi
 bin/hack-af preflight --branch "$branch"
 ```
 
-使用 fork 时，先抓取上游，再执行 `bin/hack-af preflight --branch upstream/dev`。返回 `read_checks_passed` 表示读取成功、`dev` 提交号相符且账号在目标仓库有推送角色。`unverified` 说明没有尝试写入，`null` 说明尚无结论，均不能证明令牌能否写入。若返回 `blocked`，先查看 `reason`。
+使用 fork 时，先抓取上游，再执行 `bin/hack-af preflight --branch upstream/dev`。返回 `read_checks_passed` 表示读取成功、`dev` 提交号相符且账号在目标仓库有推送角色。首次投稿未发现个人 fork 时，若公开上游未禁用 fork，或私有上游明确允许 fork，预检返回 `fork_creation_possible` 并以 0 退出。此时预检没有创建 fork，也未确认写权限，只有显式启用 `--auto-pr` 后才会尝试创建。`unverified` 说明没有尝试写入，`null` 说明尚无结论，均不能证明令牌能否写入。若返回 `blocked`，先查看 `reason`。
 
 下方命令会在宿主机重新复测第 4 步的提案。**满足条件时可能创建 fork、推送分支并向 `zhoubay/hack-af` 的 `dev` 提交真实 PR**。
 
@@ -130,6 +137,6 @@ hack-af improve --branch "$branch" --proposal "${proposal:?Recheck one proposal 
 
 要让一次自主试验在满足条件后直接投稿，也可以在第 3 步 Terminus 2 的命令中加 `--auto-pr`。
 
-自动 PR 默认用 100 条公开样本重测，也可选 `--tier full` 使用全部 1,000 条。12 条初筛、静态检查、持平、退步和有效性失败均不能单独触发投稿。命令核对补丁、父提交、上游 `dev` 和投稿分支。`dev` 已更新时重新发起实验。重复提交相同候选会复用已有开放 PR。遇到网络中断请先检查远端分支和 PR。若在推送后 `dev` 更新，远端可能已留下分支或 PR。
+自动 PR 默认用 100 条公开样本重测，也可选 `--tier full` 使用全部 1,000 条。12 条初筛、静态检查、持平、退步和有效性失败均不能单独触发投稿。命令核对补丁、父提交、上游 `dev` 和投稿分支。`dev` 已更新时重新发起实验。投稿器查询该候选分支在所有目标分支上的全部状态。只有历史中存在唯一一个完全匹配且仍投向 `dev` 的开放 PR 才会复用。已改投、已关闭、有多条历史或分支被人工同步时，先核对历史，不要覆盖原分支。遇到网络中断请先检查远端分支和 PR。若在推送后 `dev` 更新，远端可能已留下分支或 PR。
 
 GitHub Actions 对拟合并结果再做成对比较。合并由维护者决定。只有本仓库的 `dev` 可以通过[发布 PR](branch-policy.md)合入 `main`。练习数据来自 AFDB，公开增量不能说明盲测表现。该工作流与现有 Harbor Hub 练习版本、私有测试集和正式榜相互独立。
