@@ -149,7 +149,7 @@ def _send(root, op, command=None):
         raise ValueError("Lost the session connection. Check status before retrying.") from exc
 
 
-def _action(root, op, command=None):
+def _action(root, op, command=None, *, guard=None):
     with _exclusive(root):
         state = status(root)
         if state["status"] != "ready":
@@ -172,12 +172,16 @@ def _action(root, op, command=None):
         elif packaged.exists():
             return {"status": "ready", "code": 1, "stderr": "Already packaged. Retry finish only."}
         else:
+            if guard is not None:
+                check = guard()
+                if check["status"] != "ready":
+                    return check
             reply = _send(root, op, command)
         return {"status": "ready", **reply}
 
 
-def task(root: Path) -> dict:
-    reply = _action(root, "task")
+def task(root: Path, *, guard=None) -> dict:
+    reply = _action(root, "task", guard=guard)
     if "stdout" in reply:
         reply["stdout"] = reply["stdout"].replace(
             "Finally run `python /opt/af/finish.py` once",
@@ -185,8 +189,8 @@ def task(root: Path) -> dict:
     return reply
 
 
-def execute(root: Path, command: str) -> dict:
-    return _action(root, "exec", command)
+def execute(root: Path, command: str, *, guard=None) -> dict:
+    return _action(root, "exec", command, guard=guard)
 
 
 def finish(root: Path) -> dict:

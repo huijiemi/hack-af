@@ -1,5 +1,12 @@
 # Changes
 
+## Optional contribution budgets
+
+- Added live Codex quota checks and a private host feed for ACP, Claude Code,
+  Copilot, Antigravity, OpenCode Go and manual observations.
+- Added opt-in planning, pause and resume checks for supervised contributions.
+  See [quota policy and limitations](docs/quota.md).
+
 ## Contributor setup and publication checks
 
 - Added `bin/hack-af doctor` for offline setup checks and `--trial` for Harbor and Docker checks.

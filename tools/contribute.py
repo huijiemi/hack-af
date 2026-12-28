@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+from dataclasses import asdict
 import fcntl
 import io
 import json
@@ -20,11 +21,11 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from tools import attempt_sharing, community, dev_branch, doctor, improve, improve_publish, publish_preflight
-from tools import session_client, session_supervisor as supervisor
+from tools import quota, quota_host, session_client, session_supervisor as supervisor
 
 PROJECT = publish_preflight.UPSTREAM
 RUN_ID = re.compile(r"[0-9a-f]{12}")
-ACTIVE = {"starting", "ready", "reviewing"}
+ACTIVE = {"starting", "ready", "reviewing", "paused"}
 SHORT_BUDGET = 15 * 60
 
 
@@ -38,6 +39,11 @@ def options():
     shared.add_argument("--auto-pr", action="store_true",
                         help="Preflight GitHub and authorize eligible submission to dev after 100 cases")
     shared.add_argument("--online", action="store_true", help="Include live GitHub coordination (read only)")
+    quota_host.options(shared)
+    quota_host.options(sub.add_parser("quota", allow_abbrev=False,
+                                      help="List capabilities or check one explicitly selected source"))
+    quota_host.update_options(sub.add_parser("quota-update", allow_abbrev=False,
+                                             help="Ingest a host quota snapshot from stdin or manual percentages"))
     plan = sub.add_parser("plan", parents=[shared], allow_abbrev=False, help="Check dependencies and select work without starting")
     plan.add_argument("--no-fetch", action="store_true", help="Inspect a cached snapshot only")
     plan.add_argument("--level", choices=("auto", "1", "2", "3"),
@@ -47,6 +53,8 @@ def options():
     sub.add_parser("start", parents=[shared], allow_abbrev=False, help="Start or reconnect to one supervised local session")
     sub.add_parser("list", help="List local runs and their states")
     for action, help_text in (("status", "Check progress and host review"),
+                              ("checkpoint", "Recheck a quota-managed run and optionally save local notes"),
+                              ("resume", "Recheck quota before resuming a paused live session"),
                               ("report", "Create or read a private research attempt for a terminal run"),
                               ("share", "Preview a completed attempt or explicitly publish it"),
                               ("task", "Read the session instructions"),
@@ -54,6 +62,8 @@ def options():
                               ("finish", "Pack the proposal and begin independent verification")):
         p = sub.add_parser(action, help=help_text, allow_abbrev=False)
         p.add_argument("run", metavar="RUN", help="Local 12-character run ID")
+        if action == "checkpoint":
+            p.add_argument("--save-note", action="store_true", help="Replace private progress.md from stdin")
         if action == "share":
             p.add_argument("--issue", type=int, help="Pin the task issue, required for offline runs to post")
             p.add_argument("--publish", action="store_true", help="Authorize this exact GitHub comment")
@@ -117,6 +127,20 @@ def _static_plan(args, reason):
 
 
 def prepare(args):
+    policy = quota_host.policy(args)
+    if policy is None:
+        return _prepare(args)
+    if getattr(args, "no_fetch", False) and policy.source == "codex":
+        raise ValueError("Cached planning cannot perform a live Codex quota check.")
+    decision, scope = quota_host.inspect(ROOT, policy)
+    plan = _prepare(args, decision)
+    plan.update(quota_policy=asdict(policy), quota=decision)
+    if args.action == "start" and plan["status"] == "planned":
+        plan["quota_scope"] = scope
+    return plan
+
+
+def _prepare(args, decision=None):
     cached = getattr(args, "no_fetch", False)
     if cached and (args.action != "plan" or args.auto_pr or args.online):
         raise ValueError("Cached planning cannot use GitHub or authorize submission")
@@ -129,6 +153,13 @@ def prepare(args):
         raise ValueError("Read-only audit. Use a local run without --auto-pr or select another task.")
     if args.branch is not None:
         dev_branch.ref(args.branch, for_pr=True)
+    if decision is not None:
+        if decision["action"] == "stop":
+            return dict(status="blocked", reason=decision["reason"])
+        if decision["action"] == "review" and level != "1":
+            if level == "auto" and not args.auto_pr:
+                return _static_plan(args, decision["reason"])
+            return dict(status="blocked", reason=decision["reason"])
     if level == "1":
         return _static_plan(args, "Browser review requested.")
     automatic = level == "auto" and not args.auto_pr
@@ -197,14 +228,27 @@ def receipt(directory):
     plan = read(private(directory), "plan.json")
     if plan["run"] != directory.name or not RUN_ID.fullmatch(directory.name):
         raise ValueError("Unexpected run ID")
-    return {k: plan[k] for k in ("run", "started_at", "task", "issue", "base_commit",
-                                 "budget_sec", "auto_pr", "tier")}
+    row = {k: plan[k] for k in ("run", "started_at", "task", "issue", "base_commit",
+                                "budget_sec", "auto_pr", "tier")}
+    if "quota_policy" in plan:
+        row["quota_policy"] = asdict(quota.Policy(**plan["quota_policy"]))
+        if (directory / quota_host.NOTE).is_file():
+            row["progress"] = quota_host.NOTE
+    return row
+
+
+def _status(directory, row):
+    state = supervisor.status(directory)
+    if "quota_policy" in row and state["status"] == "ready" and quota_host.paused(directory):
+        return dict(status="paused", code=0, reason="Recheck with contribute resume RUN. Harbor time continues.")
+    return state
 
 
 def runs(folder):
     for path in folder.iterdir():
         if RUN_ID.fullmatch(path.name) and (path / "plan.json").is_file():
-            yield {**receipt(path), "status": supervisor.status(path)["status"]}
+            row = receipt(path)
+            yield {**row, "status": _status(path, row)["status"]}
 
 
 def launch(plan):
@@ -218,13 +262,26 @@ def launch(plan):
         for row in runs(folder):
             if (row["status"] in ACTIVE and row["task"] == plan["task"]
                     and row["base_commit"] == plan["base_commit"]):
-                if any(row[k] != plan[k] for k in ("budget_sec", "auto_pr")):
+                if any(row.get(k) != plan.get(k) for k in ("budget_sec", "auto_pr", "quota_policy")):
                     raise ValueError(f"An active run {row['run']} has a different budget or PR policy. "
                                      "Inspect its status. No options have changed.")
+                if row["status"] == "paused":
+                    return dict(row, reconnected=True, code=1, reason="Use contribute resume RUN to recheck.")
                 return dict(row, reconnected=True)
+        # Git preflight and waiting for the launch lock can outlive a reading.
+        if "quota_policy" in plan:
+            policy = quota.Policy(**plan["quota_policy"])
+            decision, scope = quota_host.inspect(ROOT, policy)
+            if decision["action"] != "trial":
+                return dict(status="blocked", reason=decision["reason"], quota=decision)
+            if scope != plan["quota_scope"]:
+                return dict(status="blocked", reason="Quota profile or windows changed during preflight.")
+            plan = {k: v for k, v in plan.items() if k != "quota"}
         run = uuid.uuid4().hex[:12]
         directory = folder / run
         directory.mkdir(mode=0o700)
+        if "quota_policy" in plan:
+            quota_host.checkpoint(directory, paused=False, reason=decision["reason"])
         improve.save(directory / "plan.json", dict(plan, run=run, started_at=int(time.time())))
         command = [sys.executable, "-IB", str(ROOT / "tools/improve.py"), "improve",
                    "--agent", "session", "--branch", plan["branch"], "--no-fetch",
@@ -289,6 +346,10 @@ def outcome(directory, row, online):
 
 
 def dispatch(args):
+    if args.action == "quota":
+        return quota_host.query(ROOT, args)
+    if args.action == "quota-update":
+        return quota_host.update(ROOT, args, sys.stdin.buffer)
     if args.action in ("plan", "start"):
         plan = prepare(args)
         return plan if args.action == "plan" else launch(plan)
@@ -299,6 +360,22 @@ def dispatch(args):
         raise ValueError("Expected a local run ID. Use hack-af contribute list.")
     directory = folder / args.run
     row = receipt(directory)
+    guard = None
+    if "quota_policy" in row:
+        def guard():
+            return quota_host.gate(ROOT, directory, read(directory, "plan.json"),
+                                   resume=args.action == "resume")
+    if args.action in ("checkpoint", "resume"):
+        if guard is None:
+            raise ValueError("This run uses a time budget only.")
+        with supervisor._exclusive(directory):
+            if args.action == "checkpoint" and args.save_note:
+                quota_host.write_note(directory, sys.stdin.buffer)
+                row["progress"] = quota_host.NOTE
+            state = supervisor.status(directory)
+            if state["status"] != "ready":
+                return {**row, **state, "code": 1}
+            return {**row, **guard()}
     if args.action in ("report", "share"):
         with supervisor._exclusive(directory):
             state = supervisor.status(directory)["status"]
@@ -308,13 +385,13 @@ def dispatch(args):
                                          publish=args.publish, confirm=args.confirm)
     if args.action == "exec":
         data = sys.stdin.buffer.read(session_client.REQUEST_LIMIT + 1)
-        reply = supervisor.execute(directory, data.decode())
+        reply = supervisor.execute(directory, data.decode(), guard=guard)
     elif args.action == "task":
-        reply = supervisor.task(directory)
+        reply = supervisor.task(directory, guard=guard)
     elif args.action == "finish":
         reply = supervisor.finish(directory)
     else:
-        reply = supervisor.status(directory)
+        reply = _status(directory, row)
         if reply["status"] in ("finished", "failed"):
             row.update(outcome(directory, row, args.online))
     return {**row, **reply}
