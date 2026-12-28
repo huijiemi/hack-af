@@ -134,6 +134,8 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual(plan["assignment"], community.task_spec("T003")["static_review"])
                 self.assertEqual(plan["budget_sec"], improve.seconds(budget))
                 self.assertEqual(plan["guide"], "docs/browser.md")
+                self.assertEqual(plan["required_title"], community.issue_title("T003"))
+                self.assertIsNone(plan["issue"])
                 self.assertEqual(plan["coordination"], "offline")
                 self.assertFalse(plan["auto_pr"])
                 self.assertTrue({"base_commit", "tier", "run"}.isdisjoint(plan))
@@ -150,6 +152,7 @@ class PlanTests(unittest.TestCase):
             plan = app.prepare(cli("plan", "--level", "1", "--online"))
             load.assert_called_once_with(self.github.return_value)
             self.assertEqual((plan["coordination"], plan["issue"], plan["task"]), ("mine", 14, "T002"))
+            self.assertEqual(plan["required_title"], community.issue_title("T002"))
             self.assertNotIn("untrusted", json.dumps(plan))
             self.assertEqual(plan["assignment"], community.task_spec("T002")["static_review"])
             board["tasks"][1]["status"] = "unavailable"

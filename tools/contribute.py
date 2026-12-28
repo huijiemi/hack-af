@@ -120,7 +120,10 @@ def _static_plan(args, reason):
     return dict(level=1, status="static_review", reason=reason, task=task, assignment=assignment,
                 coordination=item["status"], issue=item["issue"], budget_sec=args.budget,
                 auto_pr=False, guide="docs/browser.md",
-                next="Pin one dev commit on GitHub, cite permanent line links and prepare a private draft.")
+                required_title=community.issue_title(task),
+                next="Pin one dev commit and cite permanent line links. Follow docs/browser.md to "
+                     "verify the owner issue, check for duplicates and post one review comment "
+                     "when authorized. Otherwise return the draft.")
 
 
 def prepare(args):

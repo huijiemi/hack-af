@@ -33,6 +33,8 @@ T003 is a read-only audit. The first choice is your
 active work (`mine`), then free topics (`available`), then reviewed topics with
 no issue yet (`seed`), then topics being tried by others (`active`). In offline
 mode every task has status `offline` and the suggestion follows catalog order.
+For a review, prefer a verified open discussion even when others are active
+there. Use a seed for a draft if no discussion is available.
 A closed, locked or ambiguous topic is `unavailable`. When all are unavailable
 the suggestion is null. An offline brief cannot establish availability.
 
@@ -52,11 +54,16 @@ board. A `static_review` response ends planning and points to the browser
 guide. It cannot start an experiment. Follow a named task within the budget,
 even if the card's suggested minutes are longer.
 
+For the [standard round](../SKILL.md), check capabilities without
+`--auto-pr` first. A review goes to the matching Issue. If the experiment
+can run, preflight an authorized PR and share a research comment instead
+when the result does not qualify. Planning never posts anything.
+
 Use `--level 1` for a reading, `--level 2` for a required trial preflight, or
 `--level 3 --auto-pr` to check readiness for an authorized submission.
 Without a level, planning retains the original experiment checks. A cached
-`--no-fetch` plan does not authorize work. Never downgrade an explicit trial
-or PR request. The `start` command still applies the complete trial checks.
+`--no-fetch` plan does not authorize work. Honor trial-only and PR-only
+requests. The `start` command still applies the complete trial checks.
 
 Read `reviewed_attempts` for findings, limits and next steps. On a read-only
 audit, consult the detailed history after recording your own interpretation.
@@ -143,7 +150,10 @@ Review prompt changes as instructions that will reach a session.
 只有一份当前认领状态。自动投稿权限与协作评论授权分开处理。
 
 只有浏览器时可直接做[网页审查](browser.md#中文)，不需要认领或安装工具。
-网页审查按 `suggested_review` 选题，本地实验按 `suggested_task` 选题。
+网页审查按 `suggested_review` 选题，联网时优先有可用讨论的课题，方便直接评论。
+标准投稿先用 `plan --level auto` 判断实验条件，此时不加 `--auto-pr`。
+无实验条件时提交静态审查，实验未达标时分享研究摘要。规划本身不会发布内容。
+本地实验按 `suggested_task` 选题。
 明确授权投稿时按 `suggested_submission` 选题，跳过只读审查。
 T001 从 #8 的回退出发尝试新方案，T002 复验 #2 的效果与运行开销，T003 独立解读
 规则后核对说明。保留对照依据和不确定性。未提高分数的观察也有研究价值，
