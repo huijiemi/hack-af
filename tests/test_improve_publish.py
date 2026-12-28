@@ -20,7 +20,7 @@ class OfflineGitHub:
         self.remote = remote
         self.dev = base
         self.fork = None
-        self.pr = None
+        self.prs = []
         self.writes = []
         self.move_after_push = False
 
@@ -52,19 +52,25 @@ class OfflineGitHub:
                 raise
             return {"ref": ref, "object": {"type": "commit", "sha": sha}}
         if path.startswith(f"repos/{UPSTREAM}/pulls?"):
-            if parse_qs(urlsplit(path).query).get("base") != ["dev"]:
-                raise AssertionError(path)
-            return [self.pr] if self.pr else []
+            query = parse_qs(urlsplit(path).query)
+            matches = [
+                pr for pr in self.prs
+                if query.get("head") == [f"{self.login}:{pr['head']['ref']}"]
+                and query.get("state", ["open"]) in (["all"], [pr["state"]])
+                and ("base" not in query or query["base"] == [pr["base"]["ref"]])
+            ]
+            return matches[:int(query.get("per_page", ["30"])[0])]
         if path == f"repos/{UPSTREAM}/pulls":
             self.writes.append(("pr", data))
             branch = data["head"].split(":")[-1]
             sha = publish._git(self.remote, "rev-parse", "refs/heads/" + branch).decode().strip()
-            self.pr = {
+            pr = {
                 "number": 7, "state": "open",
                 "base": {"repo": {"full_name": UPSTREAM}, "ref": data["base"], "sha": self.dev},
                 "head": {"repo": {"full_name": f"{self.login}/hack-af"}, "ref": branch, "sha": sha},
             }
-            return self.pr
+            self.prs.append(pr)
+            return pr
         raise AssertionError(path)
 
 
@@ -134,6 +140,7 @@ class PublishTests(unittest.TestCase):
             self.submit()
         self.client.dev = self.base
         self.assertEqual(self.submit()["head_repo"], "alice/hack-af")
+        self.assertFalse(self.submit()["created"])
         self.assertEqual([kind for kind, _ in self.client.writes], ["fork", "push", "pr"])
         self.assertEqual(self.client.writes[-1][1]["head"], "alice:harbor/" + self.candidate)
         self.assertEqual(self.client.writes[-1][1]["base"], "dev")
@@ -166,17 +173,49 @@ class PublishTests(unittest.TestCase):
 
     def test_main_pr_must_never_be_reused_even_when_sha_matches(self):
         self.submit()
-        self.client.pr["base"]["ref"] = "main"
+        self.client.prs[0]["base"]["ref"] = "main"
         with self.assertRaisesRegex(publish.PublishError, "mismatched"):
             self.submit()
         self.assertEqual([kind for kind, _ in self.client.writes], ["push", "pr"])
 
+    def test_ambiguous_history_blocks_even_one_matching_open_dev_pr(self):
+        self.submit()
+        pr = self.client.prs[0]
+        self.client.prs.append({**pr, "number": 6, "state": "closed",
+                                "base": {**pr["base"], "ref": "main"}})
+        with self.assertRaisesRegex(publish.PublishError, "Check it manually"):
+            self.submit()
+        self.assertEqual([kind for kind, _ in self.client.writes], ["push", "pr"])
+
+    @patch("tools.improve_publish.time")
+    def test_retargeted_pr_with_missing_fork_does_not_recreate_it(self, clock):
+        self.client.login = "alice"
+        self.submit()
+        self.client.prs[0]["base"]["ref"] = "main"
+        self.client.fork = None
+        with self.assertRaisesRegex(publish.PublishError, "fork is missing"):
+            self.submit()
+        self.assertEqual([kind for kind, _ in self.client.writes], ["fork", "push", "pr"])
+        clock.sleep.assert_called_once_with(1)
+
+    def test_rechecks_for_pr_created_during_push(self):
+        push = self.client.push
+
+        def publish_concurrently(repo, head_repo, branch, candidate):
+            push(repo, head_repo, branch, candidate)
+            self.client.api(f"repos/{UPSTREAM}/pulls", {"base": "main", "head": branch})
+
+        with patch.object(self.client, "push", publish_concurrently):
+            with self.assertRaisesRegex(publish.PublishError, "mismatched"):
+                self.submit()
+        self.assertEqual([kind for kind, _ in self.client.writes], ["push", "pr"])
+
     def test_never_overwrite_or_reopen(self):
         result = self.submit()
-        self.client.pr["state"] = "closed"
+        self.client.prs[0]["state"] = "closed"
         with self.assertRaisesRegex(publish.PublishError, "Closed"):
             self.submit()
-        self.client.pr = None
+        self.client.prs.clear()
         publish._git(self.remote, "update-ref", "refs/heads/" + result["branch"], self.base)
         with self.assertRaisesRegex(publish.PublishError, "overwrite"):
             self.submit()
@@ -184,6 +223,17 @@ class PublishTests(unittest.TestCase):
 
 
 class TransportTests(unittest.TestCase):
+    @patch("tools.improve_publish.http.client.HTTPSConnection")
+    @patch("tools.improve_publish.os.getenv", return_value="fake-token")
+    def test_null_response_is_not_a_missing_fork(self, getenv, connect):
+        response = connect.return_value.getresponse.return_value
+        response.status = 200
+        response.read.return_value = b"null"
+        with self.assertRaisesRegex(publish.PublishError, "HTTP 404"):
+            publish.GitHub().api("repos/alice/hack-af", missing=True)
+        response.status = 404
+        self.assertIsNone(publish.GitHub().api("repos/alice/hack-af", missing=True))
+
     @patch("tools.improve_publish.http.client.HTTPSConnection")
     @patch("tools.improve_publish.os.getenv", return_value="fake-token")
     def test_api_rejects_redirects_and_hides_errors(self, getenv, connect):
