@@ -16,8 +16,9 @@ The practice dataset, practice task and private evaluation data are out of scope
    dedicated credential with the least available access. Keep it out of
    repository-wide secrets, PRs, containers and task artifacts.
 3. After the workflow lands, choose **Actions → Sync private Harbor improvement
-   task → Run workflow → dev** if a run is needed. Without a key, checks can
-   run and the publish step reports a warning and skips the upload.
+   task → Run workflow → dev** if a run is needed. Without a key, a push runs
+   validation and warns that publication was skipped. A manual sync then
+   reports a configuration error so the owner can see the missing key.
    Confirm a publication by reading the final step's revision, commit
    and digest. A green validation job alone does not confirm publication.
 

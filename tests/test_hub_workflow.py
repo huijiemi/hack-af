@@ -1,6 +1,8 @@
 """Offline checks for the private Hub workflow. No Harbor or YAML dependency."""
 from pathlib import Path
 import re
+import os
+import tempfile
 import subprocess
 from textwrap import dedent
 import unittest
@@ -30,7 +32,7 @@ class HubWorkflowTests(unittest.TestCase):
         self.assertIn("group: hack-af-hub-improve-${{ github.ref }}\n  cancel-in-progress: false",
                       self.header)
         self.assertIn(f"    if: {DEV}\n", self.validate)
-        self.assertIn(f"    if: {DEV} && github.ref_protected\n", self.publish)
+        self.assertIn(f"    if: {DEV} && github.ref_protected && needs.validate.outputs.digest != ''\n", self.publish)
         self.assertIn("    needs: validate\n", self.publish)
         self.assertIn("    environment: harbor-private\n", self.publish)
         self.assertNotIn("environment:", self.validate)
@@ -56,6 +58,27 @@ class HubWorkflowTests(unittest.TestCase):
                 if "run: |" in step:
                     script = dedent(step.split("run: |\n")[1])
                     subprocess.run(["bash", "-n"], input=script, text=True, check=True)
+
+    def test_queued_snapshots_skip_when_the_checkout_is_obsolete(self):
+        for job in (self.validate, self.publish):
+            _, snapshot, *rest = steps(job)
+            self.assertIn("id: snapshot", snapshot)
+            self.assertIn("git rev-parse --verify refs/remotes/origin/dev", snapshot)
+            self.assertIn('if [[ "$tip" == "$GITHUB_SHA" ]]; then', snapshot)
+            for step in rest:
+                guard = "latest" if "secrets.HARBOR_API_KEY" in step else "snapshot"
+                self.assertIn(f"if: steps.{guard}.outputs.current == 'true'", step)
+
+    def test_manual_sync_without_a_key_cannot_report_success(self):
+        script = dedent(steps(self.publish)[-1].split("run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = Path(tmp) / "summary"
+            for event, code in (("push", 0), ("workflow_dispatch", 1)):
+                env = dict(PATH=os.defpath, GITHUB_EVENT_NAME=event, GITHUB_STEP_SUMMARY=str(summary))
+                run = subprocess.run(["bash", "-eu"], input=script, env=env, capture_output=True, text=True)
+                self.assertEqual(run.returncode, code)
+                self.assertIn("::error::" if code else "::warning::", run.stdout)
+                self.assertIn("not synced", summary.read_text())
 
     def test_real_local_oracle_checks_the_selected_snapshot(self):
         self.assertIn("digest: ${{ steps.build.outputs.digest }}", self.validate)
