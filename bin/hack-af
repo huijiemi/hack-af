@@ -2,6 +2,13 @@
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 case "${1:-}" in
+    contribute)
+        shift
+        exec "${PYTHON:-python3}" -IB "$root/tools/contribute.py" "$@"
+        ;;
+    brief|claim)
+        exec "${PYTHON:-python3}" -IB "$root/tools/community.py" "$@"
+        ;;
     history)
         shift
         exec "${PYTHON:-python3}" -IB "$root/tools/research_history.py" "$@"
@@ -19,8 +26,11 @@ case "${1:-}" in
         exec "${PYTHON:-python3}" -IB "$root/tools/publish_preflight.py" "$@"
         ;;
     ''|-h|--help)
-        echo 'usage: hack-af {doctor,improve,import-trial,find-trial,history,preflight} ...'
-        echo '  doctor    Check the local baseline and optional trial dependencies'
+        echo 'usage: hack-af {brief,claim,contribute,doctor,improve,import-trial,find-trial,history,preflight} ...'
+        echo '  brief       Read the research queue and suggested work'
+    echo '  claim       Preview or post a temporary non-exclusive research claim'
+    echo '  contribute  Plan, start or resume a supervised local Harbor session'
+    echo '  doctor    Check the local baseline and optional trial dependencies'
         echo '  improve   Run a Harbor trial or review an exported proposal'
         echo '  import-trial  Retrieve an authorized Harbor trial and independently review it'
         echo '  find-trial    Look up PRs by Trial ID or list trials for a PR'

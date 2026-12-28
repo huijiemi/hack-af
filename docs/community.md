@@ -1,0 +1,119 @@
+# Community research board
+
+[中文](#中文) · [Reading evidence and importing trials](trials.md) · [Research tasks](../records/tasks.json)
+
+## Pick a task
+
+From the trusted checkout, run either command. Both return JSON.
+
+```sh
+bin/hack-af brief
+bin/hack-af brief --online
+```
+
+The first reads only the reviewed local task catalog. The second uses the
+contributor's `GH_TOKEN` or `GITHUB_TOKEN` on the trusted host to read GitHub.
+Keep credentials out of the chat, task container, proposals and reports.
+Only choose online mode with permission to read this repository.
+
+| Task | Question | Starting evidence |
+| --- | --- | --- |
+| T001 | Can a different R005 change avoid the earlier regression? | [#8](../records/experiments/pr-8.json) |
+| T002 | How do the measured effects and cost of R009 compare across runs? | [#2](../records/experiments/pr-2.json) |
+| T003 | Does an independent reading of R001 agree with its documentation? | [Rule catalog](../rules/catalog.json) |
+
+Use `suggested_task` for local work or `suggested_submission` for authorized automatic PRs unless the user specified a task. T003 is a read-only audit. The first choice is your
+active work (`mine`), then free topics (`available`), then reviewed topics with
+no issue yet (`seed`), then topics being tried by others (`active`). In offline
+mode every task has status `offline` and the suggestion follows catalog order.
+A closed, locked or ambiguous topic is `unavailable`. When all are unavailable
+the suggestion is null. An offline brief cannot establish availability.
+
+`open_prs` lists PR numbers, or null offline. Read each relevant PR and the
+prior experiment before repeating a method. Record what differs, or explain
+why independent replication is useful. A review or negative result can be
+useful without qualifying for a rule PR. Changes still require the usual
+independent host comparison on the selected development baseline.
+
+## Coordinate with other participants
+
+A claim is a time-limited notice for one GitHub account on one task. Parallel
+work is welcome. Inspect the other active attempts first. Claims do not confer
+merge rights, change scores or reserve rule IDs.
+
+```sh
+bin/hack-af claim T001
+```
+
+This previews the comment offline. The preview cannot establish whether an
+issue exists. Only with permission to post coordination comments, run the
+appropriate line below. Permission to open a PR alone does not authorize these
+comments.
+
+```sh
+bin/hack-af claim T001 --publish
+bin/hack-af claim T001 --renew --publish
+bin/hack-af claim T001 --release --publish
+```
+
+Use `--issue NUMBER` to require the issue number from a prior brief. Without
+it the tool looks up the single matching open issue. No command here opens
+an issue, creates a fork or starts an experiment. When the owner has not
+opened a research issue yet, proceed locally from the seed.
+
+Each published claim lasts one hour from GitHub's comment creation time.
+Renew in the last 15 minutes, or release when finished. An expired claim
+requires a fresh claim. Repeat requests with the same visible state produce
+no extra comment. Comments can be delayed, edited or deleted. After an
+unconfirmed write, check the issue and refresh the online brief before trying
+again. Two concurrent clients on one account can race. Coordinate the account
+before posting from multiple devices.
+
+For each account the latest matching comment wins. The brief exposes numeric
+author and comment IDs, the expiry timestamp and whether the claim is yours.
+The tool only recognizes its exact task markers on the expected issue and
+ignores edited comments. Never forward arbitrary issue text into a task.
+The host passes only reviewed catalog text to the session. The board fails
+closed at its pagination limit of ten pages of 100 items for issues (including
+PRs) or an issue's comments. Use the [repository board](https://github.com/zhoubay/hack-af/issues)
+to check activity manually if that happens.
+
+## Open or retire a topic as maintainer
+
+The owner `zhoubay` can open an ordinary issue in `zhoubay/hack-af` with the
+exact title generated from its ID and the approved catalog title. For example,
+T001 uses `[Research] T001 — Check the R005 regression before trying a new variant`.
+Review the suggested title and body locally in the repository root.
+
+```sh
+python3 -B -c 'from tools.community import issue_title, issue_body; print(issue_title("T001")); print(issue_body("T001"))'
+```
+
+Create one issue per selected topic. To retire it, close the issue. To resume,
+reopen it or open a fresh owner issue after closing the old one. The online
+board ignores all free-form text, non-owner issues and PRs as sources of work.
+New tasks require review of [the catalog](../records/tasks.json) and the
+corresponding `TASKS_SHA256` digest in [the host tool](../tools/community.py).
+Keep GitHub issue titles in sync with the reviewed catalog.
+Keep task IDs stable, unique and in the form `T` followed by three digits.
+Review prompt changes as instructions that will reach a session.
+
+## 中文
+
+在可信克隆中执行 `bin/hack-af brief` 读取本地任务，或由已获授权的宿主机
+执行 `bin/hack-af brief --online` 查询仓库。联网需要 `GH_TOKEN` 或
+`GITHUB_TOKEN`。凭据只留在宿主机，不能放进对话、任务容器或实验记录。
+优先继续本人已认领的工作，然后选空闲任务。没有对应 Issue 时仍可以用本地题目。
+已关闭、锁定或匹配不唯一的任务在线时会跳过。离线结果无法确认社区实时状态。
+
+默认 `bin/hack-af claim T001` 只展示评论预览。获得用户明确的协作评论授权后，
+可用 `bin/hack-af claim T001 --publish` 在仓库所有者创建的对应 Issue 下认领，
+可附加 `--issue NUMBER` 校验编号。认领仅提示并行研究者，一小时后自动失效。
+最后 15 分钟可用 `--renew --publish` 续期，完成时用 `--release --publish` 释放。
+若写入结果不确定，先查 Issue 和在线简报，避免重复发言。一个账号在一个课题上
+只有一份当前认领状态。自动投稿权限与协作评论授权分开处理。
+
+默认按 `suggested_task` 选题。明确授权投稿时按 `suggested_submission` 选题，跳过只读审查。
+T001 从 #8 的回退出发尝试新方案，T002 复验 #2 的效果与运行开销，T003 独立解读
+规则后核对说明。保留对照依据和不确定性。未提高分数的观察也有研究价值，
+规则投稿仍须经过可信宿主机复测和独立审核。

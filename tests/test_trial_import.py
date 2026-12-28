@@ -136,6 +136,20 @@ class ImportFlowTests(unittest.TestCase):
                 self.run_cli("--trial-id", TRIAL, "--check-only")
             review.assert_not_called()
 
+    def test_audit_requires_unchanged_source_and_retains_assignment(self):
+        proposal = self.trial / "artifacts/app/proposal"
+        review = improve_review.review(self.repo, self.base, proposal, self.out,
+                                       check_only=True, research_task="T003")
+        self.assertEqual(review["research_task"], "T003")
+        self.assertIn("T003", (self.out / "review.md").read_text())
+        doc = proposal / "submission/RULES.md"
+        doc.write_text(doc.read_text() + "\nEdited during audit.\n")
+        with patch.object(improve_review, "_compare") as compare:
+            with self.assertRaisesRegex(ValueError, "unchanged proposal"):
+                improve_review.review(self.repo, self.base, proposal, self.work / "audit",
+                                      research_task="T003")
+            compare.assert_not_called()
+
     def test_changed_prediction_source_cannot_be_approved(self):
         path = self.trial / "artifacts/app/proposal/submission/RULES.md"
         path.write_text(path.read_text() + "\nChanged proposal.\n")

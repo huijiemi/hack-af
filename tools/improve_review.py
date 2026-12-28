@@ -172,6 +172,8 @@ def _markdown(result):
         f"Status **{result['status']}** · PR gate **{'passed' if result['eligible'] else 'closed'}**",
         "",
     ]
+    if "research_task" in result:
+        lines.extend([f"Research task `{result['research_task']}`", ""])
     if result["status"] == "checked":
         lines.append("Only static checks ran. This review has no measured reward.")
     else:
@@ -202,7 +204,7 @@ def _markdown(result):
 
 
 def review(repo: Path, base_commit: str, proposal: Path, out: Path, *, tier="quick",
-           check_only=False, harbor=None, trial_check=None,
+           check_only=False, harbor=None, trial_check=None, research_task=None,
            runner_image="hack-af-runner:rc1", scorer_image="hack-af-scorer:rc1") -> dict:
     """Independently score a candidate, leaving the source repository untouched."""
     if tier not in SIZES:
@@ -215,9 +217,13 @@ def review(repo: Path, base_commit: str, proposal: Path, out: Path, *, tier="qui
         work, evidence = Path(tmp) / "repo.git", Path(tmp) / "evidence"
         evidence.mkdir(mode=0o700)
         candidate, complexity = _candidate(repo, base_commit, files, work)
+        patch = patch_bytes(work, base_commit, candidate)
+        if research_task is not None:
+            from tools import community
+            if community.task_spec(research_task)["kind"] == "review" and patch:
+                raise ValueError("Read-only audit requires an unchanged proposal")
         data = _compare(work, base_commit, candidate, evidence / "comparison", tier, check_only,
                         runner_image, scorer_image)
-        patch = patch_bytes(work, base_commit, candidate)
         result = {
             "base_commit": base_commit, "candidate_commit": candidate,
             "patch_sha256": hashlib.sha256(patch).hexdigest(), "tier": tier,
@@ -225,6 +231,8 @@ def review(repo: Path, base_commit: str, proposal: Path, out: Path, *, tier="qui
             "complexity": complexity, "rules": data["rules"], "sources": data["sources"],
             "whitebox_review": "pending",
         }
+        if research_task is not None:
+            result["research_task"] = research_task
         if trial_check is not None:
             for side in ("base", "candidate"):
                 if trial_check[side]["submission_sha256"] != data["sources"][side]["submission_sha256"]:

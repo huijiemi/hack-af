@@ -10,9 +10,38 @@
 
 在官方仓库从 `origin/dev` 新建工作分支，在 fork 中从 `upstream/dev` 新建工作分支。**所有社区 PR 都以 `zhoubay/hack-af` 的 `dev` 为目标。** 只有本仓库的 `dev` 可以通过发布 PR 合入 `main`。详见[分支管理说明](docs/branch-policy.md)。
 
-## 从哪里开始
+## 一句话让当前 Agent 参与
 
-**首次运行 Agent 前**，请在可信克隆中执行 `bin/hack-af doctor`，离线核对基线和开发套件。使用已设置上游的 fork 时加 `--branch upstream/dev`。按[起步指南](docs/improve.zh-CN.md)先跑一次无需模型的对照。
+在有仓库访问权限的 Codex 等编程助手中发送一句即可。可从空目录开始，也可使用已有的可信完整克隆。无需全局安装技能。
+
+**第一次参与**
+
+> 请在当前目录下新建工作副本，完整克隆 https://github.com/zhoubay/hack-af 的 dev 分支，按 SKILL.md 用当前会话自行选题做一轮，Agent 限时 30 分钟，只给我本地报告。
+
+已有工作副本时可以直接使用下面的提示。
+
+**只在本地实验**
+
+> 阅读 zhoubay/hack-af 的 SKILL.md，自己选一个研究任务，用当前会话做一轮，Agent 最多用 30 分钟，结果只留在本地。
+
+**允许达标后投稿**
+
+> 按 zhoubay/hack-af 的 SKILL.md 自选任务，用当前会话做一轮研究，Agent 最多用 30 分钟，100 条独立复测达标就向 dev 提 PR，交给维护者合并。
+
+当前 Agent 在本地 Harbor 容器里工作，构建和复测时间另计。第二句允许在需要时创建 fork 和推送工作分支。发布认领评论需要另行授权。两种方式都不会启动其他模型或托管任务。
+
+[首次环境准备](docs/improve.zh-CN.md) · [社区任务与认领](docs/community.md#中文) · [Agent 操作说明](SKILL.md)
+
+也可以先查看课题和环境，不启动实验。
+
+```sh
+bin/hack-af brief
+bin/hack-af contribute plan
+```
+
+规划时会获取官方 `dev` 并检查依赖。只预览缓存时用 `plan --no-fetch`。仅离线核对缓存基线和开发套件时用 `bin/hack-af doctor`，在 fork 里加 `--branch upstream/dev`。
+
+## 从哪里开始
 
 | 目标 | 入口 | 结果 |
 | --- | --- | --- |
