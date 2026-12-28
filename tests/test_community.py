@@ -110,6 +110,18 @@ class CommunityTests(unittest.TestCase):
             board.claim("T001", client=client)
         self.assertEqual(client.writes, [])
 
+    def test_review_prefers_a_live_discussion_to_a_seed_without_changing_trial_order(self):
+        client = FakeGitHub([issue(14, "T002")])
+        client.comment(14, board._body("T002", "claim"))
+        client.actor = 20
+        data = board.brief(client, now=NOW)
+        self.assertEqual(data["suggested_review"], "T002")
+        self.assertEqual(data["suggested_task"], "T001")
+        self.assertEqual(data["suggested_submission"], "T001")
+        client.rows[0]["locked"] = True
+        self.assertEqual(board.brief(client, now=NOW)["suggested_review"], "T001")
+        self.assertFalse(client.writes)
+
     def test_own_work_then_free_then_parallel(self):
         client = FakeGitHub([issue(4, "T001"), issue(5, "T002"), issue(6, "T003", state="closed")])
         board.claim("T002", client=client, now=NOW)

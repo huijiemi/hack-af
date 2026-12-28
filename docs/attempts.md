@@ -31,7 +31,8 @@ shared, the board is unavailable, or the comments are ambiguous.
 ## Level 1 · Browser reviews
 
 Use the [browser cards and comment template](browser.md) without a terminal.
-You can finish with a private draft. Cite one commit and the line ranges
+Submit one comment for a standard round, or keep a private draft if requested
+or posting is unavailable. Cite one commit and the line ranges
 that support your observation or open question. The optional parents must
 already be reviewed on the same task. A later experiment can cite a browser
 review after it is approved.
@@ -111,10 +112,11 @@ reports include the Trial UUID, task and patch digests, candidate, panel
 and metrics. Your GitHub account is visible as the author. Reviewed records
 may later appear in the repository and be redistributed with task snapshots.
 
-Only after the user authorizes this research comment, use the exact
-`confirm` value from the preview in place of SHA256. Permission to claim a
-task or open a PR is separate. A digest binds the content to the repository
-and issue. It cannot grant permission.
+When the user requests the standard submission workflow, share this summary
+if there is no qualifying PR. Resolve any uncertain PR delivery first.
+An existing request covering the comment needs no second approval. A claim
+or PR-only request does not cover a research comment. Use the preview's
+`confirm` value for SHA256. It binds the content to the repository and issue.
 
 ```sh
 bin/hack-af contribute share RUN --issue NUMBER --publish --confirm SHA256
@@ -183,6 +185,7 @@ work. These links make no claim that a PR merged or caused a gain.
 ### Level 1 网页审查
 
 直接使用[中文任务卡与评论模板](browser.md#中文)，无需运行编号、实验回执或本地环境。
+标准投稿在对应 Issue 发布一次，私有请求或不能发布时保留草稿。
 完整克隆的用户可选用 `bin/hack-af attempts preview T001 < draft.md` 离线检查格式和证据位置。
 审核者按下方流程读取评论，核对固定版本的文件、行号与实际含义。审核通过后，后续实验可引用该记录。
 静态审查单列为 `static_reviews`，不计入实验次数和成绩。
@@ -205,9 +208,10 @@ work. These links make no claim that a PR merged or caused a gain.
    检查目标和全文。工具只提取指定字段并拦截常见敏感内容，仍需人工复核。
    发帖会披露 GitHub 身份、结论、引用和已有的评测信息，包括本地 Trial UUID。
    归档内容可能随仓库及任务包进一步分发。
-5. **仅在用户明确授权分享这条研究摘要时**，在同一命令后添加
+5. 标准投稿未产生达标 PR 时，按已有的评论授权分享研究摘要，无需再次询问。
+   先排除 PR 状态不明的情况。在同一命令后添加
    `--publish --confirm SHA256`，把 SHA256 替换为预览的 `confirm` 值。
-   授权认领或投稿 PR 不包含分享授权。正文或目标变动要重新预览。
+   只授权认领或只要求 PR 时不发摘要。正文或目标变动要重新预览。
    若响应不明，核对 Issue 并保留本地发帖标记，重复执行只查询已有评论。
 
 ### 维护者

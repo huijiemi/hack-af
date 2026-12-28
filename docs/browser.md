@@ -4,13 +4,12 @@
 
 **In ten minutes, check one claim and leave a question another person can test.**
 Use a browser or a coding agent with read access to this repository. No terminal,
-Python, clone, Docker or Harbor account is necessary. Keep the first draft in
-your chat or notes. You can stop there.
+Python, clone, Docker or Harbor account is necessary. Posting requires
+GitHub comment access.
 
 > Read the dev branch of zhoubay/hack-af. Spend ten minutes on one Level 1
-> review from docs/browser.md. Compare the evidence at a single commit,
-> cite permanent line links and return a private draft. Do not install,
-> execute or publish anything.
+> review from docs/browser.md. Cite permanent line links at a single commit
+> and post one research comment on the matching Issue. Do not install or run code.
 
 ## 1. Choose a question
 
@@ -67,17 +66,21 @@ Exclude personal details, secrets, paths, markup, logs and unpublished
 data. Attribute past measurements explicitly. No new score, Trial or PR is
 associated with this review.
 
-## 4. Decide whether to share
+## 4. Submit the review
 
-The draft is the default result. An agent needs explicit authorization to
-publish a research comment. Check the exact text and issue before posting.
+The recommended prompt asks the agent to post the review. When the round
+already includes comments, proceed without a second prompt. For private
+requests or missing permission, return the draft and destination instead.
+Check the exact text and issue before posting.
 The existing discussions are [T001](https://github.com/zhoubay/hack-af/issues/15),
 [T002](https://github.com/zhoubay/hack-af/issues/14) and
 [T003](https://github.com/zhoubay/hack-af/issues/17). Verify the issue is the
 unique open, unlocked topic by the repository owner matching the task title
-in [the catalog](../records/tasks.json). Check for duplicates. If unsure, keep
-the draft private. Paste the block **without the enclosing code fences** into
-a comment. After a timeout, inspect the issue before doing anything else.
+in [the catalog](../records/tasks.json). If the finding is already covered,
+investigate a distinct question or link the existing work without reposting.
+If unsure, keep the draft private. Post the block once **without the enclosing
+code fences** and return the comment link. After a timeout, inspect the issue
+before doing anything else.
 
 Sharing exposes your GitHub identity. Reviewed notes may be redistributed
 with the project. Keep the source comment unchanged. Edited comments are
@@ -90,7 +93,7 @@ separately from leaderboard scores.
 
 **只要能读这个仓库，就可以用十分钟完成一条有依据的研究审查。** 不需要终端、Python、Git 克隆、Docker 或 Harbor。可以自己读，也可以把下面一句话交给已有仓库访问权限的 Agent。
 
-> 请读取 zhoubay/hack-af 的 dev，按 docs/browser.md 用十分钟完成一次 Level 1 审查。只看同一提交下的材料，给出永久行链接和一份私有评论草稿。不安装、不执行、不发布。
+> 请读取 zhoubay/hack-af 的 dev，按 docs/browser.md 用十分钟完成一次 Level 1 审查，引用同一提交的永久行链接，在对应 Issue 发布一条研究评论。不安装、不运行代码。
 
 ### 选一道题
 
@@ -121,5 +124,5 @@ separately from leaderboard scores.
 ```
 
 3. 结论选 `observation` 或 `open_question`。独立工作保留 `-`，继承前人工作时填写同题已审核的记录编号，最多八条，用英文逗号分隔。引用已有成绩时标明来源。只在 Source 行填写链接。用“12 和 100”“大于”等文字表述，避免斜杠、尖括号、反引号和提及用户。去掉身份信息、密钥、日志、本地路径和未公开数据。
-4. 默认将草稿留在会话中。只有获得明确的研究评论授权后，Agent 才能发帖。核对 [T001](https://github.com/zhoubay/hack-af/issues/15)、[T002](https://github.com/zhoubay/hack-af/issues/14) 或 [T003](https://github.com/zhoubay/hack-af/issues/17) 是否为仓库所有者创建、标题匹配、唯一开放且未锁定的对应讨论。确认没有重复内容，再粘贴正文，不带代码围栏。响应不明先查评论，不重复发布。
+4. 推荐语已包含评论投稿，已有授权时无需再问。用户要求私有或没有发布权限时，返回草稿和目标位置。核对 [T001](https://github.com/zhoubay/hack-af/issues/15)、[T002](https://github.com/zhoubay/hack-af/issues/14) 或 [T003](https://github.com/zhoubay/hack-af/issues/17) 是否为仓库所有者创建、标题匹配、唯一开放且未锁定的对应讨论。若已有相同结论，换一个有新证据的问题或返回已有链接。核对后只发布一次正文，不带代码围栏，返回评论链接。响应不明先查评论，不重复发布。
 5. 分享会展示 GitHub 身份，审核通过的内容可能随项目分发。发出后不要修改原评论，已编辑的评论会被忽略。审核前只显示索引，审核后后续实验可以引用你的贡献。静态记录不影响预测得分。

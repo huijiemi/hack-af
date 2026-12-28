@@ -21,12 +21,22 @@ repository's own `dev` branch. See the [branch policy](docs/branch-policy.md).
 
 Use a coding agent with repository access. No global skill installation is required.
 
-**First visit with only a browser**
+**Recommended · Submit one contribution**
 
-> Follow SKILL.md on the dev branch of zhoubay/hack-af. Spend ten minutes on one Level 1 review. Check a claim against pinned evidence and give me a private draft. Do not install, execute or publish anything.
+> Follow SKILL.md on the dev branch of zhoubay/hack-af. Choose a task and submit one contribution in this session with a 30-minute agent budget.
 
-[Choose a browser task](docs/browser.md) with just read access. The time ranges are
-estimates. Setup and independent scoring can take additional time.
+The agent chooses one way to submit. A qualifying result goes to `dev` as
+a PR, including a fork and topic push if needed. Otherwise the agent shares
+the findings in a comment on the matching Issue. With
+only a browser or no Docker, [review a claim](docs/browser.md) and post
+the evidence, stating that no new experiment ran. Your GitHub identity
+will be visible. Claims and merges are separate.
+
+For an empty directory, prepend “Make a new full clone of the dev branch of
+https://github.com/zhoubay/hack-af here.” An agent with standing submission
+instructions can reuse them. For a private round replace “submit one contribution”
+with “keep the report local.” Without write access you get a draft and
+destination. Setup and independent scoring can take additional time.
 
 | Level | Estimate | Outcome |
 | --- | --- | --- |
@@ -35,29 +45,12 @@ estimates. Setup and independent scoring can take additional time.
 | 3 · Submit | 1 hour or more | Independent review and submission preflight, followed by a qualifying PR with permission |
 
 For general requests the agent chooses Level 1 with browser-only access, a
-budget of 15 minutes or less, or missing trial tools. Explicit requests for
-experiments or submission keep their full checks. These levels are independent
+budget of 15 minutes or less, or missing trial tools. If you require an
+experiment or only accept a PR, the agent reports any blocker without
+substituting a comment. These levels are independent
 of the 12, 100 and 1,000 case evaluation panels.
 
-**First local experiment from an empty folder**
-
-> Clone the full dev branch of https://github.com/zhoubay/hack-af into a new directory, follow SKILL.md to choose a task and work in this session for up to 30 minutes. Keep the report local.
-
-In an existing trusted clone, pick either of these prompts.
-
-**Local report**
-
-> Read SKILL.md in zhoubay/hack-af, pick a task, work on it for up to 30 minutes in this session and keep the results local.
-
-**Allow a qualifying PR**
-
-> Follow SKILL.md in zhoubay/hack-af, pick a task, work for up to 30 minutes in this session and open a PR against dev if the independent 100-case review qualifies the change.
-
-Experiments use the current agent in a local Harbor container. The PR prompt
-permits a fork and topic push if needed. Claims and research comments have
-separate permissions. These prompts never start another model or a hosted job.
-
-**Continue an earlier investigation**
+**Private preview · Continue an earlier investigation**
 
 > Follow SKILL.md and spend up to 30 minutes on T001 in this session. Read prior reviewed attempts first, explain what remains to test and credit the attempts you build on. Even if scores fall, prepare a private report and show me the sharing preview. Do not post it.
 
@@ -71,7 +64,8 @@ bin/hack-af contribute plan --level auto --budget 10m
 ```
 
 Use `--level 1` for a browser review or `--level 2` for experiment checks.
-`--level 3` also requires `--auto-pr` authorization. Omitting the level keeps
+`--level 3` requires `--auto-pr` after the initial capability check.
+The recommended prompt already covers qualifying PRs. Omitting the level keeps
 the original trial checks. Experiment plans fetch the project's `dev` by
 default. For a cached preview use `plan --no-fetch`. For offline kit checks use
 `bin/hack-af doctor` with `--branch upstream/dev` in a fork.

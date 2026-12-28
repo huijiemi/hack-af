@@ -2,7 +2,7 @@
 
 只读参与可以直接使用[网页任务卡](browser.md#中文)。已有可信工作副本时，
 可执行 `bin/hack-af contribute plan --level auto --budget 30m` 自动选级。
-静态审查交付草稿即可。下文适用于需要实际运行的实验。
+标准投稿时，静态审查以对应 Issue 上的一条评论交付。下文适用于需要实际运行的实验。
 
 一轮实验从社区 `dev` 分支的固定提交开始。Agent 交出一条可以解释、撤销和复测的规则改动。维护者通过 GitHub PR 决定是否保留它。下次拉取 `dev` 时，所有人都能从已合并的结果继续。
 
@@ -82,7 +82,7 @@ bin/hack-af contribute start --budget 30m
 
 规划与启动时各自获取官方 `dev`。在 fork 中可用 `--branch upstream/dev` 指定远端。默认按本地任务简报选题，可在规划和启动时都加 `--task T001` 固定选题。若宿主机已获 GitHub 读取权限，可在三条命令上都加 `--online` 查看社区动态。发布认领评论需另行授权，详见[社区协作](community.md#中文)。
 
-默认仅在本地复测 12 条，不投稿。用户明确授权达标投稿时，规划与启动都加 `--auto-pr`，执行 GitHub 预检并用 100 条复测。**验证通过后就可能发出真实 PR。** 第 5 步说明了投稿条件和披露范围。需要先人工审阅时不要启用此选项，运行后再按第 4、5 步操作。
+以上命令仅在本地复测 12 条，不投稿。标准投稿选定规则实验后，规划与启动都加 `--auto-pr`，执行 GitHub 预检并用 100 条复测。**验证通过后就可能发出真实 PR。** 第 5 步说明了投稿条件和披露范围。需要先人工审阅时不要启用此选项，运行后再按第 4、5 步操作。
 
 用返回的 `run` 编号替换下文中的 `RUN`。客户端中断后可通过 `bin/hack-af contribute list` 找回运行，用 `bin/hack-af contribute status RUN` 核对原定预算和投稿设置。在 `ready` 状态下，Agent 用 `bin/hack-af contribute task RUN` 读取任务，将容器命令通过标准输入传给 `bin/hack-af contribute exec RUN`。完成后执行 `bin/hack-af contribute finish RUN`，再轮询状态。该命令已包含第 3 步的打包与关闭操作。对已确认的 PR，用 `bin/hack-af contribute status RUN --online` 查询检查结果。若投稿状态不明，先核对 GitHub。查看下文提到的产物时，按实际编号设置 `trial=build/contributions/RUN/trial`。
 
