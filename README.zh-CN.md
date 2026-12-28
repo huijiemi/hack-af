@@ -14,6 +14,10 @@
 
 在有仓库访问权限的 Codex 等编程助手中发送一句即可。可从空目录开始，也可使用已有的可信完整克隆。无需全局安装技能。
 
+**Windows 用户** 可以直接在 PowerShell 运行 `.\bin\hack-af.cmd contribute plan --level auto`。
+原生 Windows 支持选题、历史查询和中文审查草稿校验，完整实验仍需 Linux amd64。
+见 [Windows 快速开始](docs/windows.md#中文)。
+
 **推荐 · 一句话投稿**
 
 > 请按 zhoubay/hack-af 的 dev 分支上的 SKILL.md，用当前会话自选课题投稿一轮，Agent 限时 30 分钟。

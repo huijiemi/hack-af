@@ -1,5 +1,6 @@
 """Check the cached baseline and dependencies without starting an agent."""
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -11,6 +12,31 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 from tools import dev_branch
+
+WINDOWS_TRIAL = ("Local experiments and live sessions require Linux amd64. Use WSL2 with "
+                 "Docker Compose and Harbor, or use bin\\hack-af.cmd contribute plan --level auto "
+                 "for a native Windows review.")
+
+
+def _windows_kit():
+    """Check the tracked public kit without relying on Unix coreutils on PATH."""
+    try:
+        lines = (ROOT / "benchmark.sha256").read_text(encoding="ascii").splitlines()
+        if not lines:
+            return False
+        for line in lines:
+            match = re.fullmatch(r"([a-f0-9]{64})  (benchmark/[A-Za-z0-9_./-]+)", line)
+            if not match or ".." in match[2].split("/"):
+                return False
+            path = ROOT / match[2]
+            if path.resolve(strict=True) != path or not path.is_file():
+                return False
+            with path.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != match[1]:
+                    return False
+        return True
+    except (OSError, ValueError, RuntimeError, AttributeError):
+        return False
 
 
 def probe(*command, timeout=45):
@@ -55,6 +81,8 @@ def _docker_checks(run):
 
 def trial_gap():
     """Short local capability probes for automatic selection. Full checks still gate trials."""
+    if sys.platform == "win32":
+        return WINDOWS_TRIAL
     if not sys.platform.startswith("linux") or os.uname().machine != "x86_64":
         return "The local experiment requires a Linux amd64 host."
     if sys.version_info < (3, 12) or not sqlite_available():
@@ -94,6 +122,13 @@ def check(branch, trial):
             "Check Git and the selected branch. Fetch your trusted remote first.")
     if branch == dev_branch.DEFAULT and "upstream" in (probe("git", "remote") or "").splitlines():
         print("NOTE  For a fork with the project at upstream, use --branch upstream/dev.")
+    if sys.platform == "win32":
+        require(_windows_kit(), "Public kit checksums", "Check the tracked benchmark files.")
+        if trial:
+            require(False, "Windows trial unavailable", WINDOWS_TRIAL)
+        elif not errors:
+            print("Next  bin\\hack-af.cmd contribute plan --level auto")
+        return int(bool(errors))
     require(probe("sha256sum", "-c", "--quiet", "benchmark.sha256") is not None,
             "Public kit checksums", "Check GNU coreutils and run make kit in a trusted checkout.")
     if trial:

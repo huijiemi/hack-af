@@ -59,7 +59,7 @@ def metadata(trial, name):
 
     if name not in ("verifier/improvement.json", "result.json", "lock.json"):
         raise ValueError("Unexpected trial metadata path")
-    flags = contract._FLAGS | os.O_DIRECTORY
+    flags = contract._read_flags() | os.O_DIRECTORY
     try:
         root = os.open(trial, flags)
         try:

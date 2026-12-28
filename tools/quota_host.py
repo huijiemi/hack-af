@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-import fcntl
 import hashlib
 import json
 import os
@@ -55,7 +54,7 @@ def policy(args):
 
 def capabilities():
     return dict(status="capabilities", codex_on_path=bool(shutil.which("codex")),
-                host_feeds=quota.FEEDS, max_age_sec=quota.MAX_AGE,
+                host_feeds=() if os.name == "nt" else quota.FEEDS, max_age_sec=quota.MAX_AGE,
                 strict_reservation=False, account_checked=False)
 
 
@@ -99,6 +98,9 @@ def _feed(root, p, *, create=False):
 
 def update(root, args, stream):
     """Replace one complete reading. A malformed refresh revokes an older positive reading."""
+    if os.name == "nt":
+        raise QuotaError("Private quota feeds require Linux. Use WSL2 on Windows.")
+    import fcntl
     p = Policy(args.source, channel=args.quota_channel)
     path = _feed(root, p, create=True)
     started = time.time()
@@ -135,6 +137,8 @@ def update(root, args, stream):
 def _snapshot(root, p):
     if p.source == "codex":
         return quota_codex.probe()
+    if os.name == "nt":
+        raise QuotaError("Private quota feeds require Linux. Use WSL2 on Windows.")
     data = _read(_feed(root, p))
     if data.get("invalid"):
         raise QuotaError("The last refresh failed. Supply a fresh observation.")
