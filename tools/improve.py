@@ -14,7 +14,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
-from tools import dev_branch, improve_publish, improve_review, improve_task, milestone, tiers
+from tools import dev_branch, improve_publish, improve_review, improve_task, milestone, tiers, trial_links
 
 
 def seconds(value):
@@ -29,13 +29,28 @@ def seconds(value):
 def options():
     root = argparse.ArgumentParser(prog="hack-af")
     sub = root.add_subparsers(required=True)
-    p = sub.add_parser("improve", description=__doc__)
+    p = argparse.ArgumentParser(add_help=False)
     p.add_argument("--repo", type=Path, default=ROOT)
     p.add_argument("--branch", "--main", default=dev_branch.DEFAULT,
                    help="Trusted remote/dev (default origin/dev) or dev. Use main only for replay.")
     p.add_argument("--no-fetch", action="store_true")
     p.add_argument("--base", help="Require this exact baseline SHA")
     p.add_argument("--out", type=Path, help="Fresh run directory")
+    p.add_argument("--check-only", action="store_true", help="Inspect the proposal without scoring or publishing")
+    p.add_argument("--tier", choices=tiers.SIZES, help="Default quick, or extended with --auto-pr")
+    p.add_argument("--runner-image", default="hack-af-runner:rc1")
+    p.add_argument("--scorer-image", default="hack-af-scorer:rc1")
+    p.add_argument("--auto-pr", action="store_true",
+                   help="Publish eligible work to dev, including trial IDs and a Hub link if available")
+    remote = sub.add_parser("import-trial", parents=[p],
+                            description="Review an authorized Hub trial or an existing local trial on dev.")
+    source = remote.add_mutually_exclusive_group(required=True)
+    source.add_argument("--trial-id", type=trial_links.identifier, help="Harbor Hub trial UUID")
+    source.add_argument("--local-dir", type=Path, help="Local trial directory containing result.json and lock.json")
+    remote.set_defaults(agent=None, rounds=1, budget=None, model=None,
+                        proposal=None, prepare_only=False, dry_run=False, importing=True)
+    p = sub.add_parser("improve", parents=[p], description=__doc__)
+    p.set_defaults(importing=False, trial_id=None, local_dir=None)
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--prepare-only", action="store_true")
     mode.add_argument("--dry-run", action="store_true")
@@ -44,28 +59,23 @@ def options():
     p.add_argument("--model", help="Provider/model for the host-side Terminus agent")
     p.add_argument("--budget", type=seconds, default=3600, help="Time per agent, e.g. 2h")
     p.add_argument("--rounds", type=int, default=1, help="Experimental rounds in a local lineage")
-    p.add_argument("--check-only", action="store_true")
-    p.add_argument("--tier", choices=tiers.SIZES, help="Default quick, or extended with --auto-pr")
-    p.add_argument("--runner-image", default="hack-af-runner:rc1")
-    p.add_argument("--scorer-image", default="hack-af-scorer:rc1")
-    p.add_argument("--auto-pr", action="store_true", help="Publish a qualifying PR to zhoubay/hack-af dev")
     return root
 
 
 def validate(args):
-    dev_branch.ref(args.branch, for_pr=args.auto_pr)
+    dev_branch.ref(args.branch, for_pr=args.auto_pr or args.importing)
     if not 1 <= args.rounds <= 20:
         raise ValueError("Use 1 to 20 rounds")
     if args.rounds > 1 and (args.auto_pr or args.proposal or args.prepare_only or args.dry_run):
         raise ValueError("Multiple rounds are local trials only")
-    if args.check_only and not args.proposal:
+    if args.check_only and not (args.proposal or args.importing):
         raise ValueError("--check-only requires --proposal")
     if args.auto_pr and (args.dry_run or args.prepare_only or args.check_only or args.tier == "quick"):
         raise ValueError("Publishing requires a fresh extended or full comparison")
     if args.auto_pr and (args.runner_image, args.scorer_image) != (
             "hack-af-runner:rc1", "hack-af-scorer:rc1"):
         raise ValueError("Use the standard public evaluator images for PRs")
-    if not (args.prepare_only or args.proposal):
+    if not (args.prepare_only or args.proposal or args.importing):
         if args.agent == "terminus-2" and not args.model:
             raise ValueError("Provide --model provider/model or use --agent session or oracle")
         if args.model and (args.agent != "terminus-2" or
@@ -144,15 +154,20 @@ def completed(jobs, base):
     return read_trial(results[0].parent, base)
 
 
-def read_trial(trial, base):
-    run = json.loads((trial / "result.json").read_text())
+def read_trial(trial, base, *, run=None):
+    if run is None:
+        run = trial_links.metadata(trial, "result.json")
     if (run["exception_info"] is not None or not run["finished_at"]
             or run["verifier_environment_mode"] != "separate" or run["reward_valid"] is not True):
         raise ValueError(f"Harbor trial failed or was incomplete. Inspect {trial / 'result.json'}")
-    check = json.loads((trial / "verifier/improvement.json").read_text())
-    if (check.get("base_commit") != base or check.get("official") is not False
+    check = trial_links.metadata(trial, "verifier/improvement.json")
+    reward = run["verifier_result"]["rewards"]["reward"]
+    if check.get("base_commit") != base:
+        raise ValueError("The trial uses a different baseline. Rerun the experiment on the selected dev commit.")
+    if (check.get("official") is not False
             or check.get("total_cases") != tiers.SIZES["quick"]
-            or run["verifier_result"]["rewards"]["reward"] != check["reward"]):
+            or type(reward) not in (int, float) or not 0 <= reward <= 1
+            or type(check.get("reward")) not in (int, float) or reward != check["reward"]):
         raise ValueError("Incomplete, rejected or mismatched Harbor trial")
     proposal = trial / "artifacts/app/proposal"
     if proposal.resolve(strict=True) != proposal:
@@ -186,6 +201,8 @@ def run(args):
     out = out.resolve()
     print("Run directory", out, flush=True)
     label = "exported proposal" if args.proposal else args.agent
+    if args.importing:
+        label = "Hub trial" if args.trial_id else "local trial"
     if args.model:
         label += " / " + args.model
     records = []
@@ -198,8 +215,24 @@ def run(args):
             row = {"base_commit": base}
             records.append(row)
             proposal = args.proposal
-            check = None
-            if not proposal:
+            check, origin = None, None
+            if args.importing:
+                local_run = None
+                if args.trial_id:
+                    from tools import hub_trial
+                    trial_dir = work / "trial"
+                    proof = hub_trial.import_trial(args.trial_id, base, trial_dir)
+                    origin = trial_links.validated(proof, base)
+                    if origin["trial_id"] != args.trial_id or origin["source"] == "local":
+                        raise ValueError("Unexpected remote trial identity")
+                else:
+                    trial_dir = args.local_dir.absolute()
+                    if trial_dir.resolve(strict=True) != trial_dir:
+                        raise ValueError("Unexpected link in local trial path")
+                    local_run = trial_links.metadata(trial_dir, "result.json")
+                    origin = trial_links.local(trial_dir, base, local_run)
+                proposal, check = read_trial(trial_dir, base, run=local_run)
+            elif not proposal:
                 improve_task.build(repo, base, task, main=branch)
                 if index > 1:
                     last = records[-2]
@@ -216,16 +249,19 @@ def run(args):
                     row["status"] = "prepared" if args.prepare_only else "dry_run"
                     break
                 proposal, check = trial
+                if proposal.is_relative_to(work / "jobs"):
+                    trial_dir = proposal.parents[2]
+                    origin = trial_links.local(trial_dir, base, trial_links.metadata(trial_dir, "result.json"))
+            if check is not None:
                 row["harbor_reward"] = check["reward"]
+            if origin is not None:
+                row["harbor"] = origin
             print(f"Reviewing {base} on {args.tier}", flush=True)
             evidence = work / "review"
             result = improve_review.review(
                 repo, base, proposal, evidence, tier=args.tier, check_only=args.check_only,
-                runner_image=args.runner_image, scorer_image=args.scorer_image)
-            if check:
-                for side in ("base", "candidate"):
-                    if check[side]["submission_sha256"] != result["sources"][side]["submission_sha256"]:
-                        raise ValueError("Agent submission changed after the Harbor trial")
+                runner_image=args.runner_image, scorer_image=args.scorer_image,
+                harbor=origin, trial_check=check)
             row.update({key: result[key] for key in
                         ("candidate_commit", "status", "eligible", "delta", "patch_sha256")})
             row["next_base"] = base
@@ -255,7 +291,7 @@ def main():
     args = parser.parse_args()
     try:
         print(json.dumps(run(args), indent=2, allow_nan=False))
-    except (ValueError, KeyError, TypeError, RuntimeError, OSError, subprocess.SubprocessError) as e:
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError, RuntimeError, OSError, subprocess.SubprocessError) as e:
         parser.error(str(e))
 
 

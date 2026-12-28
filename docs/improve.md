@@ -7,6 +7,8 @@ records its experiments and hands back a candidate. A separate verifier and
 the community evaluator each rerun both versions. Maintainers decide what
 to merge. The next contributor starts from the integrated result.
 
+Already have a trial UUID? [Import the trial, inspect earlier experiments and find its PR](trials.md).
+
 ## 1. Choose a baseline
 
 Use a trusted full clone on Linux amd64. The local tools use Git, GNU

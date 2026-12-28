@@ -2,6 +2,8 @@
 
 一轮实验从社区 `dev` 分支的固定提交开始。Agent 交出一条可以解释、撤销和复测的规则改动。维护者通过 GitHub PR 决定是否保留它。下次拉取 `dev` 时，所有人都能从已合并的结果继续。
 
+已有 Trial UUID 时，查看[如何导入提案、阅读研究历史和反查 PR](trials.md#中文)。
+
 ## 1. 确定从哪个版本开始
 
 在可信的 Linux amd64 完整克隆中使用 Git、GNU coreutils 和 Python 3.11 或更新版本。Python 的 SQLite 需要支持 `deserialize`。有仓库权限时，可以直接克隆项目。

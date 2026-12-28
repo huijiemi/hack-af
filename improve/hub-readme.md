@@ -42,7 +42,23 @@ when both sides are fully valid. Rejections and invalid cases earn zero reward.
 Check `verifier/improvement.json` in the trial directory for the signed change.
 These scores measure agreement with predicted references on development data.
 
-## Hand off to GitHub
+## Import a hosted trial
+
+For a completed trial of this package, sign into Harbor on a trusted host
+with a full clone of the matching upstream dev revision. Use the trial UUID
+from the job page. Use `--branch upstream/dev` in a fork.
+
+```bash
+bin/hack-af import-trial --trial-id "${TRIAL_ID:?Set a trial UUID}" --check-only
+```
+
+Review the patch before scoring or submitting. See the
+[trial and history guide](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/trials.md)
+for Docker setup, independent review, opt-in PR submission and reverse lookup.
+Inside the sandbox, run `python -IB /opt/af/history.py --rule R005` to
+inspect earlier work without a GitHub token.
+
+## Hand off a local trial to GitHub
 
 The task has no GitHub credentials and cannot open a PR. In a trusted clone of
 [zhoubay/hack-af](https://github.com/zhoubay/hack-af) with access to the
@@ -56,7 +72,7 @@ shopt -s nullglob
 proposals=("$work"/jobs/*/*/artifacts/app/proposal)
 if [[ ${#proposals[@]} == 1 && -d "${proposals[0]}" ]]; then
     make setup &&
-    bin/hack-af improve --branch "$branch" --base "$base" --proposal "${proposals[0]}" \
+    bin/hack-af import-trial --branch "$branch" --base "$base" --local-dir "${proposals[0]%/artifacts/app/proposal}" \
         --tier full --out "$work/check1000"
 fi
 ```
@@ -77,6 +93,9 @@ release or generate a new trial from the current upstream. Never edit
 本任务从 `dev` 提交 `@SHORT@` 出发，邀请贡献者通过 AI 提出一条可解释、可复测、可撤销的规则改动。
 先用 Oracle 核对原样提交，再开展模型实验。任务使用 12 对开发样本初筛，只导出提案。
 在可信宿主机上独立复测、审核差异后，再按贡献指南决定是否投稿。`dev` 更新后需使用相应的新快照。
+已有托管 Trial 时可用 `bin/hack-af import-trial --trial-id "$TRIAL_ID" --check-only`，
+再按[中文试验指南](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/trials.md#中文)独立复测。
+在任务内使用 `python -IB /opt/af/history.py --experiments` 查阅未计榜的实验记录。
 正式盲评与社区开发分开进行。
 
 Original project code is available under MIT. See the bundled

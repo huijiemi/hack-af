@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 import time
 from urllib.parse import urlencode
 
-from tools import dev_branch, improve_review
+from tools import dev_branch, improve_review, trial_links
 
 _LOGIN = r"[A-Za-z0-9][A-Za-z0-9-]{0,38}"
 
@@ -140,9 +140,15 @@ def _proposal(review, agent, login):
     if not all(type(v) is int and v >= 0 for v in counts) or sum(counts) != n:
         raise PublishError("Invalid paired counts.")
     title = f"Improve rule-based predictions on {tier} development cases ({review['delta']:+.6f})"
+    if agent in ("Hub trial", "local trial"):
+        attribution = f"Submitted by `{login}` from the Harbor trial referenced below."
+    elif agent == "exported proposal":
+        attribution = f"Submitted by `{login}` from an exported proposal."
+    else:
+        attribution = f"Submitted by `{login}` with Harbor agent `{agent}`. The agent proposed the rule changes."
     body = [
         "## Starting point", "",
-        f"Submitted by `{login}` with Harbor agent `{agent}`. The agent proposed the rule changes.",
+        attribution,
         f"Based on community commit `{base}`. Reviewed candidate `{candidate}`.",
         f"Patch SHA-256 `{review['patch_sha256']}`.", "",
         "## Rule changes", "", *rules, "",
@@ -158,6 +164,8 @@ def _proposal(review, agent, login):
         "Review the rule explanations, attribution, licensing and regressions before merging.",
         "Revert this change if it introduces regressions.",
     ]
+    if "harbor" in review:
+        body.extend(["", trial_links.markdown(review)])
     return title, "\n".join(body)
 
 
@@ -226,6 +234,8 @@ def _submit(client, temp, review, upstream, agent):
             or pr["head"]["repo"]["full_name"].lower() != head_repo.lower()
             or pr["head"]["ref"] != branch or pr["head"]["sha"] != candidate):
         raise PublishError("Closed or mismatched PR. Inspect the branch and PR before retrying.")
+    if prior and "harbor" in review:
+        trial_links.associate(client, upstream, pr, login, review)
     return {"url": f"https://github.com/{upstream}/pull/{number}", "number": number,
             "head_repo": head_repo, "branch": branch, "base_branch": dev_branch.TARGET,
             "base": base, "candidate": candidate,

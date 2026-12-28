@@ -77,6 +77,11 @@ def inventory(task, base):
     config = Task(task).config
     pin = json.loads((task / "environment/base.json").read_text())
     metadata = tomllib.loads((task / "task.toml").read_text())["metadata"]
+    if "history_sha256" in pin or {"environment/history.py", "environment/history.json"} & files.keys():
+        require("environment/history.py" in files and "history_sha256" in pin
+                and pin["history_sha256"] == files.get("environment/history.json")
+                and json.loads((task / "environment/history.json").read_text())["base_commit"] == base,
+                "History does not match the selected baseline")
     require(config.task.name == ORG + "/" + NAME and config.task.version == tag(base)
             and pin["base_commit"] == metadata["base_commit"] == base
             and pin["development_sha256"] == files["environment/dev.tar.gz"]

@@ -18,6 +18,7 @@
 | --- | --- | --- |
 | 接着他人的工作改规则 | [提交第一个 PR](docs/first-pr.zh-CN.md) | 对照 12、100 或 1,000 条开发样本 |
 | 让 Agent 在 `dev` 上接力 | [运行改进任务](docs/improve.zh-CN.md) | 可复测的补丁，也可以自动提 PR |
+| 查阅历史和导入 Hub 实验 | [历史记录、Trial 导入和投稿反查](docs/trials.md#中文) | 离线查询规则演变、复测实验并追踪对应 PR |
 | 用 Harbor 练习 | [数据集](https://hub.harborframework.com/datasets/zhoubay/hack-af) · [任务](https://hub.harborframework.com/tasks/zhoubay/hack-af-backbone) | 同一开发集前 3 条的练习分 |
 | 冻结社区里程碑 | [移交指南](docs/milestones.md#中文摘要) | 生成 ZIP 和含 `main` 发布提交号的回执 |
 
