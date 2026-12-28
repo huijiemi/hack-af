@@ -42,6 +42,7 @@ python -IB /opt/af/history.py --rule R005
 python -IB /opt/af/history.py --commit @BASE@
 python -IB /opt/af/history.py --experiments
 python -IB /opt/af/history.py --task T001
+python -IB /opt/af/history.py --contributors
 ```
 
 Replace T001 with the selected task ID. Use `--attempt ID` to follow a
@@ -50,6 +51,13 @@ write down your interpretation before opening these notes. Otherwise check
 prior findings and limitations before choosing a new approach. Record which
 attempt IDs informed the work and explain what differs or why replication
 helps. Leave publication and the final choice of citations to the host.
+
+Use `--contributor LOGIN` to follow a contributor across tasks. The reviewed
+work list includes PRs even when the author shared no separate report.
+When you use a prior attempt, give the host its ID and a short explanation
+of what you used, replicated, explained or challenged. Context links and
+self-citations stay separate from citations by other researchers.
+Contributor counts have no effect on evaluation or PR eligibility.
 
 A `static_review` records an observation or open question from reading
 existing material. Its `evidence.references` point to paths and line ranges

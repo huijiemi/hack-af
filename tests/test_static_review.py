@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from tools import attempts, attempt_archive as archive, community, static_review
 from test_community import issue
-from test_attempts import Board
+from test_attempts import Board, isolate_credits
 
 
 def note(sha, task="T001", parents="-"):
@@ -34,6 +34,7 @@ class StaticReviewTests(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.repo = Path(temp.name).resolve()
+        isolate_credits(self, self.repo)
         self.folder = self.repo / "records/attempts"
         self.folder.mkdir(parents=True)
         self.pins = {}

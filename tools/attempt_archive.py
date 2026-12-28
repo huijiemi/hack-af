@@ -13,13 +13,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from tools import attempts, community, dev_branch, improve_publish, revisions, static_review, trial_links
+from tools import (attempts, community, credits, dev_branch, improve_publish, pr_credit,
+                   revisions, static_review, trial_links)
 from tools.attempts import require
 
 
 def _baseline(branch):
     ref = dev_branch.ref(branch, for_pr=True)
-    return set(revisions._git(ROOT, "rev-list", "--first-parent", ref, "--").decode().splitlines())
+    return revisions._git(ROOT, "rev-list", "--first-parent", "--reverse", ref, "--").decode().splitlines()
 
 
 def check(branch=None):
@@ -29,12 +30,13 @@ def check(branch=None):
     require(names == {key + ".json" for key in attempts.REVIEWED},
             "Review every archive file and its digest, including missing pins")
     records = attempts.reviewed()
+    line = _baseline(branch) if branch else None
     if branch:
-        line = _baseline(branch)
         require(all(item["base_commit"] in line for item in records), "Unknown development baseline")
         for item in records:
             if item.get("kind") == "static_review":
                 static_review.verify_sources(ROOT, item)
+    credits.build(list(line) if line is not None else None, rows=records, check=True)
     return {"status": "checked", "attempts": len(records)}
 
 
@@ -80,13 +82,21 @@ def stage(client, task, issue, comment, *, branch=dev_branch.DEFAULT, accept_sha
         static_review.verify_sources(ROOT, row)
     else:
         _verify_pr(client, row)
+    return _stage(row, attempts.ARCHIVE, row["attempt_id"], accept_sha256)
+
+
+def stage_pr(client, pr, *, branch=dev_branch.DEFAULT, proposal=None, accept_sha256=None):
+    row = pr_credit.source(client, pr, proposal, _baseline(branch))
+    return _stage(row, pr_credit.ARCHIVE, pr, accept_sha256)
+
+
+def _stage(row, directory, key, accept_sha256):
     data = attempts.encode(row)
     digest = sha256(data).hexdigest()
-    name = row["attempt_id"] + ".json"
+    name = f"{key}.json"
     if accept_sha256 is None:
         return dict(status="pending_review", record=row, sha256=digest, written=False)
     require(accept_sha256 == digest, "Source changed. Repeat review.")
-    directory = attempts.ARCHIVE
     require(directory.resolve(strict=True) == directory, "Unexpected archive directory")
     path = directory / name
     if os.path.lexists(path):
@@ -96,8 +106,8 @@ def stage(client, task, issue, comment, *, branch=dev_branch.DEFAULT, accept_sha
         with path.open("xb") as stream:
             stream.write(data)
         written = True
-    return dict(status="pending_pin", file="records/attempts/" + name, written=written,
-                pin={row["attempt_id"]: digest})
+    folder = "records/attempts/" if directory == attempts.ARCHIVE else "records/credits/prs/"
+    return dict(status="pending_pin", file=folder + name, written=written, pin={key: digest})
 
 
 def main():
@@ -114,6 +124,12 @@ def main():
     prepare.add_argument("--comment", required=True, type=int)
     prepare.add_argument("--branch", default=dev_branch.DEFAULT)
     prepare.add_argument("--accept-sha256", help="Write the reviewed file locally, pending a separate pin and PR")
+    link = subs.add_parser("stage-pr", allow_abbrev=False, help="Review research references in a rule PR")
+    link.add_argument("--pr", type=int, required=True)
+    link.add_argument("--branch", default=dev_branch.DEFAULT)
+    link.add_argument("--proposal", help="Optional reviewed proposal ID such as Q001")
+    link.add_argument("--reason", help="Explain why the PR deserves proposal credit")
+    link.add_argument("--accept-sha256", help="Write the reviewed file locally, pending a separate pin and PR")
     args = parser.parse_args()
     try:
         if args.action == "check":
@@ -121,6 +137,11 @@ def main():
         elif args.action == "preview":
             text = sys.stdin.buffer.read(static_review.LIMIT + 1).decode("utf-8")
             result = preview(args.task, text, branch=args.branch)
+        elif args.action == "stage-pr":
+            require((args.proposal is None) == (args.reason is None), "Provide --proposal and --reason together")
+            proposal = None if args.proposal is None else dict(proposal=args.proposal, reason=args.reason)
+            result = stage_pr(improve_publish.GitHub(), args.pr, proposal=proposal, branch=args.branch,
+                              accept_sha256=args.accept_sha256)
         else:
             result = stage(improve_publish.GitHub(), args.task, args.issue, args.comment,
                            branch=args.branch, accept_sha256=args.accept_sha256)

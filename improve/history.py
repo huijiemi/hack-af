@@ -15,6 +15,24 @@ def add_queries(parser):
                        help="Read unranked experiment notes, optionally for one PR")
     query.add_argument("--task", metavar="T001", help="Read reviewed attempts and credits for a task")
     query.add_argument("--attempt", metavar="ID", help="Read one attempt with its direct parent and child IDs")
+    query.add_argument("--contributors", action="store_true", help="List research credits across tasks")
+    query.add_argument("--contributor", metavar="LOGIN", help="Follow a reviewed author by login or id:NUMBER")
+
+
+def _profile(directory, query):
+    people = [person for person in directory["contributors"]
+              if person["contributor"].casefold() == query.casefold()
+              or query == f'id:{person["author_id"]}']
+    if len(people) != 1:
+        raise ValueError("Unknown or ambiguous contributor. Try --contributors and use id:NUMBER")
+    author = people[0]["author_id"]
+    works = directory["works"]
+    own = {w["id"] for w in works if w["author_id"] == author}
+    # Include reasons on incoming citations as well as the author's own work.
+    citing = [dict(source=w["id"], contributor=w["contributor"], author_id=w["author_id"],
+                   pr=w["pr"], **ref) for w in works for ref in w["references"]
+              if ref["attempt_id"] in own]
+    return dict(contributor=people[0], works=[w for w in works if w["id"] in own], incoming=citing)
 
 
 def resolve(versions, ref):
@@ -80,16 +98,25 @@ def select(data, args):
     studies = data["experiments"]
     attempts = data.get("attempts", [])
     result = {"base_commit": data["base_commit"]}
+    directory = data.get("credits", {"contributors": [], "works": []})
+    if getattr(args, "contributors", False):
+        return dict(result, contributors=directory["contributors"])
+    if getattr(args, "contributor", None) is not None:
+        return dict(result, **_profile(directory, args.contributor))
     if args.task is not None:
         if not re.fullmatch(r"T[0-9]{3}", args.task):
             raise ValueError("Provide a task ID such as T001")
         graph = _graph(row for row in attempts if row["task"] == args.task)
-        return dict(result, task=args.task, attempts=list(graph.values()), contributors=_credits(graph))
+        return dict(result, task=args.task, attempts=list(graph.values()), contributors=_credits(graph),
+                    reviewed_works=[w for w in directory["works"] if w["task"] == args.task])
     if args.attempt is not None:
         row = _graph(attempts).get(args.attempt)
         if row is None:
             raise ValueError("No reviewed attempt with this ID at this baseline")
-        return dict(result, attempt=row)
+        return dict(result, attempt=row, credit=next((w for w in directory["works"]
+                                                     if w["id"] == args.attempt), None),
+                    incoming=[dict(source=w["id"], pr=w["pr"], **ref) for w in directory["works"]
+                              for ref in w["references"] if ref["attempt_id"] == args.attempt])
     if args.experiments is not None:
         if args.experiments:
             studies = [row for row in studies if row["pr"] == args.experiments]

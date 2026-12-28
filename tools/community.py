@@ -166,8 +166,11 @@ def _issues(client, tasks):
 
 def brief(client=None, *, now=None):
     """Return sanitized task data without contacting GitHub unless given a host client."""
+    from tools import credits
+
     tasks = _catalog()
     reviewed = attempts.reviewed()
+    directory = credits.build(rows=reviewed)
     prs, boards = None, {}
     if client is not None:
         actor = _number(client.api("user")["id"])
@@ -177,6 +180,12 @@ def brief(client=None, *, now=None):
         # Independent auditors must read the source before consulting earlier conclusions.
         item["reviewed_attempts"] = [attempts.summary(row, pending=item["kind"] == "review")
                                      for row in reviewed if row["task"] == task]
+        # Leave independent readers blind to earlier interpretations and decisions.
+        if item["kind"] != "review":
+            item["research_credits"] = [
+                {k: work[k] for k in ("id", "author_id", "contributor", "pr", "roles", "references",
+                                      "external_citations", "descendant_prs")}
+                for work in directory["works"] if work["task"] == task]
         item["pending_attempts"] = []
         if task not in boards:
             continue

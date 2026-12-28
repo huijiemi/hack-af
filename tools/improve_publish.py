@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 import time
 from urllib.parse import urlencode
 
-from tools import dev_branch, improve_review, trial_links
+from tools import dev_branch, improve_review, research_refs, trial_links
 
 _LOGIN = r"[A-Za-z0-9][A-Za-z0-9-]{0,38}"
 
@@ -126,8 +126,8 @@ def _validate_fork(fork, target, upstream):
         raise PublishError(f"Expected a direct fork of {upstream} with matching visibility at {target}.")
 
 
-def _proposal(review, agent, login):
-    # Use only IDs, digests and host metrics. Agent-written prose remains in the diff.
+def _proposal(review, agent, login, references=None):
+    # Include only host-approved references. Agent-written prose stays in the diff.
     rules = []
     for change in ("added", "modified", "removed"):
         ids = review["rules"][change]
@@ -170,11 +170,13 @@ def _proposal(review, agent, login):
         body.extend(["", f"Community research task `{review['research_task']}`"])
     if "harbor" in review:
         body.extend(["", trial_links.markdown(review)])
+    if references is not None:
+        body.extend(["", research_refs.section(research_refs.record(review, references))])
     return title, "\n".join(body)
 
 
 def publish(repo: Path, review: dict, *, bundle: Path, agent: str,
-            upstream="zhoubay/hack-af", client=None) -> dict:
+            upstream="zhoubay/hack-af", client=None, references=None) -> dict:
     """Accept only a fresh in-memory host review. No agent reports or cached approvals."""
     try:
         if (not re.fullmatch(_LOGIN + r"/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}", upstream)
@@ -182,15 +184,17 @@ def publish(repo: Path, review: dict, *, bundle: Path, agent: str,
             raise PublishError("Expected a GitHub owner/repository and a short agent name.")
         if review["eligible"] is not True or not improve_review.eligible(review):
             raise PublishError("A passing extended or full host review is required.")
+        if references is not None:
+            research_refs.check(repo, review["research_task"], review["base_commit"], references)
         with TemporaryDirectory(prefix="hack-af-publish-") as directory:
             temp = Path(directory)
             _verify_bundle(repo, bundle, temp, review)
-            return _submit(client or GitHub(), temp, review, upstream, agent)
+            return _submit(client or GitHub(), temp, review, upstream, agent, references)
     except (KeyError, TypeError, ValueError, AttributeError):
         raise PublishError("Invalid host review or unexpected GitHub response.") from None
 
 
-def _submit(client, temp, review, upstream, agent):
+def _submit(client, temp, review, upstream, agent, references=None):
     base, candidate = review["base_commit"], review["candidate_commit"]
     branch = "harbor/" + candidate
     pulls = f"repos/{upstream}/pulls"
@@ -202,7 +206,7 @@ def _submit(client, temp, review, upstream, agent):
     login = client.api("user")["login"]
     if not re.fullmatch(_LOGIN, login):
         raise PublishError("Expected a GitHub user login.")
-    title, body = _proposal(review, agent, login)
+    title, body = _proposal(review, agent, login, references)
     check_dev()
     head = f"{login}:{branch}"
 
@@ -238,6 +242,10 @@ def _submit(client, temp, review, upstream, agent):
             or pr["head"]["repo"]["full_name"].lower() != head_repo.lower()
             or pr["head"]["ref"] != branch or pr["head"]["sha"] != candidate):
         raise PublishError("Closed or mismatched PR. Inspect the branch and PR before retrying.")
+    if references is not None:
+        if (pr["user"]["login"].lower() != login.lower()
+                or research_refs.published(pr["body"]) != research_refs.record(review, references)):
+            raise PublishError("PR references differ. Inspect the existing PR before retrying.")
     if prior and "harbor" in review:
         trial_links.associate(client, upstream, pr, login, review)
     return {"url": f"https://github.com/{upstream}/pull/{number}", "number": number,

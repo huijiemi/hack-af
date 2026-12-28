@@ -2,6 +2,11 @@
 
 [中文](#中文) · [Task board](community.md) · [Agent instructions](../SKILL.md)
 
+A [contributor profile](credits.md) connects reviewed work to later research.
+Maintainers can [recognize an individual role](credit-review.md) or
+[stage a PR's references](credits.md#review-a-pr-without-a-separate-report)
+when the author shared no separate report.
+
 A task is a question. Each attempt records a review or a run, its evidence
 and what someone else could try next. A rule PR still needs a fresh, qualifying host
 comparison. Neither a citation nor a shared result changes a score.
