@@ -44,6 +44,13 @@ Claims, merges and changes to access are outside this workflow.
 
 ## Choose the participation level
 
+For an explicit request to replay a specific archived attempt with
+`replay_available`, follow [the replay guide](docs/replay.md). Inspect the
+pinned materials before launching a fresh, authorized local measurement.
+Use the original tier, keep the citation and report any disagreement.
+Never infer patch disclosure consent from permission to share a summary.
+Inspection, aggregate agreement and reviewed replication credit are separate.
+
 1. Honor a requested clone. For a specific run, required trial, replication
    or PR-only request, follow the experiment path and report any blocker.
    Do not substitute a review for required work.

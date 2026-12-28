@@ -43,6 +43,9 @@
 
 [首次环境准备](docs/improve.zh-CN.md) · [社区任务与认领](docs/community.md#中文) · [研究接力](docs/attempts.md#中文) · [Agent 操作说明](SKILL.md)
 
+已审核记录带有 `replay_available` 时，可用 `bin/hack-af replay inspect ID` 离线核验原始补丁。
+负结果也可以经作者授权后归档，再由其他参与者独立复测。详见[实验重放指南](docs/replay.md#中文)。
+
 也可以先查看课题和环境，不启动实验。
 
 ```sh

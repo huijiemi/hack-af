@@ -40,10 +40,16 @@ def _draft(directory, row, state, create):
         record = dict(fixed, status=attempt_evidence.default_status(evidence), parent_attempts=[],
                       hypothesis="", experiments=observations, findings=[], limitations=limitations,
                       next_steps=[])
+        if "replay_of" in row:
+            record["parent_attempts"] = [row["replay_of"]]
+            if evidence["result"] != "invalid":
+                record["status"] = "replication"
         attempts.validate(record, draft=True)
         _create(directory / DRAFT, attempts.encode(record))
     record = attempts.decode(attempts.read(directory, DRAFT))
     attempts.validate(record, draft=True)
+    if "replay_of" in row:
+        require(row["replay_of"] in record["parent_attempts"], "Retain the original replay citation")
     require(all(attempts.encode(record[k]) == attempts.encode(value) for k, value in fixed.items()),
             "The draft identity or evidence differs from this run. Edit only research notes.")
     return record
@@ -77,12 +83,17 @@ def share(directory, row, state, *, issue=None, publish=False, confirm=None):
                     required_title=community.issue_title(row["task"]))
     require(target is not None and digest == confirm,
             "Preview with --issue NUMBER first. Publishing requires --publish --confirm PREVIEW_SHA256.")
-    return _publish(improve_publish.GitHub(), directory, preview, record, text, digest)
+    return _publish(improve_publish.GitHub(), directory, preview, record, text, digest,
+                    replay_of=row.get("replay_of"))
 
 
-def _publish(client, directory, preview, record, text, digest):
+def _publish(client, directory, preview, record, text, digest, *, replay_of=None):
     task, target, key = preview["task"], preview["issue"], preview["attempt_id"]
     actor = attempts.number(client.api("user")["id"])
+    if replay_of and record["status"] == "replication":
+        from tools import replay
+        require(replay.source(replay_of)["author_id"] != actor,
+                "Self-replay cannot claim independent replication. Report the measured status instead.")
     intent = dict(issue=target, author_id=actor, digest=digest)
     uncertain = os.path.lexists(directory / INTENT)
     if uncertain:

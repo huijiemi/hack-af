@@ -1,5 +1,11 @@
 # Changes
 
+## Optional experiment replay
+
+- Added consent-bound export and separate maintainer review of an exact patch.
+- Added offline inspection and local Harbor replay at the original public tier.
+  See the [replay guide](docs/replay.md) for the independent credit requirements.
+
 ## Optional contribution budgets
 
 - Added live Codex quota checks and a private host feed for ACP, Claude Code,
