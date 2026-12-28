@@ -17,12 +17,43 @@ Start a topic branch from `origin/dev` in the official repository or
 `zhoubay/hack-af:dev`.** The release PR to `main` must come from this
 repository's own `dev` branch. See the [branch policy](docs/branch-policy.md).
 
-## Choose a starting point
+## Ask your current agent to contribute
 
-**First agent run?** In a trusted clone, run `bin/hack-af doctor` to check
-the cached baseline and kit offline. For a fork with an upstream remote,
-add `--branch upstream/dev`. [Prepare the first trial](docs/improve.md)
-before using model credits.
+Use a coding agent with repository access. No global skill installation is required.
+
+**First visit from an empty folder**
+
+> Clone the full dev branch of https://github.com/zhoubay/hack-af into a new directory, follow SKILL.md to choose a task and work in this session for up to 30 minutes. Keep the report local.
+
+In an existing trusted clone, pick either of these prompts.
+
+**Local report**
+
+> Read SKILL.md in zhoubay/hack-af, pick a task, work on it for up to 30 minutes in this session and keep the results local.
+
+**Allow a qualifying PR**
+
+> Follow SKILL.md in zhoubay/hack-af, pick a task, work for up to 30 minutes in this session and open a PR against dev if the independent 100-case review qualifies the change.
+
+The current agent works in a local Harbor container. Building and scoring
+take additional time. The second prompt permits a fork and topic push if
+needed. Posting a task claim requires separate permission. Neither prompt
+starts another model or a hosted job.
+
+[First-time setup](docs/improve.md) · [Research tasks](docs/community.md) · [Agent instructions](SKILL.md)
+
+To inspect the queue and check readiness without starting a trial, run
+
+```sh
+bin/hack-af brief
+bin/hack-af contribute plan
+```
+
+Planning fetches the project's `dev` and checks dependencies. For a cached
+preview use `plan --no-fetch`. For offline kit checks alone use
+`bin/hack-af doctor` with `--branch upstream/dev` in a fork.
+
+## Choose a starting point
 
 | Goal | Start here | Result |
 | --- | --- | --- |

@@ -127,6 +127,13 @@ class PublishTests(unittest.TestCase):
         return publish.publish(self.source, {**self.review, **changes}, bundle=self.bundle,
                                agent="Agent / v1", upstream=UPSTREAM, client=self.client)
 
+    def test_published_task_id_must_come_from_trusted_catalog(self):
+        with self.assertRaises(publish.PublishError):
+            self.submit(research_task="unknown")
+        self.assertFalse(self.client.writes)
+        self.assertTrue(self.submit(research_task="T001")["created"])
+        self.assertIn("Community research task `T001`", self.client.prs[0]["body"])
+
     def test_trial_record_reuse_and_reverse_lookup(self):
         proof = dict(source="hosted", task=links.TASK, task_revision=3, task_digest="f"*64,
                      trial_id="11111111-2222-4333-8444-111111111111",

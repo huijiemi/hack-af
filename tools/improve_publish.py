@@ -164,6 +164,10 @@ def _proposal(review, agent, login):
         "Review the rule explanations, attribution, licensing and regressions before merging.",
         "Revert this change if it introduces regressions.",
     ]
+    if "research_task" in review:
+        from tools import community
+        community.task_prompt(review["research_task"])
+        body.extend(["", f"Community research task `{review['research_task']}`"])
     if "harbor" in review:
         body.extend(["", trial_links.markdown(review)])
     return title, "\n".join(body)

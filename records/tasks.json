@@ -1,0 +1,37 @@
+[
+  {
+    "id": "T001",
+    "kind": "improvement",
+    "title": "Check the R005 regression before trying a new variant",
+    "rules": [
+      "R005"
+    ],
+    "related_prs": [
+      8
+    ],
+    "prompt": "Inspect experiment #8 with the offline history reader. Explain why a quick gain alone is inconclusive. Propose one small, reversible rule change that differs from the recorded attempt. Compare against the pinned baseline, disable the change for an ablation and report regressions by evaluated panel. Distinguish measured effects from hypotheses."
+  },
+  {
+    "id": "T002",
+    "kind": "replication",
+    "title": "Recheck the evidence and cost of the R009 experiment",
+    "rules": [
+      "R008",
+      "R009"
+    ],
+    "related_prs": [
+      2
+    ],
+    "prompt": "Read the reviewed #2 five-draw selection experiment before testing. Identify the exact baseline, source and panel of each reported comparison. Recheck the hypothesis on the pinned baseline with one isolated change. Compare validity, paired scores and runtime on each measured panel. Include negative findings and explain any differences from the earlier setup."
+  },
+  {
+    "id": "T003",
+    "kind": "review",
+    "title": "Audit how a documented rule matches its implementation",
+    "rules": [
+      "R001"
+    ],
+    "related_prs": [],
+    "prompt": "Write a short account of R001 from its code and dependencies before comparing it with RULES.md and the catalog. Check assumptions, sources and edge cases. Record any discrepancy or testable gap and what evidence would resolve it. Preserve the predictor, catalog and tests unchanged. Include the independent reading and comparison in the local reports. This task does not submit a rule PR."
+  }
+]

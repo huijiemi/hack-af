@@ -48,9 +48,11 @@ def options():
     source.add_argument("--trial-id", type=trial_links.identifier, help="Harbor Hub trial UUID")
     source.add_argument("--local-dir", type=Path, help="Local trial directory containing result.json and lock.json")
     remote.set_defaults(agent=None, rounds=1, budget=None, model=None,
-                        proposal=None, prepare_only=False, dry_run=False, importing=True)
+                        proposal=None, prepare_only=False, dry_run=False, importing=True,
+                        research_task=None)
     p = sub.add_parser("improve", parents=[p], description=__doc__)
     p.set_defaults(importing=False, trial_id=None, local_dir=None)
+    p.add_argument("--research-task", help="Select a curated assignment for a new local trial")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--prepare-only", action="store_true")
     mode.add_argument("--dry-run", action="store_true")
@@ -187,11 +189,54 @@ def advance(repo, review_dir, result, dest):
     return candidate
 
 
+def _assign(path, task_id, base):
+    """Apply reviewed goals to this local task, keeping isolation and packaging requirements."""
+    from tools import community
+
+    assignment = community.task_prompt(task_id)
+    kind = community.task_spec(task_id)["kind"]
+    instructions = path.read_text()
+    if kind == "review":
+        # The standard improvement goal asks for an edit and reads RULES.md first.
+        # A read-back needs the opposite order and an unchanged control.
+        _, marker, handoff = instructions.partition("## Review prior experiments")
+        if not marker:
+            raise ValueError("Missing research and handoff instructions")
+        instructions = f"""# Independent review of hack-af at `{base}`
+
+Work offline in /app/repo. Leave credentials, Git, GitHub and publishing to the host.
+Keep the predictor, catalog and tests unchanged. Write your independent reading
+of the source before opening RULES.md, the catalog or historical explanations.
+Record the comparison and any discrepancies in proposal.md. Give actual
+observations in experiments.json. In ablation.json explain why there was no
+intervention. No invented measurements. A tie is expected.
+
+{marker}{handoff}"""
+    elif kind == "replication":
+        _, marker, rest = instructions.partition("## Workspace")
+        if not marker:
+            raise ValueError("Missing workspace instructions")
+        instructions = (f"Reproduce the selected experiment against `{base}`. "
+                        "Give credit to the original work and report the result even on a loss. "
+                        "Separate any new hypothesis from the replication.\n\n" + marker + rest)
+    path.write_text("## Selected community task\n\n" + assignment + "\n\n" + instructions)
+
+
 def run(args):
     validate(args)
+    if args.research_task is not None:
+        if args.proposal:
+            raise ValueError("Select a research task when starting the trial, not after export")
+        from tools import community
+        if community.task_spec(args.research_task)["kind"] == "review" and args.auto_pr:
+            raise ValueError("Read-only audit. Omit --auto-pr.")
     # Check for a host credential before a paid run. No GitHub request until
     # the independent comparison qualifies. The session never sees this client.
     publisher = improve_publish.GitHub() if args.auto_pr else None
+    if publisher is not None and args.agent == "session" and __name__ == "__main__":
+        # This CLI process holds the client. Git, Docker and Harbor do not need its API token.
+        for key in ("GH_TOKEN", "GITHUB_TOKEN"):
+            os.environ.pop(key, None)
     repo, branch = args.repo.resolve(strict=True), args.branch
     base = pin(repo, branch, args.no_fetch, args.base)
     out = (args.out or ROOT / "build" / ("i-" + uuid.uuid4().hex[:10])).absolute()
@@ -213,6 +258,8 @@ def run(args):
             work = out if args.rounds == 1 else out / f"round-{index:02d}"
             task = work / "hack-af-improve"
             row = {"base_commit": base}
+            if args.research_task:
+                row["research_task"] = args.research_task
             records.append(row)
             proposal = args.proposal
             check, origin = None, None
@@ -234,6 +281,8 @@ def run(args):
                 proposal, check = read_trial(trial_dir, base, run=local_run)
             elif not proposal:
                 improve_task.build(repo, base, task, main=branch)
+                if args.research_task:
+                    _assign(task / "instruction.md", args.research_task, base)
                 if index > 1:
                     last = records[-2]
                     summary_keys = ("base_commit", "candidate_commit", "status", "delta", "next_base")
@@ -261,7 +310,7 @@ def run(args):
             result = improve_review.review(
                 repo, base, proposal, evidence, tier=args.tier, check_only=args.check_only,
                 runner_image=args.runner_image, scorer_image=args.scorer_image,
-                harbor=origin, trial_check=check)
+                harbor=origin, trial_check=check, research_task=args.research_task)
             row.update({key: result[key] for key in
                         ("candidate_commit", "status", "eligible", "delta", "patch_sha256")})
             row["next_base"] = base
