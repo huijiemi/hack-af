@@ -66,7 +66,8 @@ def issue_body(task):
         f"## {row['title']}", "", row["prompt"], "",
         "## How to participate", "",
         f"For a browser-only review, see the [task cards](https://github.com/{PROJECT}/blob/dev/docs/browser.md). "
-        "Use the static review template and keep your draft private until sharing is authorized.", "",
+        "Check for duplicates and post one evidence-backed comment here using the static review template. "
+        "An agent needs permission to post on your behalf.", "",
         f"Run `bin/hack-af brief --online` to check for other attempts on `{task}`. "
         "Parallel approaches and independent replications are welcome.",
         f"Use `bin/hack-af claim {task}` to preview a coordination comment. "
@@ -193,7 +194,10 @@ def brief(client=None, *, now=None):
     priorities = ("mine", "available", "seed", "offline", "active")
     ranked = [task for status in priorities for task in tasks if tasks[task]["status"] == status]
     submission = next((task for task in ranked if tasks[task]["kind"] != "review"), None)
-    review = next((task for task in ranked if tasks[task].get("static_review")), None)
+    # A review needs a live discussion to receive its comment. Keep the usual
+    # priority within each group and allow a draft when only seeds remain.
+    reviews = [task for task in ranked if tasks[task].get("static_review")]
+    review = min(reviews, key=lambda task: tasks[task]["issue"] is None, default=None)
     return {"project": PROJECT, "mode": "offline" if client is None else "online",
             "tasks": list(tasks.values()), "open_prs": prs,
             "suggested_task": ranked[0] if ranked else None, "suggested_submission": submission,

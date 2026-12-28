@@ -8,7 +8,7 @@ report where the change fails.
 
 Have only a browser or a few minutes? With repository access, follow the
 [browser review guide](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/browser.md)
-to check a claim and leave a draft for the next investigator. A static review
+to check a claim and share the evidence on the matching Issue. A static review
 requires no installation or Harbor run. The trial instructions below apply
 to experiments.
 
@@ -104,7 +104,7 @@ release or generate a new trial from the current upstream. Never edit
 ## 中文说明
 
 如果只有浏览器或几分钟时间，有仓库访问权限即可按[网页审查指南](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/browser.md)
-核对一项主张并撰写草稿，无需安装软件或运行 Harbor。
+核对一项主张并在对应 Issue 分享证据，无需安装软件或运行 Harbor。
 
 本任务从 `dev` 提交 `@SHORT@` 出发，邀请贡献者通过 AI 提出一条可解释、可复测、可撤销的规则改动。
 先用 Oracle 核对原样提交，再开展模型实验。任务使用 12 对开发样本初筛，只导出提案。

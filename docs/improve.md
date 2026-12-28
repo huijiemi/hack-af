@@ -4,8 +4,9 @@
 
 For a read-only contribution, follow the [browser guide](browser.md). A
 trusted local checkout can also suggest a level with
-`bin/hack-af contribute plan --level auto --budget 30m`. A static review
-finishes with a draft. Use the steps below for an actual trial.
+`bin/hack-af contribute plan --level auto --budget 30m`. Submit a static
+review as a comment on the matching Issue for a standard submission round.
+Use the steps below for an actual trial.
 
 Each trial starts from a fixed `dev` commit. An agent tries one interpretable change,
 records its experiments and hands back a candidate. A separate verifier and
@@ -126,8 +127,8 @@ to both commands to select a topic. With host GitHub read access, add
 `--online` to the brief, plan and start to consider live activity. See
 [task coordination](community.md) for the separate, optional claim process.
 
-The default host review uses 12 cases without publication. Only with the
-user's explicit permission to submit, include `--auto-pr` in both plan and
+The commands above use 12 cases without publication. For a standard
+submission round, include `--auto-pr` in both the rule experiment plan and
 start for GitHub preflight and a 100-case host review. **A qualifying change
 may be published as soon as verification finishes.** Step 5 describes what
 GitHub receives and the conditions for publication. For manual review first,
