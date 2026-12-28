@@ -77,6 +77,7 @@ default. For a cached preview use `plan --no-fetch`. For offline kit checks use
 | Improve a rule with others | [Fork and open a PR](docs/first-pr.md) | Paired feedback on 12, 100 or 1,000 development examples |
 | Ask an agent to build on `dev` | [Run an improvement trial](docs/improve.md) | A tested patch and optional GitHub PR |
 | Trace a rule or import a Hub trial | [Experiment history and trial import](docs/trials.md) | Offline rule changes, host review and PR links |
+| See who built on your work | [Research contributions](docs/credits.md) | Contributor profiles, reviewed uses and links to downstream PRs |
 | Try the task in Harbor | [Dataset](https://hub.harborframework.com/datasets/zhoubay/hack-af) · [Task](https://hub.harborframework.com/tasks/zhoubay/hack-af-backbone) | A practice reward on the first 3 of the same 1,000 examples |
 | Freeze a community version | [Milestone handoff](docs/milestones.md) | A reproducible ZIP and a receipt for a `main` release |
 

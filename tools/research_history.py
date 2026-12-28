@@ -13,7 +13,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools import attempts, dev_branch, evidence, history, milestone, tiers
+from tools import attempts, credits, dev_branch, evidence, history, milestone, tiers
 
 
 # Public-safe text and patch excerpts require explicit review before release.
@@ -74,14 +74,14 @@ def _study(path, commits):
         return dict(study, ranked=False)
 
 
-def _attempts(commits):
+def _attempts(commits, rows=None):
     """Do not expose a branch of the research graph with missing ancestry."""
     visible = set()
     records = []
     # reviewed() checks the archive and puts every parent before its children.
     # Project approved credits and summaries separately from raw Git authors,
     # unreviewed Issue comments, and private Harbor identifiers.
-    for record in attempts.reviewed():
+    for record in attempts.reviewed() if rows is None else rows:
         if record["base_commit"] not in commits or not visible.issuperset(record["parent_attempts"]):
             continue
         row = {key: record[key] for key in (
@@ -135,8 +135,11 @@ def build(repo, base):
         study = _study(ROOT / "records" / "experiments" / name, commits)
         if study:
             studies.append(study)
+    reviewed = attempts.reviewed()
+    directory = credits.build([v["commit"] for v in versions], rows=reviewed)
     return {"format": 1, "base_commit": base, "versions": versions,
-            "catalogs": catalogs, "experiments": studies, "attempts": _attempts(commits)}
+            "catalogs": catalogs, "experiments": studies, "attempts": _attempts(commits, reviewed),
+            "credits": directory}
 
 
 def _viewer():

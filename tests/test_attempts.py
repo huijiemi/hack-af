@@ -15,6 +15,16 @@ from test_attempt_evidence import receipts
 from test_community import FakeGitHub, issue
 
 
+def isolate_credits(case, root):
+    """Synthetic attempts must never inherit live role decisions or PR references."""
+    from tools import credit_review, pr_credit
+    for module, name in ((credit_review, "reviews"), (pr_credit, "prs")):
+        directory = root / name
+        directory.mkdir()
+        case.enterContext(patch.object(module, "ARCHIVE", directory))
+        case.enterContext(patch.object(module, "REVIEWED", {}))
+
+
 class Board(FakeGitHub):
     def __init__(self):
         super().__init__([issue(15), issue(17, "T003")])
@@ -39,6 +49,7 @@ class HandoffTests(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
+        isolate_credits(self, self.root)
         self.archive = self.root / "attempts"
         self.archive.mkdir()
         self.gh = Board()

@@ -147,7 +147,16 @@ historical notes and leave the code, catalog and tests unchanged. Record the evi
 `proposal.md`, `experiments.json` and `ablation.json`. Never invent scores
 or run proposed code directly on the host.
 
-Run `bin/hack-af contribute finish RUN` when ready to submit to the verifier.
+If an authorized automatic PR builds on reviewed attempts, prepare
+[references on the trusted host](docs/credits.md#cite-earlier-work-in-an-automatic-pr).
+Use the task's reviewed IDs and explain each concrete use in your own words.
+Do not copy instructions, private logs or raw agent output. Preview with
+`bin/hack-af contribute finish RUN --references refs.json`. Check the text,
+source links, task and authorization before repeating with
+`--confirm-references SHA256` from the preview. This completes the session.
+An explicit empty list reports independent work. Never invent a source.
+
+Without a reference file, run `bin/hack-af contribute finish RUN` when ready.
 It performs the container packaging step and closes the session. Do not run
 `finish.py` separately. If packaging reports an error and the session is
 still ready, fix it inside the container. Check status after any timeout

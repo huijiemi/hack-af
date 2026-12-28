@@ -36,6 +36,11 @@
 
 读完 `brief` 后，可以用 `history --task T001` 查看引用关系。
 
+想看自己的研究被谁用过，可以运行 `bin/hack-af history --contributors` 查找账号，
+再运行 `bin/hack-af history --contributor 用户名` 查看引用理由和后续 PR。
+运行 `make history` 后打开 `build/history/contributors.html` 可离线浏览[研究贡献与署名](docs/credits.md#中文)。
+提案、复现、有价值的负结果和审计发现分别呈现。即使没有提交 PR，也能通过审核后的研究记录获得署名。
+
 [首次环境准备](docs/improve.zh-CN.md) · [社区任务与认领](docs/community.md#中文) · [研究接力](docs/attempts.md#中文) · [Agent 操作说明](SKILL.md)
 
 也可以先查看课题和环境，不启动实验。

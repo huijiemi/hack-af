@@ -20,7 +20,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from tools import attempt_sharing, community, dev_branch, doctor, improve, improve_publish, publish_preflight
-from tools import session_client, session_supervisor as supervisor
+from tools import research_refs, session_client, session_supervisor as supervisor
 
 PROJECT = publish_preflight.UPSTREAM
 RUN_ID = re.compile(r"[0-9a-f]{12}")
@@ -54,6 +54,8 @@ def options():
                               ("finish", "Pack the proposal and begin independent verification")):
         p = sub.add_parser(action, help=help_text, allow_abbrev=False)
         p.add_argument("run", metavar="RUN", help="Local 12-character run ID")
+        if action == "finish":
+            research_refs.options(p)
         if action == "share":
             p.add_argument("--issue", type=int, help="Pin the task issue, required for offline runs to post")
             p.add_argument("--publish", action="store_true", help="Authorize this exact GitHub comment")
@@ -225,7 +227,8 @@ def launch(plan):
         run = uuid.uuid4().hex[:12]
         directory = folder / run
         directory.mkdir(mode=0o700)
-        improve.save(directory / "plan.json", dict(plan, run=run, started_at=int(time.time())))
+        improve.save(directory / "plan.json", dict(plan, run=run, started_at=int(time.time()),
+                                                   supports_references=True))
         command = [sys.executable, "-IB", str(ROOT / "tools/improve.py"), "improve",
                    "--agent", "session", "--branch", plan["branch"], "--no-fetch",
                    "--base", plan["base_commit"], "--budget", str(plan["budget_sec"]),
@@ -312,7 +315,17 @@ def dispatch(args):
     elif args.action == "task":
         reply = supervisor.task(directory)
     elif args.action == "finish":
-        reply = supervisor.finish(directory)
+        approval = None
+        if args.references is not None:
+            if not row["auto_pr"] or read(directory, "plan.json").get("supports_references") is not True:
+                raise ValueError("References require a session started with --auto-pr and reference support")
+            approval = research_refs.preview(ROOT, row["task"], row["base_commit"], args.references,
+                                             args.confirm_references, run=row["run"])
+            if args.confirm_references is None:
+                return approval
+        elif args.confirm_references is not None:
+            raise ValueError("Supply --references FILE with --confirm-references")
+        reply = supervisor.finish(directory, approval=approval)
     else:
         reply = supervisor.status(directory)
         if reply["status"] in ("finished", "failed"):

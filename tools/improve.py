@@ -14,7 +14,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
-from tools import dev_branch, improve_publish, improve_review, improve_task, milestone, tiers, trial_links
+from tools import dev_branch, improve_publish, improve_review, improve_task, milestone, research_refs, tiers, trial_links
 
 
 def seconds(value):
@@ -49,10 +49,11 @@ def options():
     source.add_argument("--local-dir", type=Path, help="Local trial directory containing result.json and lock.json")
     remote.set_defaults(agent=None, rounds=1, budget=None, model=None,
                         proposal=None, prepare_only=False, dry_run=False, importing=True,
-                        research_task=None)
+                        research_task=None, references=None, confirm_references=None)
     p = sub.add_parser("improve", parents=[p], description=__doc__)
     p.set_defaults(importing=False, trial_id=None, local_dir=None)
     p.add_argument("--research-task", help="Select a curated assignment for a new local trial")
+    research_refs.options(p)
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--prepare-only", action="store_true")
     mode.add_argument("--dry-run", action="store_true")
@@ -66,6 +67,10 @@ def options():
 
 def validate(args):
     dev_branch.ref(args.branch, for_pr=args.auto_pr or args.importing)
+    if args.references is not None and not (args.auto_pr and args.research_task):
+        raise ValueError("Use --references with --research-task and --auto-pr")
+    if args.confirm_references is not None and args.references is None:
+        raise ValueError("Supply --references FILE with --confirm-references")
     if not 1 <= args.rounds <= 20:
         raise ValueError("Use 1 to 20 rounds")
     if args.rounds > 1 and (args.auto_pr or args.proposal or args.prepare_only or args.dry_run):
@@ -77,6 +82,8 @@ def validate(args):
     if args.auto_pr and (args.runner_image, args.scorer_image) != (
             "hack-af-runner:rc1", "hack-af-scorer:rc1"):
         raise ValueError("Use the standard public evaluator images for PRs")
+    if args.references is not None and args.confirm_references is None:
+        return  # A references preview never starts an agent.
     if not (args.prepare_only or args.proposal or args.importing):
         if args.agent == "terminus-2" and not args.model:
             raise ValueError("Provide --model provider/model or use --agent session or oracle")
@@ -222,7 +229,7 @@ intervention. No invented measurements. A tie is expected.
     path.write_text("## Selected community task\n\n" + assignment + "\n\n" + instructions)
 
 
-def run(args):
+def run(args, *, supervised=False):
     validate(args)
     if args.research_task is not None:
         if args.proposal:
@@ -230,15 +237,24 @@ def run(args):
         from tools import community
         if community.task_spec(args.research_task)["kind"] == "review" and args.auto_pr:
             raise ValueError("Read-only audit. Omit --auto-pr.")
+    if supervised and args.references is not None:
+        raise ValueError("Add supervised references with contribute finish")
     # Check for a host credential before a paid run. No GitHub request until
     # the independent comparison qualifies. The session never sees this client.
-    publisher = improve_publish.GitHub() if args.auto_pr else None
-    if publisher is not None and args.agent == "session" and __name__ == "__main__":
+    preview_only = args.references is not None and args.confirm_references is None
+    publisher = improve_publish.GitHub() if args.auto_pr and not preview_only else None
+    if args.auto_pr and args.agent == "session" and __name__ == "__main__":
         # This CLI process holds the client. Git, Docker and Harbor do not need its API token.
         for key in ("GH_TOKEN", "GITHUB_TOKEN"):
             os.environ.pop(key, None)
     repo, branch = args.repo.resolve(strict=True), args.branch
     base = pin(repo, branch, args.no_fetch, args.base)
+    references = None
+    if args.references is not None:
+        approval = research_refs.preview(repo, args.research_task, base, args.references, args.confirm_references)
+        if preview_only:
+            return approval
+        references = approval["references"]
     out = (args.out or ROOT / "build" / ("i-" + uuid.uuid4().hex[:10])).absolute()
     if out.exists() or out.is_symlink() or out.resolve().is_relative_to((repo / "submission").resolve()):
         raise ValueError("Use a new output directory outside submission/")
@@ -326,8 +342,10 @@ def run(args):
     # An interrupted API call may already have created a branch or PR.
     # Keep the score and the candidate SHA even on a timeout or interruption.
     if args.auto_pr and result["eligible"]:
+        if supervised:
+            references = research_refs.session(repo, out.parent, args.research_task, base)
         pr = improve_publish.publish(repo, result, bundle=evidence / "candidate.bundle",
-                                     agent=label, client=publisher)
+                                     agent=label, client=publisher, references=references)
         row.update(pull_request=pr, publication="created" if pr["created"] else "reused")
         replace_record(out / "round.json", row)
         replace_record(out / "run.json", summary)
@@ -339,7 +357,7 @@ def main():
     parser = options()
     args = parser.parse_args()
     try:
-        print(json.dumps(run(args), indent=2, allow_nan=False))
+        print(json.dumps(run(args, supervised=globals().get("_SUPERVISED", False)), indent=2, allow_nan=False))
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError, RuntimeError, OSError, subprocess.SubprocessError) as e:
         parser.error(str(e))
 

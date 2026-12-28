@@ -22,7 +22,7 @@ def _worker():
     program = _SUPERVISOR.with_name("improve.py")
     sys.argv = [str(program), *sys.argv[2:]]
     try:
-        runpy.run_path(str(program), run_name="__main__")
+        runpy.run_path(str(program), run_name="__main__", init_globals={"_SUPERVISED": True})
     except SystemExit as exc:
         if exc.code not in (0, None):
             raise
@@ -34,7 +34,7 @@ if __name__ == "__main__":
     sys.exit(0)
 
 
-from tools import session_client
+from tools import research_refs, session_client
 
 
 def _private(path):
@@ -149,11 +149,15 @@ def _send(root, op, command=None):
         raise ValueError("Lost the session connection. Check status before retrying.") from exc
 
 
-def _action(root, op, command=None):
+def _action(root, op, command=None, *, approval=None):
     with _exclusive(root):
         state = status(root)
         if state["status"] != "ready":
             if op == "finish" and state["status"] in ("reviewing", "finished"):
+                if approval is not None and not (root / research_refs.SLOT).exists():
+                    raise ValueError("This session already closed without references")
+                if approval is not None:
+                    research_refs.stage(root, approval)
                 return state
             return {"status": state["status"], "code": 1,
                     "stderr": state.get("stderr", "The session is not ready. Check status.")}
@@ -165,6 +169,7 @@ def _action(root, op, command=None):
                 if reply["code"]:
                     return {"status": "ready", **reply}
                 packaged.touch(mode=0o600, exist_ok=False)
+            research_refs.stage(root, approval)
             reply = _send(root, "finish")
             if not reply["code"]:
                 (root / ".session-closed").touch(mode=0o600, exist_ok=False)
@@ -189,5 +194,5 @@ def execute(root: Path, command: str) -> dict:
     return _action(root, "exec", command)
 
 
-def finish(root: Path) -> dict:
-    return _action(root, "finish")
+def finish(root: Path, *, approval=None) -> dict:
+    return _action(root, "finish", approval=approval)

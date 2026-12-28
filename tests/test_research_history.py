@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from tools import improve_task, research_history as research, static_review
+from test_attempts import isolate_credits
 
 
 class ResearchHistoryTests(unittest.TestCase):
@@ -138,6 +139,7 @@ class ResearchHistoryTests(unittest.TestCase):
         task = self.repo.parent / "task"
         archive = self.repo.parent / "archive"
         archive.mkdir()
+        isolate_credits(self, self.repo.parent)
         pins = {}
         for row in records:
             raw = research.attempts.encode(row)
@@ -152,6 +154,12 @@ class ResearchHistoryTests(unittest.TestCase):
         self.assertNotIn("trial_id", history)
         self.assertNotIn("agent-4", history)
         view = [sys.executable, "-IB", str(task / "environment/history.py")]
+        people = json.loads(subprocess.check_output(view + ["--contributors"]))["contributors"]
+        self.assertEqual(len(people), 4)
+        self.assertTrue(all(person["external_citations"] == 0 for person in people))
+        profile = json.loads(subprocess.check_output(view + ["--contributor", "id:1"]))
+        self.assertEqual([w["id"] for w in profile["works"]], [ids[0]])
+        self.assertEqual([r["kind"] for r in profile["incoming"]], ["context", "context"])
         index = json.loads(subprocess.check_output(view))["attempts"]
         self.assertEqual([row["attempt_id"] for row in index], [ids[0], review_id, *ids[1:4]])
         self.assertEqual(index[1]["kind"], "static_review")
