@@ -5,6 +5,20 @@ description: Review a research claim in a browser, run a local hack-af trial, or
 
 # Contribute to hack-af
 
+## Respect a quota request before selecting work
+
+When a user requests a reserve, read [the quota guide](docs/quota.md).
+Apply the request to every level, including browser work and any fallback.
+An absolute guarantee cannot be enforced here. For a hard floor, stop
+without starting. Do not relax that condition into a time-only run.
+
+For a best-effort target, use the user's authorized source on the trusted
+host. Carry the same quota flags through `contribute plan` and `start`.
+Only pass `--confirm-no-overage` after verifying paid fallback is off.
+If a reading is unavailable, blocked or stale, pause. Never use a second
+account, paid credits or a fresh worker to bypass a stop. Keep quota data
+out of research records and GitHub. Without a quota request, skip these steps.
+
 Use the current agent. No global installation or additional model is needed.
 First determine the requested work and time limit, before any local command.
 
@@ -105,6 +119,13 @@ separate authorization to submit a qualifying proposal.
    ID. It is distinct from a Harbor Trial UUID.
 
 ## Work inside the session
+
+For a quota-managed round, check `bin/hack-af contribute checkpoint RUN`
+before another block of model work. On `paused`, stop research immediately.
+Save existing notes with `checkpoint RUN --save-note` via stdin if needed.
+Use `resume RUN` after refreshing. Proceed only on a successful `ready`
+response. The original timeout continues. For a static review there is
+no RUN, so repeat the same `contribute quota` check before continuing.
 
 Check `bin/hack-af contribute status RUN` periodically. Wait while
 `starting`. When `ready`, read `bin/hack-af contribute task RUN` and send
