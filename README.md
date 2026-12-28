@@ -70,6 +70,15 @@ the original trial checks. Experiment plans fetch the project's `dev` by
 default. For a cached preview use `plan --no-fetch`. For offline kit checks use
 `bin/hack-af doctor` with `--branch upstream/dev` in a fork.
 
+### Use spare subscription quota
+
+> Use the signed-in Codex profile on this host. Spend up to 30 minutes on
+> hack-af, aiming to leave 20% of every applicable window. Stop if the quota
+> or paid fallback setting is unknown. Keep the result local.
+
+[Quota checks and recovery](docs/quota.md) are opt-in. An active request
+can cross a threshold. A guaranteed reserve cannot be enforced here.
+
 ## Choose a starting point
 
 | Goal | Start here | Result |
