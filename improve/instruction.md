@@ -30,6 +30,31 @@ credentials, publishing and private evaluation to the organizer.
    checks. Compare the change with a version that disables it. Report
    regressions and uncertainty honestly. Use `python -B` to avoid bytecode.
 
+## Review prior experiments
+
+The read-only history at `/opt/af/history.json` stops at the pinned commit.
+Use these offline queries to see how a rule changed, and check earlier
+attempts before repeating an experiment.
+
+```bash
+python -IB /opt/af/history.py
+python -IB /opt/af/history.py --rule R005
+python -IB /opt/af/history.py --commit @BASE@
+python -IB /opt/af/history.py --experiments
+```
+
+Use `--diff A B` with two commit IDs from the first-parent list for the
+before and after fingerprints of changed rules, tables and dependencies.
+For each rule, `code_first_seen` identifies the earliest revision with that
+implementation of its registered symbols, including after a revert.
+Only committed development receipts populate the scores. An empty evaluations
+list means unmeasured. Author details and raw Git history stay out
+of the task. The curated `--experiments PR_NUMBER` notes include reviewed
+predictor patches and reported development scores. Treat these as unranked
+observations. Each count refers to the first N public cases in ID order.
+Compare paired means within a run. Changes in the baseline, runtime or panel
+can reverse the direction of the measured effect.
+
 ## Handoff
 
 Create these UTF-8 reports in `/app/repo`. Keep each under 64 KiB.

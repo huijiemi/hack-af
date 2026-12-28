@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from tools import improve_publish as publish
 from tools import improve_review
+from tools import trial_links as links
 
 
 UPSTREAM = "owner/hack-af"
@@ -21,6 +22,7 @@ class OfflineGitHub:
         self.dev = base
         self.fork = None
         self.prs = []
+        self.comments = []
         self.writes = []
         self.move_after_push = False
 
@@ -60,12 +62,22 @@ class OfflineGitHub:
                 and ("base" not in query or query["base"] == [pr["base"]["ref"]])
             ]
             return matches[:int(query.get("per_page", ["30"])[0])]
+        if path.startswith("search/issues?"):
+            return {"incomplete_results": False, "total_count": 1, "items": [{"number": 7}]}
+        if path == f"repos/{UPSTREAM}/pulls/7":
+            return self.prs[0]
+        if path.startswith(f"repos/{UPSTREAM}/issues/7/comments"):
+            if not data:
+                return self.comments
+            self.writes.append(("comment", data))
+            self.comments.append({"user":{"login":self.login}, "body":data["body"]})
+            return self.comments[-1]
         if path == f"repos/{UPSTREAM}/pulls":
             self.writes.append(("pr", data))
             branch = data["head"].split(":")[-1]
             sha = publish._git(self.remote, "rev-parse", "refs/heads/" + branch).decode().strip()
             pr = {
-                "number": 7, "state": "open",
+                "number": 7, "state": "open", "body": data.get("body", ""), "user": {"login": self.login},
                 "base": {"repo": {"full_name": UPSTREAM}, "ref": data["base"], "sha": self.dev},
                 "head": {"repo": {"full_name": f"{self.login}/hack-af"}, "ref": branch, "sha": sha},
             }
@@ -114,6 +126,61 @@ class PublishTests(unittest.TestCase):
     def submit(self, **changes):
         return publish.publish(self.source, {**self.review, **changes}, bundle=self.bundle,
                                agent="Agent / v1", upstream=UPSTREAM, client=self.client)
+
+    def test_trial_record_reuse_and_reverse_lookup(self):
+        proof = dict(source="hosted", task=links.TASK, task_revision=3, task_digest="f"*64,
+                     trial_id="11111111-2222-4333-8444-111111111111",
+                     job_id="22222222-1111-4333-8444-111111111111", base_commit=self.base)
+        self.assertTrue(self.submit(harbor=proof)["created"])
+        pr = self.client.prs[0]
+        for value in (proof["trial_id"], proof["job_id"], proof["task_digest"], "@3",
+                      "https://hub.harborframework.com/jobs/" + proof["job_id"]):
+            self.assertIn(value, pr["body"])
+        self.assertFalse(self.submit(harbor=proof)["created"])
+        self.assertEqual(len(self.client.writes), 2)
+        other = dict(proof, source="uploaded", trial_id="77777777-1111-4333-8444-111111111111")
+        self.assertFalse(self.submit(harbor=other)["created"])
+        self.assertFalse(self.submit(harbor=other)["created"])
+        self.assertEqual([kind for kind, _ in self.client.writes], ["push", "pr", "comment"])
+        self.client.comments.append(dict(user={"login": "outsider"}, body=pr["body"].replace(
+            proof["trial_id"], "99999999-1111-4333-8444-111111111111")))
+        with patch.object(links, "PROJECT", UPSTREAM):
+            found = links.lookup(self.client, trial_id=other["trial_id"])
+            self.assertEqual(len(found), 1)
+            self.assertEqual(found[0]["pull_request"], "https://github.com/owner/hack-af/pull/7")
+            self.assertEqual(found[0]["source"], "uploaded")
+            self.assertEqual(found[0]["candidate_commit"], self.candidate)
+            self.assertEqual(len(links.lookup(self.client, pr_number=7)), 2)
+        pr["base"]["ref"] = "main"
+        with self.assertRaises(publish.PublishError):
+            self.submit(harbor=other)
+        self.assertEqual(len(self.client.writes), 3)
+
+    def test_local_trial_can_gain_one_matching_uploaded_link(self):
+        local = dict(task=links.TASK, source="local", task_revision=None, task_digest="f"*64,
+                     trial_id="11111111-2222-4333-8444-111111111111",
+                     job_id="22222222-1111-4333-8444-111111111111", base_commit=self.base)
+        uploaded = dict(local, source="uploaded", task_revision=3)
+        self.submit(harbor=local)
+        for proof in (uploaded, uploaded, local):
+            self.assertFalse(self.submit(harbor=proof)["created"])
+        self.assertEqual(len(self.client.comments), 1)
+        for change in ({"task_digest": "a"*64}, {"task_revision":4}, {"source":"hosted"}):
+            with self.assertRaises(publish.PublishError):
+                self.submit(harbor=dict(uploaded, **change))
+        self.assertEqual(len(self.client.comments), 1)
+
+    def test_reject_untrusted_provenance_before_writing(self):
+        proof = dict(source="uploaded", task=links.TASK, task_revision=2, task_digest="f"*64,
+                     trial_id="11111111-2222-4333-8444-111111111111",
+                     job_id="22222222-1111-4333-8444-111111111111", base_commit=self.base)
+        for bad in (dict(source="forged"), dict(task="other/task"), dict(task_revision=True),
+                    dict(job_id="link](https://other.invalid/)"), dict(trial_id="0"*36),
+                    dict(base_commit="a"*40), dict(task_digest="not a digest"),
+                    dict(job_url="https://other.invalid")):
+            with self.subTest(bad=bad), self.assertRaises(publish.PublishError):
+                self.submit(harbor=dict(proof, **bad))
+        self.assertFalse(self.client.writes)
 
     def test_owner_pushes_exact_commit_once_and_reuses_pr(self):
         result = self.submit(notes="secret untrusted prose")

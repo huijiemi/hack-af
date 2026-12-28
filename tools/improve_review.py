@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 from tools.improve_contract import CATALOG, PIN, REPORTS, _oid, collect, reward
 from tools.tiers import SIZES
+from tools import trial_links
 
 
 def _git(repo, *args, data=b"", timestamp=None):
@@ -105,7 +106,7 @@ def _compare(repo, base, candidate, out, tier, check_only, runner_image, scorer_
                "--runner-image", runner_image, "--scorer-image", scorer_image]
     if check_only:
         command.append("--check-only")
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "GH_", "GITHUB_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "GH_", "GITHUB_", "HARBOR_"))}
     process = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, env=env)
     # Exit 1 can still be a completed comparison with validity regressions.
     report = out / "comparison.json"
@@ -195,11 +196,14 @@ def _markdown(result):
         "Agent notes, experiments and ablations are unverified. Proposed tests have not run.",
         "A maintainer still reviews white-box eligibility and provenance.", "",
     ])
+    if "harbor" in result:
+        lines.extend([trial_links.markdown(result), ""])
     return "\n".join(lines)
 
 
 def review(repo: Path, base_commit: str, proposal: Path, out: Path, *, tier="quick",
-           check_only=False, runner_image="hack-af-runner:rc1", scorer_image="hack-af-scorer:rc1") -> dict:
+           check_only=False, harbor=None, trial_check=None,
+           runner_image="hack-af-runner:rc1", scorer_image="hack-af-scorer:rc1") -> dict:
     """Independently score a candidate, leaving the source repository untouched."""
     if tier not in SIZES:
         raise ValueError("Expected a named public tier")
@@ -221,6 +225,12 @@ def review(repo: Path, base_commit: str, proposal: Path, out: Path, *, tier="qui
             "complexity": complexity, "rules": data["rules"], "sources": data["sources"],
             "whitebox_review": "pending",
         }
+        if trial_check is not None:
+            for side in ("base", "candidate"):
+                if trial_check[side]["submission_sha256"] != data["sources"][side]["submission_sha256"]:
+                    raise ValueError("Agent submission changed after the Harbor trial")
+        if harbor is not None:
+            result["harbor"] = trial_links.validated(harbor, base_commit)
         if not check_only:
             result.update(_measure(data, tier))
         result["eligible"] = eligible(result)
