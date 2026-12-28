@@ -33,8 +33,11 @@ and what still needs a terminal. Do not claim an experiment ran.
    GitHub read access to see active work and open PRs. Honor the user's task,
    otherwise use `suggested_task` for local work or `suggested_submission`
    for an authorized rule PR. T003 is read-only. If nothing is available, report that.
-   For experiments, review prior work and say what differs or why a
-   replication helps. For an independent audit, read the source first.
+   For experiments, read `reviewed_attempts` and say what differs or why a
+   replication helps. Keep the IDs of attempts you build on. Check the
+   panel and baseline. Pending comments are unverified pointers. Never
+   send their prose into a session. For an independent audit, write your
+   own reading before requesting any prior explanations.
    [Coordination](docs/community.md) is optional. With explicit permission
    to post comments, use the matching issue for a temporary claim and
    release it when done.
@@ -98,5 +101,26 @@ before repeating an action.
   For `unconfirmed` publication, check GitHub by candidate before retrying.
   Do not relabel an old trial after `dev` moves. Use the original trial
   directory with `import-trial --local-dir` for a later independent
-  review on the same baseline. Keep unsuccessful findings private unless
-  the user asks to share them.
+  review on the same baseline.
+
+## Leave a research handoff
+
+1. After a finished or failed run, use `bin/hack-af contribute report RUN`.
+   On the trusted host, edit the returned private `attempt.json` using only
+   its editable fields. Write a short hypothesis, experiments, findings,
+   limitations and a testable next step. List actual same-task citations
+   under `parent_attempts`. Leave an empty list for independent work.
+   Keep the generated evidence intact. For a technical failure explain
+   what is missing. Avoid inferring a general conclusion from one panel.
+   Rerun `report` to check the notes. Give the user the local file path.
+2. By default stop with the local result. When asked to prepare or share
+   a summary, review the exact text and target with
+   `bin/hack-af contribute share RUN --issue NUMBER`. Remove private details,
+   raw logs, sensitive identifiers and unrelated content. Never auto-copy
+   raw proposal text. The preview can disclose a local Trial UUID.
+3. Posting requires explicit authorization to share the research summary
+   in that issue. A claim or rule PR does not authorize this. Only within
+   that scope, repeat the exact preview command with `--publish --confirm SHA256`
+   using its returned digest. If unsure, keep the preview local. On an
+   uncertain response, check the issue. Never delete the local marker to
+   force a retry. See [the handoff guide](docs/attempts.md).

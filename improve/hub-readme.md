@@ -57,6 +57,10 @@ Review the patch before scoring or submitting. See the
 for Docker setup, independent review, opt-in PR submission and reverse lookup.
 Inside the sandbox, run `python -IB /opt/af/history.py --rule R005` to
 inspect earlier work without a GitHub token.
+Use `python -IB /opt/af/history.py --task T001` for reviewed attempts,
+including negative findings and follow-up credits. Substitute the selected
+task ID. [Research handoffs](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/attempts.md)
+can be prepared on the host for local `contribute` sessions.
 
 ## Hand off a local trial to GitHub
 
@@ -96,6 +100,8 @@ release or generate a new trial from the current upstream. Never edit
 已有托管 Trial 时可用 `bin/hack-af import-trial --trial-id "$TRIAL_ID" --check-only`，
 再按[中文试验指南](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/trials.md#中文)独立复测。
 在任务内使用 `python -IB /opt/af/history.py --experiments` 查阅未计榜的实验记录。
+用 `--task T001` 查询审核过的研究、负向结果和后续引用。请把 T001 换成所选题号。
+本地 `contribute` 会话可以在宿主机准备[研究接力报告](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/attempts.md#中文)。
 正式盲评与社区开发分开进行。
 
 Original project code is available under MIT. See the bundled

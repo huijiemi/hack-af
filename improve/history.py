@@ -13,6 +13,8 @@ def add_queries(parser):
     query.add_argument("--diff", nargs=2, metavar=("A", "B"), help="Compare registered rules at two revisions")
     query.add_argument("--experiments", nargs="?", type=int, const=0, metavar="PR",
                        help="Read unranked experiment notes, optionally for one PR")
+    query.add_argument("--task", metavar="T001", help="Read reviewed attempts and credits for a task")
+    query.add_argument("--attempt", metavar="ID", help="Read one attempt with its direct parent and child IDs")
 
 
 def resolve(versions, ref):
@@ -32,11 +34,58 @@ def patch(states, before, after):
             for key in sorted(a.keys() | b.keys()) if a.get(key) != b.get(key)}
 
 
+def _graph(attempts):
+    rows = {}
+    for row in attempts:
+        key = row["attempt_id"]
+        rows[key] = dict(row, child_attempts=[])
+        for parent in row["parent_attempts"]:
+            rows[parent]["child_attempts"].append(key)
+    return rows
+
+
+def _credits(graph):
+    """Count direct citations separately from PR links along any path."""
+    downstream = {}
+    credits = {}
+    # A PR may be reachable via multiple parents. Count it once per author.
+    for key, row in reversed(graph.items()):
+        descendants = set()
+        for child in row["child_attempts"]:
+            descendants.update(downstream[child])
+        linked = {row["evidence"]["pr"]} if "pr" in row["evidence"] else set()
+        downstream[key] = descendants | linked
+        author = row["author_id"]
+        credit = credits.setdefault(author, dict(
+            author_id=author, contributor=row["contributor"], attempts=0, negative_results=0,
+            replications=0, cited_attempts=0, citations=0, linked_prs=set(), descendant_prs=set()))
+        credit["attempts"] += 1
+        credit["negative_results"] += row["status"] == "negative_result"
+        credit["replications"] += row["status"] == "replication"
+        credit["cited_attempts"] += bool(row["child_attempts"])
+        credit["citations"] += len(row["child_attempts"])
+        credit["linked_prs"].update(linked)
+        credit["descendant_prs"].update(descendants)
+    return [dict(row, linked_prs=sorted(row["linked_prs"]), descendant_prs=sorted(row["descendant_prs"]))
+            for _, row in sorted(credits.items())]
+
+
 def select(data, args):
     versions = data["versions"]
     states = data["catalogs"]
     studies = data["experiments"]
+    attempts = data.get("attempts", [])
     result = {"base_commit": data["base_commit"]}
+    if args.task is not None:
+        if not re.fullmatch(r"T[0-9]{3}", args.task):
+            raise ValueError("Provide a task ID such as T001")
+        graph = _graph(row for row in attempts if row["task"] == args.task)
+        return dict(result, task=args.task, attempts=list(graph.values()), contributors=_credits(graph))
+    if args.attempt is not None:
+        row = _graph(attempts).get(args.attempt)
+        if row is None:
+            raise ValueError("No reviewed attempt with this ID at this baseline")
+        return dict(result, attempt=row)
     if args.experiments is not None:
         if args.experiments:
             studies = [row for row in studies if row["pr"] == args.experiments]
@@ -64,7 +113,9 @@ def select(data, args):
             raise ValueError("Unknown rule")
         return dict(result, rule=args.rule, changes=changes, experiments=studies)
     index = [{key: study[key] for key in ("pr", "rules", "hypothesis", "ranked")} for study in studies]
-    return dict(result, versions=versions, experiments=index)
+    summaries = [{key: row[key] for key in ("attempt_id", "task", "status", "parent_attempts", "ranked")}
+                 for row in attempts]
+    return dict(result, versions=versions, experiments=index, attempts=summaries)
 
 
 def display(data, args):

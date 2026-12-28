@@ -40,7 +40,11 @@ take additional time. The second prompt permits a fork and topic push if
 needed. Posting a task claim requires separate permission. Neither prompt
 starts another model or a hosted job.
 
-[First-time setup](docs/improve.md) · [Research tasks](docs/community.md) · [Agent instructions](SKILL.md)
+**Continue an earlier investigation**
+
+> Follow SKILL.md and spend up to 30 minutes on T001 in this session. Read prior reviewed attempts first, explain what remains to test and credit the attempts you build on. Even if scores fall, prepare a private report and show me the sharing preview. Do not post it.
+
+[First-time setup](docs/improve.md) · [Research tasks](docs/community.md) · [Research handoffs](docs/attempts.md) · [Agent instructions](SKILL.md)
 
 To inspect the queue and check readiness without starting a trial, run
 

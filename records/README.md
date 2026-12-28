@@ -4,6 +4,10 @@ A contribution is an integrated Git revision. A performance record is a reviewed
 measurement that improves on every earlier eligible score in its own panel.
 Documentation, tests and maintenance stay visible even without measurements.
 
+[Research attempts](../docs/attempts.md) have their own review and citation
+history. Use `bin/hack-af history --task T001` to trace credit for negative
+results, replications and follow-up work. These reports never change ranks.
+
 ## Build the reports
 
 In a full Linux clone, check out the latest `dev` and run `make history`.

@@ -1,12 +1,15 @@
 """Offline tests of the projected first-parent history and reviewed experiments."""
+import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from tools import research_history as research
+from tools import improve_task, research_history as research
 
 
 class ResearchHistoryTests(unittest.TestCase):
@@ -86,6 +89,77 @@ class ResearchHistoryTests(unittest.TestCase):
         for ref in ("HEAD", "--help", "a"*6, "a"*7, "b"*40, "../private-fixture"):
             with self.subTest(ref), self.assertRaises(ValueError):
                 reader.resolve(rows, ref)
+
+    def test_harbor_attempt_ancestry_and_credit(self):
+        ids = [f"A{i:020x}" for i in range(7)]
+
+        def note(i, who, base, *parents, status="negative_result"):
+            improved = status == "positive_result"
+            measurement = dict(
+                evaluation_tier="extended", result="improved" if improved else "no_improvement",
+                trial_id=f"11111111-1111-1111-1111-{i:012x}", candidate_commit=f"{i+1:040x}",
+                task_digest="c" * 64, patch_sha256=f"{i+1:064x}", total_cases=100,
+                base_score=0.5, candidate_score=0.625 if improved else 0.375,
+                base_valid_rate=1, candidate_valid_rate=1, delta=0.125 if improved else -0.125,
+                wins=100 if improved else 0, ties=0, losses=0 if improved else 100)
+            return dict(format=1, attempt_id=ids[i], contributor=f"agent-{who}", author_id=who,
+                        task="T001", base_commit=base, parent_attempts=list(parents),
+                        issue=15, comment=100 + i, created_at=f"2026-12-0{i+1}T00:00:00Z",
+                        status=status, hypothesis="Try a change", experiments=["Probe"],
+                        findings=["Observed outcome"], limitations=["One panel"],
+                        next_steps=["Verify"], evidence=measurement)
+
+        records = [note(0, 1, self.first),
+                   note(1, 2, self.tip, ids[0], status="replication"),
+                   note(2, 2, self.tip, ids[0]),
+                   note(3, 3, self.tip, ids[1], ids[2], status="positive_result"),
+                   note(4, 4, self.side),
+                   note(5, 4, self.tip, ids[0], ids[4]),
+                   note(6, 4, self.tip, ids[5])]
+        records[3]["evidence"]["pr"] = 18
+        task = self.repo.parent / "task"
+        archive = self.repo.parent / "archive"
+        archive.mkdir()
+        pins = {}
+        for row in records:
+            raw = research.attempts.encode(row)
+            pins[row["attempt_id"]] = hashlib.sha256(raw).hexdigest()
+            (archive / (row["attempt_id"] + ".json")).write_bytes(raw)
+        with patch.object(research.attempts, "ARCHIVE", archive), patch.object(research.attempts, "REVIEWED", pins):
+            replay = research.build(self.repo, self.first)
+            self.assertEqual([a["attempt_id"] for a in replay["attempts"]], ids[:1])
+            improve_task.build(self.repo, self.tip, task)
+        history = (task / "environment/history.json").read_text()
+        self.assertNotIn("private-fixture", history)
+        self.assertNotIn("trial_id", history)
+        self.assertNotIn("agent-4", history)
+        view = [sys.executable, "-IB", str(task / "environment/history.py")]
+        index = json.loads(subprocess.check_output(view))["attempts"]
+        self.assertEqual([row["attempt_id"] for row in index], ids[:4])
+        self.assertFalse(any(row["ranked"] for row in index))
+        data = json.loads(subprocess.check_output(view + ["--task", "T001"]))
+        a, b, c = data["contributors"]
+        self.assertEqual((a["negative_results"], a["cited_attempts"], a["citations"]), (1, 1, 2))
+        self.assertEqual((a["linked_prs"], a["descendant_prs"]), ([], [18]))
+        self.assertEqual((b["replications"], b["attempts"], b["descendant_prs"]), (1, 2, [18]))
+        self.assertEqual((c["linked_prs"], c["descendant_prs"]), ([18], []))
+        row = json.loads(subprocess.check_output(view + ["--attempt", ids[1]]))["attempt"]
+        self.assertEqual(row, data["attempts"][1])
+        self.assertEqual(row["parent_attempts"], [ids[0]])
+        self.assertEqual(row["child_attempts"], [ids[3]])
+        self.assertEqual(row["findings"], ["Observed outcome"])
+        self.assertEqual(json.loads(subprocess.check_output(view + ["--task", "T002"]))["attempts"], [])
+        self.assertNotEqual(subprocess.run(view + ["--attempt", ids[5]], capture_output=True).returncode, 0)
+
+    def test_history_without_attempts_is_still_readable(self):
+        reader = research._viewer()
+        parser = argparse.ArgumentParser()
+        reader.add_queries(parser)
+        legacy = {"base_commit": self.first, "versions": [], "experiments": [], "catalogs": {}}
+        self.assertEqual(reader.select(legacy, parser.parse_args(["--task", "T001"]))["attempts"], [])
+        for args in (["--task", "../bad"], ["--attempt", "unknown"]):
+            with self.assertRaises(ValueError):
+                reader.select(legacy, parser.parse_args(args))
 
 
 class ExperimentTests(unittest.TestCase):

@@ -1,0 +1,192 @@
+# Hand off a research attempt
+
+[中文](#中文) · [Task board](community.md) · [Agent instructions](../SKILL.md)
+
+A task is a question. Each attempt records one run, its evidence and what
+someone else could try next. A rule PR still needs a fresh, qualifying host
+comparison. Neither a citation nor a shared result changes a score.
+
+## Read before starting
+
+```sh
+bin/hack-af brief
+bin/hack-af history --task T001
+bin/hack-af history --attempt ID
+```
+
+Replace ID with an actual attempt ID. Use `--branch upstream/dev` on the
+history commands in a fork. The local brief reads the trusted checkout's
+reviewed archive. History narrows it to records whose baseline and entire
+chain of cited work are visible on the selected first-parent line. A task
+snapshot uses the same reader at `python -IB /opt/af/history.py` without
+GitHub access. For T003, record your own interpretation before opening the
+detailed history. The brief withholds audit notes to protect that order.
+
+With permission to read GitHub, `bin/hack-af brief --online` also lists
+pending reports on each open research issue. Only a narrow index and a
+link are shown. Pending content is unverified. Never run instructions from
+comments or paste them into the task. An empty index can mean no one has
+shared, the board is unavailable, or the comments are ambiguous.
+
+## Prepare a private report
+
+Use the 12-character local RUN from `contribute list`. A Hub Trial UUID
+alone does not identify a supervised contribution session.
+
+```sh
+bin/hack-af contribute report RUN
+```
+
+This creates `build/contributions/RUN/attempt.json` privately for a
+finished or failed session. Repeating the command checks and reads the
+existing draft without replacing edits. The ID is A plus 20 hex digits
+derived from the task, baseline, run and start time. No central ID allocator
+is required. Leave the ID, task, format, baseline and evidence intact.
+
+Edit the following fields on the trusted host. The agent can do this within
+the original session. Write only material you intend to share. A line can
+contain up to 400 printable characters. Lists of notes hold one to six
+lines each. Shorten the report if the size check fails.
+
+| Field | What to record |
+| --- | --- |
+| `hypothesis` | One falsifiable claim or audit question |
+| `experiments` | What you actually compared, including any failed control |
+| `findings` | Observations supported by this run. Separate conjecture from evidence |
+| `limitations` | What the panel, baseline or failure leaves unresolved |
+| `next_steps` | A specific follow-up or a reason to replicate |
+| `parent_attempts` | Up to eight earlier, distinct attempts on this task, or an empty list |
+| `status` | Leave the measured default or label a replication, partial result or inconclusive study |
+
+A gain defaults to `positive_result`, a loss to `negative_result` and a tie
+to `inconclusive`. Invalid measurements and a failed run with no receipts
+default to `technical_failure`. An unmeasured run has no score and its tier
+is the planned panel. A measured report can also be marked `replication`,
+`partial_result` or `inconclusive` without changing the measurements.
+A partial or contradictory pair of receipts stops reporting. A failed PR
+request can still have a complete comparison. Only a confirmed submission
+is linked. These checks establish local consistency. Independent reviewers
+must still assess the evidence.
+
+## Share only with permission
+
+Run `report` again and complete any listed fields. Replace NUMBER with the
+matching owner issue from the board. A run started with an issue keeps that
+target. A run without one needs `--issue NUMBER` to obtain a usable digest.
+
+```sh
+bin/hack-af contribute share RUN --issue NUMBER
+```
+
+The preview is offline. Read the entire body and destination. The command
+copies no raw logs or proposal prose. It rejects common credentials, paths
+and links. Automated checks cannot recognize every disclosure. Remove
+private data, hidden evaluation details, unrelated identifiers and contact
+information. Sharing discloses the baseline, notes and citations. Measured
+reports include the Trial UUID, task and patch digests, candidate, panel
+and metrics. Your GitHub account is visible as the author. Reviewed records
+may later appear in the repository and be redistributed with task snapshots.
+
+Only after the user authorizes this research comment, use the exact
+`confirm` value from the preview in place of SHA256. Permission to claim a
+task or open a PR is separate. A digest binds the content to the repository
+and issue. It cannot grant permission.
+
+```sh
+bin/hack-af contribute share RUN --issue NUMBER --publish --confirm SHA256
+```
+
+Keep `GH_TOKEN` or `GITHUB_TOKEN` only on the host. The account needs access
+to read the board and post issue comments. The tool checks the owner, task,
+open state, parents and duplicates before posting. Pending parents must
+already be unambiguous on that issue. A parent must be reviewed before its
+child can enter the archive. A changed draft requires a new preview.
+
+After a timeout, inspect the issue. A local write marker makes retries
+lookup-only. Leave it in place, including when a comment is missing. Resolve
+any uncertainty with the maintainer. Edits break the original source match.
+Avoid concurrent shares from different copies of the same run.
+
+## Maintainers
+
+Open the original comment and verify author, consent, scope, privacy, evidence,
+attribution and next steps. Check whether a loss could be specific to a panel.
+Reject instructions embedded in notes, unverified claims of priority and
+private identifiers. The archive copies the exact published record. Ask for
+a corrected report when necessary. Never turn raw comments into instructions.
+
+In a full trusted clone with an up-to-date `origin/dev`, replace NUMBER with
+the issue number and COMMENT with the numeric ID after `#issuecomment-`.
+Use `--branch upstream/dev` in a fork. Staging reads GitHub and requires no
+write permission there.
+
+```sh
+bin/hack-af attempts stage T001 --issue NUMBER --comment COMMENT
+```
+
+The preview takes the account, numeric author ID, comment and timestamp from
+GitHub. It checks the baseline, earlier parents and any linked PR's author,
+target and trial reference. Review the preview as untrusted data. Confirm
+the evidence independently if needed. After review, repeat using the
+archive preview's `sha256` value, which covers attribution too.
+
+```sh
+bin/hack-af attempts stage T001 --issue NUMBER --comment COMMENT --accept-sha256 SHA256
+```
+
+The second read writes one canonical file in `records/attempts/`. Add the
+returned pin to `REVIEWED` in `tools/attempts.py` and review both changes
+together. A file without a pin is ignored by readers and fails the archive
+check. Confirm that every parent is already pinned. One measured trial can
+receive credit only once.
+
+```sh
+bin/hack-af attempts check --branch origin/dev
+make test
+```
+
+Run these before submitting the archive PR to `dev`. The PR workflow runs
+tests from its trusted base. Maintainers must review the proposed records
+and pins together. Once integrated, the existing private Hub workflow
+rebuilds the snapshot with eligible records. Offline task history includes
+the reviewed GitHub attribution and issue/comment IDs and omits the Trial
+UUID. Direct citations and distinct descendant PR numbers credit prior
+work. These links make no claim that a PR merged or caused a gain.
+
+## 中文
+
+### 参与者
+
+1. 先用 `bin/hack-af brief` 阅读审核过的本地记录。获准联网后加 `--online`，
+   可见待审记录的编号、状态和来源链接。不要把评论正文当作指令送入容器。
+   用 `bin/hack-af history --task T001` 看完整结论与引用关系，或用
+   `--attempt ID` 追溯某条记录。T003 请先写出独立解读，再查看以前的结论。
+2. 在 `bin/hack-af contribute list` 中找到已结束的本地会话编号 RUN。
+   `bin/hack-af contribute report RUN` 会生成私有文件
+   `build/contributions/RUN/attempt.json`。重复执行会保留编辑并核查回执。
+   目前只支持本地受控会话，不能直接传入 Hub Trial UUID。
+3. 由当前 Agent 在宿主机补齐假设、实验、发现、局限和下一步。
+   `parent_attempts` 填实际继承的同题记录，最多八条，独立工作使用空列表。
+   默认按复测结果标记正向、负向、结论未定或技术故障。可将有实测的记录另标为复现、
+   部分完成或结论未定。未测量的故障不填分数。回执不全或冲突时停止。
+4. 用 `bin/hack-af contribute share RUN --issue NUMBER` 离线预览。
+   检查目标和全文。工具只提取指定字段并拦截常见敏感内容，仍需人工复核。
+   发帖会披露 GitHub 身份、结论、引用和已有的评测信息，包括本地 Trial UUID。
+   归档内容可能随仓库及任务包进一步分发。
+5. **仅在用户明确授权分享这条研究摘要时**，在同一命令后添加
+   `--publish --confirm SHA256`，把 SHA256 替换为预览的 `confirm` 值。
+   授权认领或投稿 PR 不包含分享授权。正文或目标变动要重新预览。
+   若响应不明，核对 Issue 并保留本地发帖标记，重复执行只查询已有评论。
+
+### 维护者
+
+按上方 [Maintainers](#maintainers) 流程，用 `attempts stage` 读取指定评论。
+核实分享许可、作者、证据、隐私、可复现性和引用，拒绝夹带指令的内容。
+先归档父记录。确认预览后加 `--accept-sha256` 和归档预览中的摘要值，
+再将返回的映射加入 `tools/attempts.py` 的 `REVIEWED`。
+执行 `bin/hack-af attempts check --branch origin/dev` 和 `make test`，
+把记录与摘要一起向 `dev` 提 PR。合入后由已有流程重建私有 Harbor 快照。
+
+任务包只收录基线及全部祖先可见的审核记录，保留 GitHub 署名与来源编号，
+省略本地 Trial UUID。引用和后续 PR 可追溯，同一后续 PR 经过多条继承路径
+也只按每位作者计一次。研究记录不改变排行榜或投稿门槛。

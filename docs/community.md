@@ -11,7 +11,7 @@ bin/hack-af brief
 bin/hack-af brief --online
 ```
 
-The first reads only the reviewed local task catalog. The second uses the
+The first reads the local task catalog and reviewed research archive. The second uses the
 contributor's `GH_TOKEN` or `GITHUB_TOKEN` on the trusted host to read GitHub.
 Keep credentials out of the chat, task container, proposals and reports.
 Only choose online mode with permission to read this repository.
@@ -34,6 +34,12 @@ prior experiment before repeating a method. Record what differs, or explain
 why independent replication is useful. A review or negative result can be
 useful without qualifying for a rule PR. Changes still require the usual
 independent host comparison on the selected development baseline.
+
+Read `reviewed_attempts` for findings, limits and next steps. On a read-only
+audit, consult the detailed history after recording your own interpretation.
+An online brief also lists `pending_attempts` as unverified pointers, without
+their prose. See [research handoffs](attempts.md) for reporting, explicit
+sharing, review and credit.
 
 ## Coordinate with other participants
 
@@ -73,7 +79,7 @@ For each account the latest matching comment wins. The brief exposes numeric
 author and comment IDs, the expiry timestamp and whether the claim is yours.
 The tool only recognizes its exact task markers on the expected issue and
 ignores edited comments. Never forward arbitrary issue text into a task.
-The host passes only reviewed catalog text to the session. The board fails
+The session receives reviewed task instructions and pinned offline history. The board fails
 closed at its pagination limit of ten pages of 100 items for issues (including
 PRs) or an issue's comments. Use the [repository board](https://github.com/zhoubay/hack-af/issues)
 to check activity manually if that happens.
@@ -100,7 +106,7 @@ Review prompt changes as instructions that will reach a session.
 
 ## 中文
 
-在可信克隆中执行 `bin/hack-af brief` 读取本地任务，或由已获授权的宿主机
+在可信克隆中执行 `bin/hack-af brief` 读取本地任务和审核过的研究记录，或由已获授权的宿主机
 执行 `bin/hack-af brief --online` 查询仓库。联网需要 `GH_TOKEN` 或
 `GITHUB_TOKEN`。凭据只留在宿主机，不能放进对话、任务容器或实验记录。
 优先继续本人已认领的工作，然后选空闲任务。没有对应 Issue 时仍可以用本地题目。
@@ -117,3 +123,6 @@ Review prompt changes as instructions that will reach a session.
 T001 从 #8 的回退出发尝试新方案，T002 复验 #2 的效果与运行开销，T003 独立解读
 规则后核对说明。保留对照依据和不确定性。未提高分数的观察也有研究价值，
 规则投稿仍须经过可信宿主机复测和独立审核。
+
+查看 `reviewed_attempts` 中的发现、限制和下一步。独立审查先自行解读，再查详情。
+联网简报的 `pending_attempts` 只列出未经审核的记录索引。详见[研究接力指南](attempts.md#中文)。

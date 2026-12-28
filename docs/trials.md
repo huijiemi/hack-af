@@ -11,6 +11,7 @@ command defaults to `origin/dev`. In a fork, add `--branch upstream/dev`.
 git fetch origin dev
 bin/hack-af history --rule R005
 bin/hack-af history --experiments 8
+bin/hack-af history --task T001
 bin/hack-af history --commit 75430fe
 bin/hack-af history --diff 75430fe 8d5d105
 ```
@@ -19,7 +20,9 @@ Inside a task that contains history, use `python -IB /opt/af/history.py` with
 the same query flags. The task reads a fixed snapshot without a GitHub
 credential or network access. A diff compares rule fingerprints, implementation
 identity and dependencies. It excludes arbitrary historical files, raw Git
-objects, commit messages and contributor identities.
+objects, commit messages and Git author details. [Reviewed handoffs](attempts.md)
+carry GitHub attribution and issue references. The Harbor projection omits
+local Trial IDs.
 
 Integrated history follows the first parent of the selected baseline. Only
 committed evidence counts for the development leaderboard. Experiment records
@@ -120,7 +123,9 @@ official registry package. Uploading an unrelated local task is insufficient.
 `bin/hack-af history --experiments 8` 查看 #8 的假设、审核过的补丁和各档成绩。
 `--commit` 查询某个集成版本，`--diff A B` 对比规则指纹、实现和依赖。
 任务内用 `python -IB /opt/af/history.py` 加相同查询参数。历史固定在基线提交，
-不包含原始 Git 仓库、作者信息和任意历史文件，无需网络或 GitHub 令牌。
+不包含原始 Git 仓库、Git 作者信息和任意历史文件，无需网络或 GitHub 令牌。
+用 `--task T001` 或 `--attempt ID` 查[审核过的接力记录](attempts.md#中文)，
+其中保留 GitHub 署名与来源，Harbor 历史里省略本地 Trial 编号。
 
 第一父链和已提交的评测回执用于追踪已合入版本。#2 与 #8 的实验记录单列，
 不计入排行榜。比较时应核对基线、候选、样本数和运行环境。
