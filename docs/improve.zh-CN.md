@@ -1,5 +1,9 @@
 # 用 Harbor 接力改进 hack-af
 
+只读参与可以直接使用[网页任务卡](browser.md#中文)。已有可信工作副本时，
+可执行 `bin/hack-af contribute plan --level auto --budget 30m` 自动选级。
+静态审查交付草稿即可。下文适用于需要实际运行的实验。
+
 一轮实验从社区 `dev` 分支的固定提交开始。Agent 交出一条可以解释、撤销和复测的规则改动。维护者通过 GitHub PR 决定是否保留它。下次拉取 `dev` 时，所有人都能从已合并的结果继续。
 
 已有 Trial UUID 时，查看[如何导入提案、阅读研究历史和反查 PR](trials.md#中文)。

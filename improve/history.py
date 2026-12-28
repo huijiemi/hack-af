@@ -53,15 +53,19 @@ def _credits(graph):
         descendants = set()
         for child in row["child_attempts"]:
             descendants.update(downstream[child])
-        linked = {row["evidence"]["pr"]} if "pr" in row["evidence"] else set()
+        static = row.get("kind") == "static_review"
+        linked = {row["evidence"]["pr"]} if not static and "pr" in row["evidence"] else set()
         downstream[key] = descendants | linked
         author = row["author_id"]
         credit = credits.setdefault(author, dict(
-            author_id=author, contributor=row["contributor"], attempts=0, negative_results=0,
+            author_id=author, contributor=row["contributor"], attempts=0, static_reviews=0, negative_results=0,
             replications=0, cited_attempts=0, citations=0, linked_prs=set(), descendant_prs=set()))
-        credit["attempts"] += 1
-        credit["negative_results"] += row["status"] == "negative_result"
-        credit["replications"] += row["status"] == "replication"
+        if static:
+            credit["static_reviews"] += 1
+        else:
+            credit["attempts"] += 1
+            credit["negative_results"] += row["status"] == "negative_result"
+            credit["replications"] += row["status"] == "replication"
         credit["cited_attempts"] += bool(row["child_attempts"])
         credit["citations"] += len(row["child_attempts"])
         credit["linked_prs"].update(linked)
@@ -113,8 +117,8 @@ def select(data, args):
             raise ValueError("Unknown rule")
         return dict(result, rule=args.rule, changes=changes, experiments=studies)
     index = [{key: study[key] for key in ("pr", "rules", "hypothesis", "ranked")} for study in studies]
-    summaries = [{key: row[key] for key in ("attempt_id", "task", "status", "parent_attempts", "ranked")}
-                 for row in attempts]
+    fields = ("attempt_id", "task", "status", "parent_attempts", "ranked", "kind")
+    summaries = [{key: row[key] for key in fields if key in row} for row in attempts]
     return dict(result, versions=versions, experiments=index, attempts=summaries)
 
 

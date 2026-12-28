@@ -3,6 +3,11 @@
     "id": "T001",
     "kind": "improvement",
     "title": "Check the R005 regression before trying a new variant",
+    "static_review": {
+      "minutes": 10,
+      "paths": ["records/experiments/pr-8.json"],
+      "prompt": "Compare two recorded runs of #8. Which baseline, candidate, panel and environment match? Cite the rows and propose one check that would isolate a difference. Do not run code."
+    },
     "rules": [
       "R005"
     ],
@@ -15,6 +20,11 @@
     "id": "T002",
     "kind": "replication",
     "title": "Recheck the evidence and cost of the R009 experiment",
+    "static_review": {
+      "minutes": 10,
+      "paths": ["records/experiments/pr-2.json"],
+      "prompt": "Trace one claim about #2 to its source. Distinguish Actions results from transcribed summaries and identify any missing timing evidence. Do not run code."
+    },
     "rules": [
       "R008",
       "R009"
@@ -28,6 +38,11 @@
     "id": "T003",
     "kind": "review",
     "title": "Audit how a documented rule matches its implementation",
+    "static_review": {
+      "minutes": 15,
+      "paths": ["submission/predict.py", "submission/RULES.md", "rules/catalog.json"],
+      "prompt": "Locate AA and secondary(sequence) in predict.py. Write your own interpretation before opening RULES.md or the catalog. Cite the source and one explanation, state one agreement or gap and suggest a check. Open discussions last. Do not run or edit code."
+    },
     "rules": [
       "R001"
     ],

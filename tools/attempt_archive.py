@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from tools import attempts, community, dev_branch, improve_publish, revisions, trial_links
+from tools import attempts, community, dev_branch, improve_publish, revisions, static_review, trial_links
 from tools.attempts import require
 
 
@@ -32,7 +32,20 @@ def check(branch=None):
     if branch:
         line = _baseline(branch)
         require(all(item["base_commit"] in line for item in records), "Unknown development baseline")
+        for item in records:
+            if item.get("kind") == "static_review":
+                static_review.verify_sources(ROOT, item)
     return {"status": "checked", "attempts": len(records)}
+
+
+def preview(task, text, *, branch=dev_branch.DEFAULT):
+    """Optional local lint for a web draft. There is no GitHub identity until it is posted."""
+    row = static_review.parse(text, task)
+    require(row["base_commit"] in _baseline(branch), "Unknown development baseline")
+    static_review.verify_sources(ROOT, row)
+    parents = {item["attempt_id"] for item in attempts.reviewed() if item["task"] == task}
+    require(parents.issuperset(row["parent_attempts"]), "Cite earlier reviewed work on this task")
+    return dict(status="preview", record=row, required_title=community.issue_title(task), written=False)
 
 
 def _verify_pr(client, record):
@@ -63,7 +76,10 @@ def stage(client, task, issue, comment, *, branch=dev_branch.DEFAULT, accept_sha
     require(row and row["comment"] == comment, "Missing, edited or mismatched research comment")
     require(row["base_commit"] in _baseline(branch), "Unknown development baseline")
     attempts.ordered([*attempts.reviewed(), row])
-    _verify_pr(client, row)
+    if row.get("kind") == "static_review":
+        static_review.verify_sources(ROOT, row)
+    else:
+        _verify_pr(client, row)
     data = attempts.encode(row)
     digest = sha256(data).hexdigest()
     name = row["attempt_id"] + ".json"
@@ -89,6 +105,9 @@ def main():
     subs = parser.add_subparsers(dest="action", required=True)
     verify = subs.add_parser("check", allow_abbrev=False, help="Verify the complete local archive")
     verify.add_argument("--branch", help="Also check against the local first-parent history of remote/dev")
+    review = subs.add_parser("preview", allow_abbrev=False, help="Check a browser review on stdin without posting")
+    review.add_argument("task")
+    review.add_argument("--branch", default=dev_branch.DEFAULT)
     prepare = subs.add_parser("stage", allow_abbrev=False, help="Read one source comment for manual review")
     prepare.add_argument("task")
     prepare.add_argument("--issue", required=True, type=int)
@@ -99,6 +118,9 @@ def main():
     try:
         if args.action == "check":
             result = check(args.branch)
+        elif args.action == "preview":
+            text = sys.stdin.buffer.read(static_review.LIMIT + 1).decode("utf-8")
+            result = preview(args.task, text, branch=args.branch)
         else:
             result = stage(improve_publish.GitHub(), args.task, args.issue, args.comment,
                            branch=args.branch, accept_sha256=args.accept_sha256)

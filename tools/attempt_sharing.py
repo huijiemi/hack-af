@@ -120,7 +120,8 @@ def _publish(client, directory, preview, record, text, digest):
     # Only unambiguous, earlier, same-topic parent chains qualify for citation.
     for candidate in sorted((items[0] for items in pending.values() if len(items) == 1),
                             key=attempts.source_order):
-        if parents.issuperset(candidate["parent_attempts"]):
+        # Web comments acquire their verified sources only during maintainer review.
+        if candidate.get("kind") != "static_review" and parents.issuperset(candidate["parent_attempts"]):
             parents.add(candidate["attempt_id"])
     require(parents.issuperset(record["parent_attempts"]), "Unknown or ambiguous parent attempt")
     live = client.api(path)

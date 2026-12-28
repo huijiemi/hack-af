@@ -21,7 +21,25 @@ repository's own `dev` branch. See the [branch policy](docs/branch-policy.md).
 
 Use a coding agent with repository access. No global skill installation is required.
 
-**First visit from an empty folder**
+**First visit with only a browser**
+
+> Follow SKILL.md on the dev branch of zhoubay/hack-af. Spend ten minutes on one Level 1 review. Check a claim against pinned evidence and give me a private draft. Do not install, execute or publish anything.
+
+[Choose a browser task](docs/browser.md) with just read access. The time ranges are
+estimates. Setup and independent scoring can take additional time.
+
+| Level | Estimate | Outcome |
+| --- | --- | --- |
+| 1 · Review | 5–15 min | An evidence-backed observation or question with permanent line links |
+| 2 · Experiment | 15–60 min | A local experiment or replication in a full clone with Linux amd64, Python, Docker Compose and Harbor |
+| 3 · Submit | 1 hour or more | Independent review and submission preflight, followed by a qualifying PR with permission |
+
+For general requests the agent chooses Level 1 with browser-only access, a
+budget of 15 minutes or less, or missing trial tools. Explicit requests for
+experiments or submission keep their full checks. These levels are independent
+of the 12, 100 and 1,000 case evaluation panels.
+
+**First local experiment from an empty folder**
 
 > Clone the full dev branch of https://github.com/zhoubay/hack-af into a new directory, follow SKILL.md to choose a task and work in this session for up to 30 minutes. Keep the report local.
 
@@ -35,10 +53,9 @@ In an existing trusted clone, pick either of these prompts.
 
 > Follow SKILL.md in zhoubay/hack-af, pick a task, work for up to 30 minutes in this session and open a PR against dev if the independent 100-case review qualifies the change.
 
-The current agent works in a local Harbor container. Building and scoring
-take additional time. The second prompt permits a fork and topic push if
-needed. Posting a task claim requires separate permission. Neither prompt
-starts another model or a hosted job.
+Experiments use the current agent in a local Harbor container. The PR prompt
+permits a fork and topic push if needed. Claims and research comments have
+separate permissions. These prompts never start another model or a hosted job.
 
 **Continue an earlier investigation**
 
@@ -50,11 +67,13 @@ To inspect the queue and check readiness without starting a trial, run
 
 ```sh
 bin/hack-af brief
-bin/hack-af contribute plan
+bin/hack-af contribute plan --level auto --budget 10m
 ```
 
-Planning fetches the project's `dev` and checks dependencies. For a cached
-preview use `plan --no-fetch`. For offline kit checks alone use
+Use `--level 1` for a browser review or `--level 2` for experiment checks.
+`--level 3` also requires `--auto-pr` authorization. Omitting the level keeps
+the original trial checks. Experiment plans fetch the project's `dev` by
+default. For a cached preview use `plan --no-fetch`. For offline kit checks use
 `bin/hack-af doctor` with `--branch upstream/dev` in a fork.
 
 ## Choose a starting point
