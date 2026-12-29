@@ -44,21 +44,21 @@ Use a coding agent with repository access. No global skill installation is requi
 
 **Let your agent choose the setup.** In a trusted checkout, ask your signed-in agent:
 
-> Follow SKILL.md in zhoubay/hack-af. Spend 30 minutes on one change from dev. Prefer an isolated local trial. If local tools are missing, check capacity and privacy first. If a slot is available, create my direct fork if needed, push the candidate and request one project-funded comparison through Run on Harbor. Otherwise keep the commit locally. Report the result without opening a PR.
+> Follow SKILL.md in zhoubay/hack-af. Spend 30 minutes on one change from dev. Prefer an isolated local trial. If local tools are missing, check capacity and privacy. If sponsorship is open and slots are available, create my direct fork if needed, push the candidate and request one project-funded comparison through Run on Harbor. Otherwise keep the commit locally. Report the result without opening a PR.
 
 Only a browser? [Review a claim](docs/browser.md) and suggest a test. With a
 full clone, `bin/hack-af contribute plan --level auto` selects a route without
-publishing. Use `bin/hack-af harbor quota` for a read-only estimate. Daily limits
-are [optional](docs/cloud.md#optional-daily-limits) for individuals and the project.
-Public newcomers get one run by default before their first reviewed credit.
-Maintainers can [change the introductory allowance](docs/cloud.md#newcomer-allowance).
+publishing. For Run on Harbor, add `--online` for the same read-only
+[estimate](docs/cloud.md) as `bin/hack-af harbor quota`. Check the policy source and age.
+Personal and project daily balances reset at midnight UTC. A newcomer's lifetime
+allowance does not reset. Never infer limits from reservation counts or old announcements.
 
 **Run on Harbor**
 
 Compare your change against the baseline on 12 cases. Hack-AF covers the cost.
 You don't need Docker or a Harbor account. Keep your current agent and subscription.
 
-> Start from dev and edit the predictor. Check availability and review the diff and commit metadata for private data. If a slot is available, push a topic branch and request one project-funded run in [#32](https://github.com/zhoubay/hack-af/issues/32). Report the score change and wins, ties and losses. Wait before any further run or PR.
+> Start from dev and edit the predictor. Review the diff and commit metadata for private data and run `bin/hack-af harbor quota`. If sponsorship is paused, capacity is unknown or no slots remain, keep the commit locally. Otherwise push a topic branch and request one project-funded comparison in [#32](https://github.com/zhoubay/hack-af/issues/32). Report the score change and wins, ties and losses across the 12 cases. Wait before any further run or PR.
 
 Repository readers can see your branch, commits and results.
 See [access, limits and commands](docs/cloud.md).

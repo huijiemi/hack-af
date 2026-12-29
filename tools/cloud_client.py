@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from tools.cloud_quota import BOT_ID, availability, parse_intro_limit
+from tools import cloud_policy
+from tools.cloud_quota import actions_bot, availability, parse_intro_limit
 
 PROJECT = "zhoubay/hack-af"
 ISSUES = f"repos/{PROJECT}/issues"
@@ -126,39 +127,57 @@ class GitHub:
 
 
 def intro_option(parser):
-    parser.add_argument("--intro-limit", type=parse_intro_limit, default=1, metavar="N|unlimited",
-                        help="Estimate using the maintainer's announced newcomer allowance (default 1). "
-                             "This cannot change the server policy.")
+    parser.add_argument("--intro-limit", type=parse_intro_limit, metavar="N|unlimited",
+                        help="Deprecated and ignored. Only the current sponsor policy sets this limit.")
 
 
-def quota(client, *, intro_limit=1):
-    """Read an estimate. Actions variables and pending requests are private."""
+def _deferred(reason, policy=None):
+    result = dict(status="unknown", source=None, as_of=None, age_seconds=None,
+                  available=None, unlimited=False, personal_remaining=None, lifetime_remaining=None,
+                  user_daily_remaining=None, project_remaining=None, project_unlimited=None,
+                  advisory=True, issue=SPONSOR_ISSUE, reason=reason + " Keep the candidate commit locally.")
+    if policy:
+        result.update(policy)
+    return result
+
+
+def quota(client):
+    """Use only a fresh sponsor signal and the reservation ledger, never issue prose."""
     uid = client.api("user")["id"]
     project = client.api(f"repos/{PROJECT}")
-    if project["full_name"].lower() != PROJECT or type(project["private"]) is not bool:
+    owner = project["owner"]["id"]
+    if (project["full_name"].lower() != PROJECT or type(project["private"]) is not bool
+            or type(owner) is not int or owner <= 0):
         raise ValueError("Cannot verify the sponsor repository.")
-    public = not project["private"] and uid != project["owner"]["id"]
     path = f"{ISSUES}/{SPONSOR_ISSUE}"
     issue = client.api(path)
-    if (issue["url"] != "https://api.github.com/" + path or "pull_request" in issue
+    if (issue["url"] != "https://api.github.com/" + path or issue["number"] != SPONSOR_ISSUE
+            or "pull_request" in issue
             or issue["state"] != "open" or issue["locked"] is not False):
         raise ValueError("Run on Harbor is unavailable. Keep the candidate commit locally.")
-    estimate = availability(client, path + "/comments", datetime.now(timezone.utc), uid,
-                            public=public, intro_limit=intro_limit)
-    return dict(**estimate, advisory=True, issue=SPONSOR_ISSUE,
-                note="Estimate only. Use --intro-limit for a published newcomer allowance. "
-                     "Actions rechecks access, introductory and daily limits, and capacity.")
+    now = datetime.now(timezone.utc)
+    policy = cloud_policy.read(client, path, owner, now)
+    if policy["status"] == "paused":
+        return _deferred("Run on Harbor is paused.", policy)
+    if policy["access"] == "restricted" and uid != owner:
+        return _deferred("Cannot verify access to the restricted sponsor pool.", policy)
+    estimate = availability(client, path + "/comments", now, uid,
+                            public=not project["private"] and uid != owner,
+                            user_limit=policy["user_limit"], project_limit=policy["project_limit"],
+                            intro_limit=policy["intro_limit"])
+    return dict(**policy, **estimate, advisory=True, issue=SPONSOR_ISSUE,
+                note="Reservations show usage only. Actions rechecks access, limits and capacity "
+                     "before reserving. Pending requests are excluded.")
 
 
-def estimate_quota(*, intro_limit=1):
+def estimate_quota():
     """Unknown capacity must never tell a planning agent to go ahead."""
     try:
-        return quota(GitHub(), intro_limit=intro_limit)
+        return quota(GitHub())
     except (KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError,
             ValueError, http.client.HTTPException):
-        return dict(available=None, advisory=True, issue=SPONSOR_ISSUE,
-                    reason="Cannot verify Run on Harbor capacity. Check GitHub sign-in, access and issue #32. "
-                           "Keep the candidate commit locally.")
+        return _deferred("Cannot verify a fresh sponsor policy and complete ledger. "
+                         "Check GitHub access and the latest policy refresh in #32.")
 
 
 def _check_tip(client, repo, branch, sha):
@@ -214,8 +233,7 @@ def _result(client, issue, request, since):
             raise ValueError("Unexpected GitHub comment list.")
         for row in rows:
             author = row.get("user") or {}
-            if (author.get("id") != BOT_ID or author.get("login") != "github-actions[bot]"
-                    or author.get("type") != "Bot"
+            if (not actions_bot(author)
                     or row.get("issue_url") != f"https://api.github.com/{ISSUES}/{issue}"
                     or type(row.get("id")) is not int or row["id"] <= request):
                 continue
@@ -290,8 +308,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.action == "quota":
-            print(json.dumps(quota(GitHub(), intro_limit=args.intro_limit), indent=2))
-            return 0
+            estimate = estimate_quota()
+            print(json.dumps(estimate, indent=2))
+            return int(estimate["status"] == "unknown")
         if args.action == "status":
             return status(GitHub(), args)
         body = plan(args)

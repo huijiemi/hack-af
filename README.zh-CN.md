@@ -32,19 +32,19 @@ make history                     # Linux 完整克隆，打开 build/history/his
 
 **让 Agent 自动选择实验方式**
 
-> 请按 zhoubay/hack-af 的 SKILL.md，从 dev 出发用 30 分钟尝试一个改进，优先在本地隔离实验。缺少本地工具时，先查名额和隐私。有名额就按需创建我的直接 fork，推送候选分支，用 Run on Harbor 跑一次，费用由项目承担。名额用完就保留本地提交。告诉我结果，先不开 PR。
+> 请按 zhoubay/hack-af 的 SKILL.md，从 dev 出发用 30 分钟尝试一个改进，优先在本地隔离实验。缺少本地工具时，先查名额和隐私。确认 Run on Harbor 开放且有名额后，必要时创建我的直接 fork，推送候选分支并申请一次由项目付费的评测。否则保留本地提交。告诉我结果，先不开 PR。
 
 只有浏览器时，可以[核对一项研究结论](docs/browser.md#中文)并提出验证方法。
 在完整克隆里运行 `bin/hack-af contribute plan --level auto` 可预览实验方式，
-用 `bin/hack-af harbor quota` 只读估算名额。个人和项目默认均不设[每日上限](docs/cloud.md#中文)。
-公开仓库的新用户在首次贡献通过审核前默认可体验一次。
-维护者可在 GitHub 后台[调整新人累计体验次数](docs/cloud.md#调整新人累计体验次数)。
+加 `--online` 后，Run on Harbor 与 `bin/hack-af harbor quota` 使用相同的[只读估算](docs/cloud.md#中文)。
+请核对额度来源和更新时间。个人和项目的每日名额在 UTC 零点重置，新人累计额度跨天保留。
+预约数只表示已用次数，不能从预约数或旧公告推断上限。
 
 **Run on Harbor**
 
 在 Harbor 上用 12 个样本对比你的改动和基线。费用由项目承担，你无需安装 Docker 或注册 Harbor 账号。写代码仍用你自己的 Agent 和订阅。
 
-> 从最新 dev 出发改进预测器。先查名额，检查改动和提交信息。确认有名额且没有私有数据后，推送工作分支，在 [#32](https://github.com/zhoubay/hack-af/issues/32) 申请一次由项目付费的评测。告诉我分数变化和胜平负，先不重复运行，也不开 PR。
+> 从最新 dev 出发改进预测器。检查改动和提交信息，确认没有私有数据，再运行 `bin/hack-af harbor quota`。若评测暂停、名额未知或已用完，保留本地提交。否则推送工作分支，在 [#32](https://github.com/zhoubay/hack-af/issues/32) 申请一次由项目付费的评测。告诉我 12 个样本的分数变化和胜平负，先不重复运行，也不开 PR。
 
 仓库读者可以看到你的分支、提交和结果。详见[操作步骤和名额](docs/cloud.md#中文)。
 

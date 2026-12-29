@@ -21,9 +21,11 @@ for this shell, set `$env:PYTHON` to its full executable path.
 ```
 
 On a full checkout with cached official dev, the 30-minute plan returns
-`cloud_quick`. Run `.\bin\hack-af.cmd harbor quota` for a read-only estimate.
-If no slots remain, keep the candidate on its local branch. Use `--level 1`
-for the browser review below.
+`cloud_quick`. Add `--online` or run `.\bin\hack-af.cmd harbor quota` for a
+read-only estimate. Check the latest trusted limits in the output. Reservation
+counts show usage only. If sponsorship is paused, capacity is unknown or no
+slots remain, keep the candidate on its local branch. Use `--level 1` for
+the browser review below.
 
 Run `.\bin\hack-af.cmd brief --online` with GitHub read access to see live
 predictor heads. For two already fetched full SHAs in `$A` and `$B`, use
@@ -66,9 +68,11 @@ The Windows launcher never installs a distribution or starts a trial.
 `--branch upstream/dev`。
 
 已缓存官方 dev 的完整工作副本在上述 30 分钟计划中默认选择 [Run on Harbor](cloud.md#中文)。
-用 `.\bin\hack-af.cmd harbor quota` 估算名额。额度用完就保留本地候选分支。
-有名额时，在候选提交上运行 `.\bin\hack-af.cmd harbor plan --issue 32`，先在本地预览，
-再按指南发送请求。项目承担 12 个样本的评测费用，无需 WSL、Docker 或 Harbor 账号。
+加 `--online` 或运行
+`.\bin\hack-af.cmd harbor quota` 可只读估算名额。请看输出中的可信上限，预约数只表示已用次数。
+若评测暂停、名额未知或已用完，保留本地候选分支。确认开放且有名额时，在候选提交上运行
+`.\bin\hack-af.cmd harbor plan --issue 32`，先在本地预览，再按指南发送请求。
+项目承担 12 个样本的评测费用，无需 WSL、Docker 或 Harbor 账号。
 
 只想做网页审查可用 `--level 1`。
 按照[网页任务卡](browser.md#中文)选择题目，使用同一

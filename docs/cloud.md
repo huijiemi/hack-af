@@ -14,29 +14,29 @@ Harbor account, Linux VM or model API key is required on your machine.
 trial setup. With a trusted full clone but no local trial runtime it returns
 `cloud_quick` from cached official dev. Add `--online` for a read-only allowance
 estimate or use `bin/hack-af harbor quota` with GitHub CLI or a host token.
-Neither reserves a slot. The estimate uses the default policy and local reviewed
-records. It cannot read repository settings or pending requests. Only
-`unlimited: true` indicates no estimated cap. A null `available` alone does
-not establish capacity. The workflow rechecks policy and capacity before launch.
+Both read the same policy and reservations in #32. Neither pushes, posts or
+reserves a slot. **Reservations measure usage.** Six reservations leave 994
+slots under a 1,000 cap and zero under a six-slot cap. Never infer a limit
+from a count, an announcement or a configuration example. The old
+`--intro-limit` option is accepted but ignored.
 
-| Access under the default policy | Allowance |
+| Field | How to read it |
 | --- | --- |
-| Public repository, no reviewed credits | One cumulative reservation per numeric GitHub account ID by default |
-| Public repository, at least one reviewed credit | No daily limit |
-| Owner, private collaborators and members, or explicitly listed accounts | No daily limit |
+| `status`, `source`, `as_of`, `age_seconds` | Check the policy link and age. `open` describes the pool. Personal access still needs verification. |
+| `user_daily_remaining`, `project_remaining` | Separate balances since midnight UTC. Only `project_unlimited: true` confirms the project cap is off. |
+| `lifetime_remaining` | Public newcomers under default access share one allowance per account across all days. Reviewed credit ends this tier. |
+| `available` | Smallest applicable balance. A null value implies capacity only with `unlimited: true`. |
 
-The project has no daily limit by default. A credit is a research attempt
-(including a browser review) or PR attribution accepted by maintainers and pinned
-on official dev. A posted comment or a score alone earns no credit.
-Use [the browser guide](browser.md) to contribute after using your allowance.
-If maintainers announce a [newcomer allowance](#newcomer-allowance) of five,
-use `bin/hack-af harbor quota --intro-limit 5` or add `--intro-limit 5` to
-`contribute plan --level auto --online`. This only changes the local estimate.
+Use a fresh trusted checkout for the local reviewed credits. A credit is a
+research attempt (including a [browser review](browser.md)) or PR attribution
+accepted and pinned on official dev. Pending requests are excluded. Actions
+rechecks access and limits before reservation.
 
-For `cloud_deferred` or zero availability, keep the local topic branch and record
-its name, base and candidate SHA. Skip the push and request. Nothing is scheduled.
-Check again after midnight UTC for a daily limit or after a reviewed credit for
-an introductory limit. Refresh dev and preview again before any later request.
+For `cloud_deferred`, a paused pool, zero or unknown capacity, keep the branch,
+base and candidate SHA locally. Do not push or apply. Missing, expired, edited
+or unverified policy yields `unknown` and a nonzero `harbor quota` exit code.
+Ask for a [refresh](#refresh-the-public-policy) or recheck after midnight UTC
+for a daily limit. Refresh dev and preview again before a later request.
 
 ## Try one change
 
@@ -120,6 +120,24 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
   counts limit use but do not guarantee a dollar ceiling. Monitor both the
   [Hub balance](https://hub.harborframework.com/pricing) and Actions minutes.
 
+### Refresh the public policy
+
+1. On first use, after changing settings or reopening, and before the snapshot
+   reaches 24 hours, the **repository owner** posts exactly `/hack-af quick policy`
+   as a new comment in #32. Wait for the matching GitHub Actions reply. The
+   existing job checks trusted dev and may need environment approval. It reads
+   `sponsor_settings` and publishes only access mode and limits. It never fetches
+   a candidate, reserves a slot, receives the Harbor key or launches a trial.
+2. Before pausing or changing limits, post `/hack-af policy paused` as the owner
+   to invalidate the old estimate. Set `HACK_AF_QUICK_PAUSED=true` to actually
+   stop new jobs. The job is skipped while paused. Changing a variable alone
+   does not update the public signal.
+3. Leave these comments intact. The latest owner instruction takes precedence.
+   A pending refresh supersedes any older reply. Age starts at GitHub's creation
+   time for the instruction, so waiting in the queue cannot extend freshness.
+   Restricted access hides the list of IDs. Online plans defer for non-owners
+   whose membership cannot be checked.
+
 ### Optional daily limits
 
 In **Settings → Secrets and variables → Actions → Variables**, edit the
@@ -185,20 +203,23 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
 在完整克隆中运行 `bin/hack-af contribute plan --level auto --budget 30m`。
 本地实验工具齐全时优先本地运行，缺少 Docker 等工具时返回 `cloud_quick`。
 加 `--online` 或单独运行 `bin/hack-af harbor quota` 可只读估算名额，Windows
-请把命令入口换成 `.\bin\hack-af.cmd`。估算使用本地已审核记录和默认规则，
-无法确认后台上限、白名单、暂停开关或排队中的请求。仅当 `unlimited` 为 `true`
-时才表示估算不限次。`available` 为空也可能是查询失败。最终以机器人复查为准。
-若维护者公布的新人额度是 5 次，可用 `bin/hack-af harbor quota --intro-limit 5`
-或在 `contribute plan --level auto --online` 后加 `--intro-limit 5`。参数只用于本地估算。
+请把命令入口换成 `.\bin\hack-af.cmd`。两者都读取 #32 的可信策略和预约记录，
+不会推送、发评论或预约。**预约数只表示用量。** 同样是 6 次预约，上限为 1,000 时
+还剩 994 次，上限为 6 时才用完。不要从用量、旧公告或配置示例推断上限。
+旧参数 `--intro-limit` 仍可传入，已不参与计算。
 
-公开仓库默认每个 GitHub 账号可体验一次，按用户 ID 计数，跨天不重置。获得首条审核记录后，
-默认不设每日上限。只计算官方 dev 已核准并固定的研究记录（含网页审查）和 PR 署名记录。
-仅发评论或取得评测分数不会增加审核记录。私有仓库仍限所有者、协作者和成员。
-设置 ID 白名单后，两种仓库均只允许所有者和名单内账号。
+- 核对 `source`、`as_of` 和 `age_seconds`。`status` 为 `open` 时仍需确认个人准入。
+- `user_daily_remaining` 和 `project_remaining` 分别表示个人、项目在本 UTC 日的余额。
+  仅当 `project_unlimited` 为 `true` 时，才可确认没有项目上限。
+- 公开仓库默认准入下，新人按账号累计计算 `lifetime_remaining`，跨天不重置。
+  本地只统计官方 dev 固定的已审核研究记录（含[网页审查](browser.md#中文)）和 PR 署名。
+  获得首条审核记录后结束新人阶段。
+- `available` 取所有适用余额的最小值。值为空时，只有 `unlimited` 为 `true` 才表示不限次。
+  排队请求不计入估算，机器人会在预约前复查。
 
-若返回 `cloud_deferred` 或名额为零，保留本地分支，记下分支名、基线和候选提交号，
-不要推送或发申请。每日名额在 UTC 零点重置。体验机会用完后可先做[网页审查](browser.md#中文)，
-等审核通过再查额度。恢复时需更新 dev 并重新预览，不会自动排队或重试。
+策略缺失、过期、被编辑或无法验证时，`harbor quota` 返回 `unknown` 和非零退出码。
+若计划为 `cloud_deferred`、评测暂停、名额未知或为零，请保留本地分支，记录基线和候选提交号，
+不要推送或发申请。可请维护者刷新策略。每日额度在 UTC 零点重置。恢复时需更新 dev 并重新预览。
 
 1. 从最新的官方 `dev` 新建工作分支。修改 `submission/`，在 `RULES.md` 说明依据。
    检查全部改动和 Git 署名，确认没有密钥或私人资料后提交。只评已提交的 HEAD。
@@ -221,6 +242,19 @@ Harbor 任务，单独核验开发集前 12 条。你的 Agent 留在本机，�
 
 想合入时向 `dev` 发普通 PR。GitHub Actions 独立比较最新基线和拟合并版本的
 1,000 条结果。双方必须全部有效，候选均分严格提高。12 个样本的结果只帮助判断下一步改什么。
+
+### 维护者刷新公开额度
+
+首次启用、修改配置后、重新开放时以及快照满 24 小时前，仓库所有者在 #32 单独发一条
+`/hack-af quick policy`，等待对应的 Actions 回复。工作流可能需要环境审批。
+机器人从 `sponsor_settings` 读取并仅公布准入模式和上限，不公布名单或原始设置，
+不拉取候选代码、不预约、不接收 Harbor 密钥，也不启动评测。启用白名单时，
+客户端无法核实非所有者的资格，在线计划会暂缓分享。
+
+暂停或修改限额前，所有者先单独发 `/hack-af policy paused` 使旧估算失效。
+实际暂停仍需设置 `HACK_AF_QUICK_PAUSED=true`。暂停期间工作流会跳过请求，
+单改变量不会同步公开状态。请保留原评论，以所有者最新指令为准。发出新指令后，
+等待回复期间旧策略即失效。有效期从 GitHub 记录的指令发布时间算起。
 
 ### 维护者设置每日上限
 

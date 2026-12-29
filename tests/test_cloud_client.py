@@ -1,5 +1,6 @@
 """Offline Git and synthetic GitHub checks for Run on Harbor."""
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime
 from io import StringIO
 import json
 import os
@@ -10,7 +11,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from tools import cloud_client as cloud
+from tools import cloud_client as cloud, cloud_policy, cloud_quota, contribute
 
 
 BASE, HEAD = "a" * 40, "b" * 40
@@ -100,33 +101,119 @@ class ClientTests(unittest.TestCase):
             cloud.submit(client, 15, BODY)
         client.api.assert_not_called()
 
-    def test_quota_reads_default_limits_without_pushing_or_posting(self):
-        project = {"full_name": cloud.PROJECT, "private": False, "owner": {"id": 8}}
+    @staticmethod
+    def policy(settings=("", 20, 1000, 5), number=100, stamp="2025-12-31T23:59:00Z"):
+        request = comment(number, cloud_policy.REFRESH, dict(USER, login="zhoubay", id=8))
+        request.update(created_at=stamp, updated_at=stamp)
+        return [request, comment(number + 1, cloud_policy.render(number, stamp, settings), BOT)]
+
+    def check_quota(self, rows, *, account=27, private=False, locked=False, legacy=()):
+        project = dict(full_name=cloud.PROJECT, private=private, owner={"id": 8})
+        issue = dict(self.responses()[ISSUE], locked=locked, body="Old announcement: six runs per day.")
+
+        def get(path):
+            if path.startswith(ISSUE + "/comments?"):
+                start = (int(path.split("page=")[-1]) - 1) * 100
+                return rows[start:start + 100]
+            return {"user": dict(USER, id=account), "repos/" + cloud.PROJECT: project, ISSUE: issue}[path]
+
+        def probe(*args):
+            return {"upstream": "https://github.com/" + cloud.PROJECT, "--is-shallow-repository": "false",
+                    "refs/remotes/upstream/dev": BASE}[args[-1]]
+
+        with patch.object(cloud, "GitHub") as auth, patch.object(cloud, "datetime") as clock, \
+                patch.object(cloud, "_git", side_effect=AssertionError), \
+                patch.object(contribute.doctor, "probe", side_effect=probe), \
+                patch.object(contribute.doctor, "trial_gap", return_value="No Docker"), \
+                patch.object(contribute, "refresh", side_effect=AssertionError), \
+                patch.object(contribute, "launch", side_effect=AssertionError):
+            clock.now.return_value = datetime.fromisoformat("2026-01-01T00:01:00Z")
+            auth.return_value.api.side_effect = get
+            code, output = self.run_cli("quota", *legacy)
+            budget = json.loads(output)
+            args = contribute.options().parse_args(["plan", "--level", "auto", "--online", *legacy])
+            plan = contribute.dispatch(args)
+            self.assertEqual(plan["sponsor_quota"], budget)
+            self.assertEqual(code, int(budget["status"] == "unknown"))
+            self.assertEqual(plan["status"], "cloud_quick" if cloud_quota.can_reserve(budget) else "cloud_deferred")
+            self.assertTrue(budget["advisory"])
+            self.assertNotIn(HEAD, output)
+            self.assertTrue(all(len(c.args) == 1 for c in auth.return_value.api.call_args_list))
+        return budget
+
+    def test_rename_preserves_existing_policy_replies_and_rejects_unknown_headings(self):
+        request, reply = self.policy()
+        self.assertIn("Run on Harbor · open", reply["body"])
+        old = dict(reply, body=reply["body"].replace("Run on Harbor", "Hack-AF quick"))
+        self.assertEqual(self.check_quota([request, old]), self.check_quota([request, reply]))
+        other = dict(reply, body=reply["body"].replace("Run on Harbor", "Other"))
+        self.assertEqual(self.check_quota([request, other])["status"], "unknown")
+
+    def test_six_reservations_show_usage_only_and_limits_come_from_current_policy(self):
+        slots = [comment(i + 200, f"<!-- hack-af-slot:v1 {i} 99 {i:040x} -->", BOT) for i in range(1, 7)]
+        for cap, left, available in ((1000, 994, 5), (6, 0, 0), (None, None, 5)):
+            rows = self.policy(("", 20, cap, 5)) + slots
+            budget = self.check_quota(rows, legacy=("--intro-limit", "1"))
+            self.assertEqual(budget["status"], "open")
+            self.assertEqual(budget["source"], "https://github.com/zhoubay/hack-af/issues/32#issuecomment-101")
+            self.assertEqual((budget["as_of"], budget["age_seconds"]), (rows[0]["created_at"], 120))
+            self.assertEqual((budget["user_daily_remaining"], budget["personal_remaining"]), (20, 5))
+            self.assertEqual((budget["project_daily_used"], budget["project_daily_limit"]), (6, cap))
+            self.assertEqual((budget["project_remaining"], budget["available"]), (left, available))
+            self.assertEqual(budget["project_unlimited"], cap is None)
+            self.assertFalse(budget["unlimited"])
+
+    def test_lifetime_and_daily_balances_private_accounts_and_disabled_limits(self):
         old = comment(99, f"<!-- hack-af-slot:v1 98 27 {HEAD} -->\nReserved.", BOT)
         old["created_at"] = "2020-01-01T00:00:00Z"
-        with patch.object(cloud, "GitHub") as auth, patch.object(cloud, "_git", side_effect=AssertionError):
-            api = auth.return_value.api
-            for private, account, remaining in ((False, 27, 0), (False, 28, 1), (True, 27, None), (False, 8, None)):
-                api.side_effect = [dict(USER, id=account), dict(project, private=private),
-                                   self.responses()[ISSUE], [old]]
-                code, output = self.run_cli("quota")
-                self.assertEqual(code, 0, output)
-                budget = json.loads(output)
-                self.assertEqual((budget["available"], budget["project_remaining"]), (remaining, None))
-                self.assertEqual(budget["unlimited"], remaining is None)
-                self.assertTrue(budget["advisory"])
-                self.assertNotIn(HEAD, output)
-            for setting, remaining in (("0", 0), ("5", 4), ("unlimited", None)):
-                api.side_effect = [dict(USER, id=27), project, self.responses()[ISSUE], [old]]
-                code, output = self.run_cli("quota", "--intro-limit", setting)
-                self.assertEqual(code, 0, output)
-                budget = json.loads(output)
-                self.assertTrue(budget["advisory"])
-                self.assertEqual(budget["available"], remaining)
-                self.assertEqual(budget["unlimited"], remaining is None)
-            api.side_effect = [dict(USER, id=27), project, dict(self.responses()[ISSUE], locked=True)]
-            self.assertEqual(self.run_cli("quota")[0], 1)
-            self.assertTrue(all(len(c.args) == 1 for c in api.call_args_list))
+        today = comment(110, f"<!-- hack-af-slot:v1 109 27 {BASE} -->", BOT)
+        budget = self.check_quota([old] + self.policy() + [today])
+        self.assertEqual((budget["user_daily_remaining"], budget["lifetime_remaining"],
+                          budget["project_remaining"], budget["available"]), (19, 3, 999, 3))
+        for private, account in ((True, 27), (False, 8)):
+            budget = self.check_quota(self.policy(), private=private, account=account)
+            self.assertEqual(budget["available"], 20)
+            self.assertIsNone(budget["lifetime_remaining"])
+        for intro, left in ((None, None), (0, 0), (1, 0), (5, 4)):
+            budget = self.check_quota([old] + self.policy(("", None, None, intro)))
+            self.assertEqual(budget["available"], left)
+            self.assertEqual(budget["unlimited"], left is None)
+        restricted = self.check_quota(self.policy(("123456789", 20, 1000, 5)))
+        self.assertIsNone(restricted["available"])
+        self.assertNotIn("123456789", str(restricted))
+
+    def test_missing_stale_edited_forged_and_incomplete_policy_never_imply_capacity(self):
+        request, reply = self.policy()
+        cases = [[], [request], [reply], self.policy(stamp="2025-12-31T00:01:00Z"),
+                 self.policy(stamp="2026-01-01T00:02:00Z"), [dict(request, user=dict(USER, id=27)), reply],
+                 [request, reply, reply], [request, reply, self.policy(number=110)[0]]]
+        for changes in (dict(user=dict(BOT, id=27)), dict(user=dict(BOT, type="User")),
+                        dict(user=dict(BOT, login="other[bot]")), dict(issue_url=URL + "0"),
+                        dict(updated_at="2026-01-01T00:00:01Z"), dict(id=99),
+                        dict(body=reply["body"] + "\nunsolicited"),
+                        dict(body=reply["body"].replace("1000", "0")),
+                        dict(body=reply["body"].replace("v1 100", "v1 999"))):
+            cases.append([request, dict(reply, **changes)])
+        for index, rows in enumerate(cases):
+            with self.subTest(index=index):
+                budget = self.check_quota(rows, legacy=("--intro-limit", "unlimited"))
+                self.assertEqual(budget["status"], "unknown")
+                self.assertFalse(budget["unlimited"])
+                self.assertFalse(cloud_quota.can_reserve(budget))
+                for key in ("available", "personal_remaining", "project_remaining", "project_unlimited"):
+                    self.assertIsNone(budget[key])
+                self.assertNotIn("reached", budget["reason"])
+        self.assertEqual(self.check_quota(self.policy(), locked=True)["status"], "unknown")
+
+    def test_latest_owner_pause_and_refresh_across_pages_supersede_older_policy(self):
+        rows = self.policy() + [comment()] * 98
+        rows.append(comment(600, cloud_policy.PAUSE, rows[0]["user"]))
+        paused = self.check_quota(rows)
+        self.assertEqual(paused["status"], "paused")
+        self.assertFalse(cloud_quota.can_reserve(paused))
+        self.assertIsNone(paused["available"])
+        rows.extend(self.policy(("", 2, 10, 5), number=610, stamp="2026-01-01T00:00:00Z"))
+        self.assertEqual(self.check_quota(rows)["available"], 2)
 
     def test_confirmation_cannot_be_omitted_or_abbreviated(self):
         with patch.object(cloud, "GitHub") as auth:

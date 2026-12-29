@@ -100,6 +100,62 @@ class WorkflowTests(unittest.TestCase):
                 os.environ.pop(name, None)
             flow.main(mode)
 
+    def policy_event(self, *, owner=True):
+        if owner:
+            self.event["repository"]["owner"]["id"] = USER["id"]
+        self.event["comment"]["body"] = "/hack-af quick policy"
+        self.rows[COMMENT] = deepcopy(self.event["comment"])
+        self.ledger.append(self.rows[COMMENT])
+        Path(self.env["GITHUB_EVENT_PATH"]).write_text(json.dumps(self.event))
+
+    def test_owner_refresh_publishes_only_sanitized_limits_without_ready_or_trial(self):
+        self.policy_event()
+        self.env["QUICK_USERS"] = "1234567,9876543;user=20;project=1000;intro=5"
+        with patch.object(flow.publish, "_git", side_effect=AssertionError), \
+                patch.object(flow.cloud_task, "build", side_effect=AssertionError), \
+                patch.object(flow, "check_limit", side_effect=AssertionError), \
+                patch.object(cloud_hub, "run", side_effect=AssertionError):
+            self.phase("prepare")
+            self.assertFalse(self.writes)
+            for mode in ("reserve", "launch"):
+                with self.assertRaises(ValueError):
+                    self.phase(mode)
+            self.phase("reply")
+            self.phase("reply")  # A second invocation cannot publish a duplicate policy.
+        self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
+        reply, = self.writes
+        self.assertEqual(reply["body"], flow.cloud_policy.render(500, DATE, flow.sponsor_settings(self.env)))
+        for private in ("1234567", "9876543", "fixture-gh", "hack-af-slot"):
+            self.assertNotIn(private, reply["body"])
+        policy = flow.cloud_policy.read(self, THREAD, USER["id"], datetime.fromisoformat(DATE))
+        self.assertEqual((policy["status"], policy["access"], policy["user_limit"],
+                          policy["project_limit"], policy["intro_limit"]), ("open", "restricted", 20, 1000, 5))
+
+    def test_allowlisted_non_owner_cannot_refresh(self):
+        self.policy_event(owner=False)
+        self.phase("prepare")
+        self.phase("reply")
+        self.assertFalse(self.writes)
+        self.assertFalse(self.work.exists())
+        self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
+
+    def test_policy_reply_requires_successful_prepare_and_rechecks_owner_request(self):
+        self.policy_event()
+        self.phase("reply")  # The workflow can reach this step even if make kit failed.
+        with patch.dict(self.env, QUICK_USERS="invalid"), self.assertRaises(flow.Declined):
+            self.phase("prepare")
+        self.phase("reply")
+        self.phase("prepare")
+        for path, changes in ((THREAD, dict(locked=True)), (COMMENT, dict(user=dict(USER, id=41))),
+                              (COMMENT, dict(body="edited")), (COMMENT, dict(updated_at="2026-01-01T00:00:01Z")),
+                              (f"repos/{flow.PROJECT}/git/ref/heads/dev", tip("dev", HEAD))):
+            with self.subTest(path=path), patch.dict(self.rows[path], **changes), self.assertRaises(flow.Declined):
+                self.phase("reply")
+        with patch.dict(self.env, QUICK_USERS="default;intro=0"), self.assertRaises(flow.Declined):
+            self.phase("reply")
+        self.assertFalse(self.writes)
+        self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
+
     def test_only_trusted_created_events_and_explicit_accounts(self):
         self.assertEqual(flow.authorize(self.event, self.env), (FORK, BRANCH, BASE, HEAD))
         for key, other in (("GITHUB_REF_PROTECTED", "false"), ("GITHUB_REPOSITORY", FORK),

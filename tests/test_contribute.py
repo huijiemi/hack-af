@@ -197,7 +197,7 @@ class PlanTests(unittest.TestCase):
     def test_automatic_cli_returns_a_draft_plan_with_no_external_programs_or_credentials(self):
         with tempfile.TemporaryDirectory() as empty:
             output = subprocess.check_output(
-                [sys.executable, "-IB", str(app.ROOT / "tools/contribute.py"),
+                [sys.executable, "-IB", "-X", "utf8", str(app.ROOT / "tools/contribute.py"),
                  "plan", "--level", "auto", "--budget", "30m"],
                 cwd=empty, env={"PATH": empty, "HOME": empty}, timeout=20)
             plan = json.loads(output)
@@ -235,7 +235,7 @@ class PlanTests(unittest.TestCase):
                 patch.object(app.cloud_client, "GitHub") as auth, patch.object(app.cloud_client, "quota") as quota:
             quota.return_value = {"available": 0, "reason": "Daily limit."}
             plan = app.dispatch(cli("plan", "--level", "auto", "--online"))
-            quota.assert_called_once_with(auth.return_value, intro_limit=1)
+            quota.assert_called_once_with(auth.return_value)
             self.assertEqual((plan["status"], plan["reason"]), ("cloud_deferred", "Daily limit."))
             self.assertIn("local topic branch", plan["next"])
             self.assertIn("hack-af harbor quota", plan["next"])
@@ -245,7 +245,7 @@ class PlanTests(unittest.TestCase):
             quota.return_value = {"available": None, "unlimited": True}
             plan = app.dispatch(cli("plan", "--level", "auto", "--online", "--intro-limit", "unlimited"))
             self.assertEqual(plan["status"], "cloud_quick")
-            quota.assert_called_with(auth.return_value, intro_limit=None)
+            quota.assert_called_with(auth.return_value)
             quota.side_effect = ValueError("private details")
             plan = app.dispatch(cli("plan", "--level", "auto", "--online"))
             self.assertEqual(plan["status"], "cloud_deferred")
