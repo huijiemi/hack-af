@@ -1,6 +1,7 @@
 """Offline Git and synthetic GitHub checks for the sponsored quick client."""
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -97,9 +98,38 @@ class ClientTests(unittest.TestCase):
             cloud.submit(client, 15, BODY)
         client.api.assert_not_called()
 
+    def test_quota_reads_default_limits_without_pushing_or_posting(self):
+        project = {"full_name": cloud.PROJECT, "private": False, "owner": {"id": 8}}
+        old = comment(99, f"<!-- hack-af-slot:v1 98 27 {HEAD} -->\nReserved.", BOT)
+        old["created_at"] = "2020-01-01T00:00:00Z"
+        with patch.object(cloud, "GitHub") as auth, patch.object(cloud, "_git", side_effect=AssertionError):
+            api = auth.return_value.api
+            for private, account, remaining in ((False, 27, 0), (False, 28, 1), (True, 27, None), (False, 8, None)):
+                api.side_effect = [dict(USER, id=account), dict(project, private=private),
+                                   self.responses()[ISSUE], [old]]
+                code, output = self.run_cli("quota")
+                self.assertEqual(code, 0, output)
+                budget = json.loads(output)
+                self.assertEqual((budget["available"], budget["project_remaining"]), (remaining, None))
+                self.assertEqual(budget["unlimited"], remaining is None)
+                self.assertTrue(budget["advisory"])
+                self.assertNotIn(HEAD, output)
+            for setting, remaining in (("0", 0), ("5", 4), ("unlimited", None)):
+                api.side_effect = [dict(USER, id=27), project, self.responses()[ISSUE], [old]]
+                code, output = self.run_cli("quota", "--intro-limit", setting)
+                self.assertEqual(code, 0, output)
+                budget = json.loads(output)
+                self.assertTrue(budget["advisory"])
+                self.assertEqual(budget["available"], remaining)
+                self.assertEqual(budget["unlimited"], remaining is None)
+            api.side_effect = [dict(USER, id=27), project, dict(self.responses()[ISSUE], locked=True)]
+            self.assertEqual(self.run_cli("quota")[0], 1)
+            self.assertTrue(all(len(c.args) == 1 for c in api.call_args_list))
+
     def test_confirmation_cannot_be_omitted_or_abbreviated(self):
         with patch.object(cloud, "GitHub") as auth:
-            for args in (SUBMIT[:-1], SUBMIT[:-1] + ["--con"], ["plan", "--issue", "1000000000"],
+            for args in (SUBMIT[:-1], SUBMIT[:-1] + ["--con"], SUBMIT + ["--intro-limit", "5"],
+                         ["quota", "--intro-limit", "01"], ["plan", "--issue", "1000000000"],
                          STATUS + ["--request", "9" * 21], STATUS + ["--timeout", "0"]):
                 with self.assertRaises(SystemExit):
                     self.run_cli(*args)
@@ -183,6 +213,8 @@ class ClientTests(unittest.TestCase):
                 code, output = self.run_cli(*STATUS, "--wait")
                 self.assertEqual(code, int(state != "completed"), output)
                 self.assertIn(state, output)
+                if state == "declined":
+                    self.assertIn(f"Keep rules/turn at {HEAD}", output)
             self.assertEqual(sleep.call_count, 3)
             client.api.side_effect = [comment(), []]
             with patch.object(cloud.time, "monotonic", side_effect=[0, 5]):

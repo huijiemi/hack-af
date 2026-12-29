@@ -15,7 +15,7 @@ from tools import dev_branch
 
 WINDOWS_TRIAL = ("Local experiments and live sessions require Linux amd64. Use WSL2 with "
                  "Docker Compose and Harbor, or use bin\\hack-af.cmd contribute plan --level auto "
-                 "for a native Windows review.")
+                 "for a sponsored quick plan or a native Windows review.")
 
 
 def _windows_kit():

@@ -1,32 +1,70 @@
 """Trusted issue-comment handler. No model credentials or candidate checkout."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import json
 import math
 import os
 from pathlib import Path
 import re
 import sys
-from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from tools import cloud_task, improve_publish as publish
-from tools.cloud_client import BOT_ID, ISSUES, PROJECT, SPONSOR_ISSUE, parse_request
+from tools.cloud_client import ISSUES, PROJECT, SPONSOR_ISSUE, parse_request
+from tools.cloud_quota import BOT_ID, Declined, availability, can_reserve, parse_intro_limit
 from tools.hub_sync import ORG
 
-# A reservation consumes a slot even if a job fails or loses its response.
-PROJECT_LIMIT = 6
-PERSON_LIMIT = 5
-SLOT = re.compile(r"<!-- hack-af-slot:v1 ([1-9][0-9]{0,19}) ([1-9][0-9]{0,19}) ([a-f0-9]{40}) -->")
 TASK = "hack-af-quick"
 
 
-class Declined(Exception):
-    """Only fixed project messages may enter a comment."""
+def daily_limit(value, name):
+    if value in ("", "0"):
+        return None
+    if re.fullmatch(r"[1-9][0-9]*", value):
+        try:
+            return int(value)
+        except ValueError:  # Exceeds Python's integer conversion limit.
+            pass
+    raise Declined(f"Invalid {name}. Ask a maintainer to set 0 or a positive integer.")
+
+
+def sponsor_settings(env):
+    """The existing workflow forwards HACK_AF_QUICK_USERS as QUICK_USERS."""
+    users = env.get("QUICK_USERS", "")
+    user = project = intro = ""
+    if ";" in users:
+        match = re.fullmatch(r"([^;]+)(?:;user=([0-9]+);project=([0-9]+))?"
+                             r"(?:;intro=([0-9]+|unlimited))?", users)
+        if not match:
+            raise Declined("Invalid HACK_AF_QUICK_USERS settings. Ask a maintainer to check them.")
+        users, user, project, intro = match.groups("")
+        if users == "default":
+            users = ""
+    if users and not re.fullmatch(r"[1-9][0-9]{0,19}(?:,[1-9][0-9]{0,19})*", users):
+        raise Declined("Invalid HACK_AF_QUICK_USERS list. Ask a maintainer to check it.")
+    # Permit separate settings when the owner binds them in the workflow.
+    user_limit = daily_limit(env.get("HACK_AF_USER_LIMIT") or user, "HACK_AF_USER_LIMIT")
+    project_limit = daily_limit(env.get("HACK_AF_PROJECT_LIMIT") or project, "HACK_AF_PROJECT_LIMIT")
+    separate = env.get("HACK_AF_QUICK_INTRO_LIMIT", "")
+    if separate and intro and separate != intro:
+        raise Declined("Conflicting HACK_AF_QUICK_INTRO_LIMIT and HACK_AF_QUICK_USERS settings.")
+    try:
+        intro_limit = parse_intro_limit(separate or intro or "1")
+    except ValueError:
+        name = "HACK_AF_QUICK_INTRO_LIMIT" if separate else "HACK_AF_QUICK_USERS"
+        raise Declined(f"Invalid {name}. Check the introductory limit.") from None
+    return users, user_limit, project_limit, intro_limit
+
+
+def public_pool(event, env):
+    """A configured allowlist always overrides automatic access, even when public."""
+    return (event["repository"].get("private") is False
+            and not sponsor_settings(env)[0]
+            and event["comment"]["user"]["id"] != event["repository"]["owner"]["id"])
 
 
 def require(ok, reason):
@@ -55,18 +93,19 @@ def request(event, env):
 def authorize(event, env):
     _, uid = request(event, env)
     actor = event["comment"]["user"]["login"]
-    users = env.get("QUICK_USERS", "").strip()
+    users = sponsor_settings(env)[0]
     collaborator = (not users and event["repository"].get("private") is True
                     and event["comment"].get("author_association") in ("COLLABORATOR", "MEMBER"))
-    require(uid == event["repository"]["owner"]["id"] or collaborator or
-            (re.fullmatch(r"[1-9][0-9]{0,19}(?:,[1-9][0-9]{0,19})*", users)
-             and str(uid) in users.split(",")),
+    require(uid == event["repository"]["owner"]["id"] or collaborator or public_pool(event, env) or
+            str(uid) in users.split(","),
             "Ask the maintainer to enable sponsored runs for your GitHub account.")
     try:
         repo, branch, base, head = parse_request(event["comment"]["body"])
     except ValueError:
         raise Declined("Use the single line printed by cloud plan.") from None
     require(base == env["GITHUB_SHA"], "Refresh dev and submit a new candidate based on that commit.")
+    if public_pool(event, env):
+        require(repo.lower() == actor.lower() + "/hack-af", "Use a topic branch on your own public direct fork.")
     require(repo.lower() in {PROJECT, actor.lower() + "/hack-af"},
             "Use an upstream topic branch or your own direct fork.")
     return repo, branch, base, head
@@ -87,6 +126,7 @@ def live(api, event, env):
         fork = api.api("repos/" + repo, missing=True)
         require(fork is not None, "The project cannot read that fork. Use an authorized upstream topic branch.")
         publish._validate_fork(fork, repo, PROJECT)
+        require(fork["private"] is event["repository"]["private"], "The fork visibility changed.")
         require(fork["owner"]["id"] == comment["user"]["id"], "Unexpected fork owner.")
     require(publish._tip(api, PROJECT, "dev") == base and publish._tip(api, repo, branch) == head,
             "The candidate or dev moved. Refresh both branches and submit a new request.")
@@ -95,7 +135,7 @@ def live(api, event, env):
 
 def prepare(api, event, env, work):
     repo, branch, base, head = live(api, event, env)
-    check_limit(api, env, *request(event, env), head)
+    check_limit(api, event, env, head)
     require(publish._git(ROOT, "rev-parse", "HEAD").strip() == base.encode(),
             "The trusted checkout changed.")
     # Fetch a single branch into an internal ref. Do not update HEAD or the index.
@@ -112,33 +152,14 @@ def prepare(api, event, env, work):
     (work / "pin.json").write_text(json.dumps(pin))
 
 
-def reservations(api, path, now):
-    # Include the midnight boundary, then use the GitHub creation time, not edit time.
-    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    since = (midnight - timedelta(seconds=1)).isoformat()
-    for page in range(1, 11):
-        rows = api.api(path + "?" + urlencode(dict(since=since, per_page=100, page=page)))
-        if not isinstance(rows, list):
-            raise ValueError("Incomplete quota ledger")
-        for row in rows:
-            if (row["user"]["id"] != BOT_ID or row["user"]["login"] != "github-actions[bot]"
-                    or row["user"]["type"] != "Bot"):
-                continue
-            match = SLOT.fullmatch(row["body"].splitlines()[0]) if row.get("body") else None
-            if match and datetime.fromisoformat(row["created_at"]) >= midnight:
-                yield match.groups()
-        if len(rows) < 100:
-            return
-    raise Declined("Too many comments to check the sponsored limit safely.")
-
-
-def check_limit(api, env, cid, uid, head):
+def check_limit(api, event, env, head):
+    cid, uid = request(event, env)
+    _, user_limit, project_limit, intro_limit = sponsor_settings(env)
     path = f"{ISSUES}/{env['QUICK_ISSUE']}/comments"
-    slots = list(reservations(api, path, datetime.now(timezone.utc)))
-    require(not any(row[0] == str(cid) or row[2] == head for row in slots),
-            "This request or candidate already has a reservation today. Check the earlier result.")
-    require(len(slots) < PROJECT_LIMIT and sum(r[1] == str(uid) for r in slots) < PERSON_LIMIT,
-            "The sponsored daily limit has been reached. It resets at midnight UTC.")
+    budget = availability(api, path, datetime.now(timezone.utc), uid,
+                          public=public_pool(event, env), cid=cid, head=head,
+                          user_limit=user_limit, project_limit=project_limit, intro_limit=intro_limit)
+    require(can_reserve(budget), budget["reason"])
     return path
 
 
@@ -148,7 +169,7 @@ def reserve(api, event, env, work):
     pin = json.loads((work / "pin.json").read_text())
     require(pin["base_commit"] == base and pin["candidate_commit"] == head
             and pin["limit"] == 12 and pin["seed"] == 42, "Prepared inputs changed.")
-    path = check_limit(api, env, cid, uid, head)
+    path = check_limit(api, event, env, head)
     body = (f"<!-- hack-af-slot:v1 {cid} {uid} {head} -->\n"
             f"Reserved one project-funded quick run for [request {cid}]"
             f"(https://github.com/{PROJECT}/issues/{env['QUICK_ISSUE']}#issuecomment-{cid}).")

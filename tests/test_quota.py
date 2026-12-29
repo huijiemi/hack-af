@@ -151,13 +151,17 @@ class HostTests(unittest.TestCase):
 
     def test_abundant_quota_still_checks_time_and_environment(self):
         self.update(81)
-        with patch.object(app.doctor, "trial_gap", return_value="Missing runtime.") as gap:
+        with patch.object(app.doctor, "trial_gap", return_value="Missing runtime.") as gap, \
+                patch.object(app.doctor, "probe", return_value=None) as git:
             short = app.dispatch(cli("plan", "--level", "auto", "--budget", "10m", *self.base))
             self.assertEqual(short["level"], 1)
             gap.assert_not_called()
+            git.assert_not_called()
             auto = app.dispatch(cli("plan", "--level", "auto", *self.base))
+            self.assertEqual(auto["status"], "static_review")
             self.assertEqual(auto["reason"], "Missing runtime.")
             gap.assert_called_once()
+            git.assert_called_once_with("git", "rev-parse", "--is-shallow-repository")
 
     def test_recheck_after_preflight_and_block_profile_drift(self):
         key = "a" * 64

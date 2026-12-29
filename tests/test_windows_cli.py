@@ -62,8 +62,11 @@ class WindowsTests(unittest.TestCase):
 
     def test_cold_start_and_explicit_choices(self):
         first = self.cli("brief")["suggested_review"]
-        plan = self.cli("contribute", "plan", "--level", "auto", "--budget", "30m")
+        plan = self.cli("contribute", "plan", "--level", "auto", "--budget", "10m")
         self.assertEqual((plan["status"], plan["task"], plan["level"]), ("static_review", first, 1))
+        plan = self.cli("contribute", "plan", "--level", "auto", "--budget", "30m", "--no-fetch")
+        self.assertEqual((plan["status"], plan["sponsor_issue"], plan["level"]), ("cloud_quick", 32, 2))
+        self.assertIsNone(plan["sponsor_quota"])
         self.assertFalse(plan["auto_pr"])
         self.assertEqual(self.cli("contribute", "plan", "--level", "1", "--task", "T003")["task"], "T003")
         for args in (("start",), ("plan", "--level", "2"), ("plan", "--level", "auto", "--auto-pr")):

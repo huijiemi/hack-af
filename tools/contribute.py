@@ -1,4 +1,4 @@
-"""Plan a browser review or supervise one bounded contribution in local Harbor."""
+"""Plan a browser review, sponsored quick comparison or supervised local trial."""
 from __future__ import annotations
 
 import argparse
@@ -19,8 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from tools import attempt_sharing, community, dev_branch, doctor, improve, improve_publish, publish_preflight
+from tools import attempt_sharing, cloud_client, community, dev_branch, doctor, improve, improve_publish, publish_preflight
 from tools import experiment_inputs, pr_inputs, quota, quota_host, research_refs, session_client
+from tools.cloud_quota import can_reserve
 
 if os.name == "posix":
     from tools import session_supervisor as supervisor
@@ -51,8 +52,9 @@ def options():
                                              help="Ingest a host quota snapshot from stdin or manual percentages"))
     plan = sub.add_parser("plan", parents=[shared], allow_abbrev=False, help="Check dependencies and select work without starting")
     plan.add_argument("--no-fetch", action="store_true", help="Inspect a cached snapshot only")
+    cloud_client.intro_option(plan)
     plan.add_argument("--level", choices=("auto", "1", "2", "3"),
-                      help="auto selects a browser review for short budgets or missing tools. "
+                      help="auto prefers local trials, then a sponsored quick plan or browser review. "
                            "1 reviews in the browser, 2 plans a trial, 3 requires --auto-pr. "
                            "Omit for the existing trial preflight.")
     sub.add_parser("start", parents=[shared], allow_abbrev=False, help="Start or reconnect to one supervised local session")
@@ -121,12 +123,13 @@ def _select(args, suggestion):
     return item
 
 
-def _static_plan(args, reason):
+def _static_plan(args, reason, item=None):
     if args.reference_prs:
         raise ValueError("A PR reference requires a Linux experiment. No static review substituted.")
     if args.starts or args.references_only:
         raise ValueError("An archived predictor requires a Linux experiment. No static review substituted.")
-    item = _select(args, "suggested_review")
+    if item is None:
+        item = _select(args, "suggested_review")
     task = item["id"]
     assignment = community.task_spec(task).get("static_review")
     if not assignment:
@@ -138,6 +141,30 @@ def _static_plan(args, reason):
                 next="Pin one dev commit and cite permanent line links. Follow docs/browser.md to "
                      "verify the owner issue, check for duplicates and post one review comment "
                      "when authorized. Otherwise return the draft.")
+
+
+def _cloud_plan(args, reason, branch):
+    """Plan from cached official dev. Never authorize a push, reservation or local session."""
+    base = doctor.probe("git", "--no-replace-objects", "show-ref", "--verify", "--hash", dev_branch.ref(branch))
+    if not re.fullmatch(r"[0-9a-f]{40}", base or ""):
+        return _static_plan(args, "Fetch the trusted dev branch to prepare a cloud candidate.")
+    item = _select(args, "suggested_task") if args.task or args.guided else None
+    task = item["id"] if item else None
+    if task and community.task_spec(task)["kind"] == "review":
+        return _static_plan(args, "Read-only task.", item)
+    estimate = cloud_client.estimate_quota(intro_limit=args.intro_limit) if args.online else None
+    deferred = estimate is not None and not can_reserve(estimate)
+    return dict(level=2, status="cloud_deferred" if deferred else "cloud_quick",
+                reason=estimate["reason"] if deferred else reason, branch=branch, base_commit=base,
+                task=task, assignment=community.task_prompt(task) if task else "Explore a complete predictor commit.",
+                coordination=item["status"] if item else "independent", issue=item["issue"] if item else None,
+                budget_sec=args.budget, tier="quick", auto_pr=False, guide="docs/cloud.md",
+                sponsor_issue=cloud_client.SPONSOR_ISSUE, sponsor_quota=estimate,
+                next=("Keep the candidate on a local topic branch. Record its commit and recheck cloud quota later. "
+                      "Do not push, post or retry." if deferred else
+                      "Refresh dev, commit a candidate on a topic branch and preview with cloud plan. "
+                      "Check cloud quota before pushing. Sharing the branch and spending project funds "
+                      "require authorization. Follow docs/cloud.md."))
 
 
 def prepare(args):
@@ -178,13 +205,17 @@ def _prepare(args, decision=None):
     if level == "1":
         return _static_plan(args, "Browser review requested.")
     automatic = level == "auto" and not args.auto_pr
+    gap = None
     if automatic:
         if args.budget <= SHORT_BUDGET:
             return _static_plan(args, "The time budget is at most 15 minutes.")
-        reason = doctor.trial_gap()
-        if reason:
-            return _static_plan(args, reason)
-    if os.name == "nt":
+        gap = doctor.trial_gap()
+        if gap and (args.starts or args.references_only or args.reference_prs):
+            raise ValueError("Pinned research inputs require a Linux experiment. No cloud run substituted.")
+        if gap and (sys.version_info < (3, 11)
+                    or doctor.probe("git", "rev-parse", "--is-shallow-repository") != "false"):
+            return _static_plan(args, gap)
+    if os.name == "nt" and not automatic:
         return dict(status="blocked", reason=doctor.WINDOWS_TRIAL)
     try:
         branch = official(args.branch)
@@ -192,6 +223,8 @@ def _prepare(args, decision=None):
         if automatic and args.branch is None:
             return _static_plan(args, "No trusted upstream remote was found.")
         raise
+    if gap:
+        return _cloud_plan(args, gap, branch)
     if not cached:
         refresh(branch)
     base = improve.pin(ROOT, branch, True, None)

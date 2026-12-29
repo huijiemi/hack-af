@@ -24,24 +24,41 @@ First determine the requested work and time limit, before any local command.
 
 ## Sponsored cloud quick check
 
-For an explicit cloud check use [the sponsored workflow](docs/cloud.md) and
+For a `cloud_quick` plan or an explicit cloud check use [the sponsored workflow](docs/cloud.md) and
 [issue #32](https://github.com/zhoubay/hack-af/issues/32). This path also works on
-native Windows. Keep the signed-in agent on the contributor's machine. Edit code
-without running untrusted predictors or tests there. Use a current trusted clone,
-review the changes and Git metadata, and run `bin/hack-af cloud plan --issue 32`
-on the candidate commit. With authorization to share the branch and request
-project spending, push that topic branch and use `cloud submit --issue 32 --confirm`
+native Windows. Keep the signed-in agent on the contributor's machine. Refresh
+official dev in a trusted clone. Read relevant prior work and choose one change.
+Commit it on a separate local branch after reviewing the entire diff and Git
+metadata. Never run untrusted code there. Preview with `bin/hack-af cloud plan`.
+For the public pool use the contributor's own direct fork as the target
+(`--repo LOGIN/hack-af` on both plan and submit if origin is upstream).
+
+Routing alone grants no permission to publish a branch, create a fork or spend
+project funds. A private round stops at the local preview. For an authorized
+cloud round check `bin/hack-af cloud quota` before pushing, or check #32 with
+the connected account. If maintainers announce a different newcomer allowance,
+use that value with `--intro-limit` on `cloud quota` and `contribute plan --level auto --online`.
+This changes only the estimate. When a plan says `cloud_deferred`, capacity is zero or
+access cannot be verified, preserve the candidate on its local branch. Return
+the branch, base, commit, reason and instructions for a later check. Do not push,
+post a fallback comment, retry, queue work or claim a measurement. Recheck the
+budget and current dev before resuming. After the introductory grant is spent,
+wait for reviewed credit or explicit maintainer access.
+
+With permission to share the branch and request one sponsored run, push that
+topic branch and use `cloud submit --issue 32 --confirm`
 once, or post the preview line once via a connected GitHub account. Record the
 comment ID, then use `cloud status --issue 32 --request ID --wait` or read the
-matching Actions reply on GitHub. A timeout does not cancel the job.
+matching Actions reply on GitHub. A timeout does not cancel the job. A declined
+request leaves the commit on its branch. Keep it and report why the run stopped.
 
 Report the signed score change, valid counts, wins, ties and losses. Respect
 any limit on iterations. Request each additional authorized run on a new
 commit. A quick result is advisory. If the user also authorized a PR, open
 it against dev and let GitHub Actions independently check all 1,000 cases.
 Do not require a local trial or claim a full gain based on the quick result.
-For a private request, stop at the local preview. Never upload subscription
-credentials. The local participation levels below apply to other workflows.
+Never upload subscription credentials. End the cloud round here. Do not run
+`contribute start` or treat the quick score as a local trial report.
 
 ## Choose the outcome before starting
 
@@ -82,10 +99,10 @@ Inspection, aggregate agreement and reviewed replication credit are separate.
 On native Windows with a checkout, use [the Windows entry point](docs/windows.md)
 (`.\bin\hack-af.cmd`) for supported review and planning commands.
 Run `contribute plan --level auto` for general participation.
-A Windows plan can select a Level 1 review without WSL or Docker.
+A Windows plan can select a cloud comparison or a Level 1 review without WSL or Docker.
 Use `attempts preview T001 --file "draft.md"` with the actual task ID
 to check a local UTF-8 draft before an authorized comment.
-For a required experiment or live session, use a configured Linux amd64
+For a required local experiment or live session, use a configured Linux amd64
 host (including WSL2). If unavailable, report the blocker and keep the
 user's scope.
 
@@ -93,15 +110,17 @@ user's scope.
    or PR-only request, follow the experiment path and report any blocker.
    Do not substitute a review for required work.
 2. For a general round, use Level 1 directly with browser-only access,
-   a reading request, no compatible checkout or trial tools, or at most
+   a reading request, no trusted checkout or at most
    15 minutes. Skip setup.
 3. Otherwise use `bin/hack-af contribute plan --level auto --budget 30m`
    with the agreed budget and optional `--task`. Omit `--auto-pr` during this
    capability check because it forces an experiment. Add `--online` when
-   the CLI has authorized GitHub read access. For `static_review`,
-   or if a trial cannot start safely, use Level 1 at a verified upstream
-   commit. Never install dependencies just to select a level.
-4. For a successful trial plan, follow the experiment path. With PR permission
+   the CLI has authorized GitHub read access. For `static_review`, use Level 1 at
+   a verified upstream commit. Never install dependencies just to select a level.
+4. For `cloud_quick` or `cloud_deferred`, follow the sponsored instructions above.
+   Keep the selected task, time and personal quota constraints. A guided submission
+   alone does not authorize sponsored spending. For a blocked plan report the blocker.
+5. For a successful local trial plan, follow the experiment path. With PR permission
    and a predictor experiment, run the submission preflight before starting. If only PR
    access is blocked, a successful Level 2 plan can still support a comment.
 
@@ -129,10 +148,10 @@ Check the evidence and exact text for privacy, then post the review once
 through an authorized GitHub connection. If delivery is uncertain, inspect
 the Issue before any further action. End the round here.
 
-## Levels 2 and 3 · Scope an experiment
+## Levels 2 and 3 · Scope a local experiment
 
 Use a trusted full clone of `zhoubay/hack-af` on Linux amd64. The following
-steps apply only to experiments. Level 2 evaluates locally. Level 3 adds
+steps apply only to local experiments. Level 3 adds
 independent review for a qualifying PR.
 
 - Use one local session with the user's agent budget or 30 minutes.
