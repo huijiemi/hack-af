@@ -44,7 +44,9 @@ def _run(api, env, now):
 def _needed(api, owner, now, stamp, settings):
     # Fail on incomplete reads. Only after a complete scan may we replace a
     # missing, expired or damaged announcement with a new observation.
-    directive, _, auto = cloud_policy.latest(api, THREAD, owner, now)
+    directive, _, auto, notice = cloud_policy.latest(api, THREAD, owner, now)
+    if notice and notice["created_at"] >= stamp and settings is not None:
+        return False
     if directive:
         if directive["created_at"] >= stamp:
             return False
@@ -60,6 +62,8 @@ def _needed(api, owner, now, stamp, settings):
     if previous["as_of"] >= stamp:
         return False
     if directive and directive["created_at"] >= previous["as_of"]:
+        return True
+    if notice and notice["created_at"] >= previous["as_of"] and settings is not None:
         return True
     if datetime.fromisoformat(stamp) - datetime.fromisoformat(previous["as_of"]) >= RENEW_AFTER:
         return True

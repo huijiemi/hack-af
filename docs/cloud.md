@@ -22,6 +22,7 @@ from a count, an announcement or a configuration example. The old
 | Field | How to read it |
 | --- | --- |
 | `status`, `source`, `as_of`, `age_seconds` | Check the policy link and age. `open` describes the pool. Personal access still needs verification. |
+| `checked_at` | UTC time of this check, even when the policy is unknown. Only `as_of` dates the public signal. |
 | `user_daily_remaining`, `project_remaining` | Separate balances since midnight UTC. Only `project_unlimited: true` confirms the project cap is off. |
 | `lifetime_remaining` | Public newcomers under default access share one allowance per account across all days. Reviewed credit ends this tier. |
 | `available` | Smallest applicable balance. A null value implies capacity only with `unlimited: true`. |
@@ -68,6 +69,11 @@ bin/hack-af cloud status --request COMMENT_ID --wait
 Use the number after `#issuecomment-` in the request link. If the wait expires,
 check #32 or run status again. The job can continue. Use `--timeout 1800`
 to wait up to 30 minutes. You can read the answer entirely on GitHub.
+
+With [pause replies enabled](#enable-pause-replies), a new request during a
+pause gets one `declined` reply. The wait exits with code 1. Nothing was queued
+or charged. Keep the commit. After reopening, check the quota, refresh dev and
+submit a fresh request. Old requests never restart automatically.
 
 The bot reports the means, signed difference, valid counts and wins/ties/losses
 on the first 12 development cases with seed 42. A negative result is useful.
@@ -154,6 +160,22 @@ only recognize manual replies. Keep the comments intact.
   After reopening, the owner can post `/hack-af quick policy` to supersede it.
   This manual fallback still uses the original quick workflow and may require
   approval. A newer automatic observation can satisfy a pending refresh.
+  With pause replies enabled, a verified decline also blocks an older open
+  estimate. Late replies to requests predating a refresh cannot undo it.
+
+### Enable pause replies
+
+After the handler reaches `dev`, the owner applies [cloud-paused.patch](cloud-paused.patch)
+in a separate workflow PR. On a new branch from current `dev`, run
+`git apply --check docs/cloud-paused.patch`, then `git apply docs/cloud-paused.patch`.
+Review the diff and submit only `.github/workflows/cloud-quick.yml` to `dev`.
+The patch appends a sibling job called `paused`. Leave the paid `quick` gate
+intact. Until this lands, paused requests still get skipped.
+
+To verify without a trial, post `/hack-af quick policy` as owner in #32.
+While paused, check for a `paused` response. After reopening, post that line
+again and check for a fresh `open` response with limits. Neither check fetches
+a candidate or spends a Harbor slot. To roll back, remove the `paused` job first.
 
 ### Optional daily limits
 
@@ -226,6 +248,7 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
 旧参数 `--intro-limit` 仍可传入，已不参与计算。
 
 - 核对 `source`、`as_of` 和 `age_seconds`。`status` 为 `open` 时仍需确认个人准入。
+  `checked_at` 是本次查询的 UTC 时间，即使状态未知也会返回。公开状态的时间以 `as_of` 为准。
 - `user_daily_remaining` 和 `project_remaining` 分别表示个人、项目在本 UTC 日的余额。
   仅当 `project_unlimited` 为 `true` 时，才可确认没有项目上限。
 - 公开仓库默认准入下，新人按账号累计计算 `lifetime_remaining`，跨天不重置。
@@ -251,6 +274,10 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
    也可以登录 GitHub CLI 后运行 `cloud submit --confirm`。二选一，每次只发一条。
 5. 等待机器人回复。用 `cloud status --request 评论编号 --wait` 也能查询。
    等待超时后可重复查询，切勿直接重复申请。
+
+启用暂停回复后，暂停期间的每条有效新申请会收到一次 `declined` 回复，
+等待命令以退出码 1 结束。申请未排队、未扣费。请保留提交，恢复开放后重新查名额、
+更新 dev、预览并发起新申请。旧申请不会自动执行。
 
 仓库读者可以看到你的 GitHub 身份、分支、提交号和分数。项目把候选预测器送到私有
 Harbor 任务，单独核验开发集前 12 条。你的 Agent 留在本机，使用原有订阅。
@@ -280,6 +307,20 @@ Harbor 任务，单独核验开发集前 12 条。你的 Agent 留在本机，�
   单独发 `/hack-af policy paused`。该指令在 24 小时内阻止自动恢复。重新开放后，
   如需提前解除，可由所有者发 `/hack-af quick policy`。手动刷新仍走原快评工作流，
   可能需要环境审批。更新的自动公告也可满足尚未收到回复的刷新请求。
+  启用暂停回复后，可信的暂停回执也会让先前的开放估算失效。刷新前的旧申请即使迟到
+  才收到回执，也不会覆盖已发布的新公告。
+
+### 启用暂停回复
+
+处理程序合入 `dev` 后，所有者从最新 `dev` 新建分支，依次运行
+`git apply --check docs/cloud-paused.patch` 和 `git apply docs/cloud-paused.patch`。
+核对差异后，单独向 `dev` 提交 `.github/workflows/cloud-quick.yml` 的 PR。
+[补丁](cloud-paused.patch) 只在 `quick` 旁新增同级的 `paused` 任务，保留原付费任务的暂停条件。
+它合入前，暂停期间的申请仍会被跳过。
+
+所有者可在 #32 发 `/hack-af quick policy` 验证。暂停时应收到 `paused`，
+恢复后重新发一条，应收到带最新上限的 `open`。两次验证都不会获取候选代码或消耗
+Harbor 评测名额。如需回退，先移除 `paused` 任务。
 
 ### 维护者设置每日上限
 

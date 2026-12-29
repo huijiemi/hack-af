@@ -129,6 +129,7 @@ class ClientTests(unittest.TestCase):
             auth.return_value.api.side_effect = get
             code, output = self.run_cli("quota", *legacy)
             budget = json.loads(output)
+            self.assertEqual(budget["checked_at"], "2026-01-01T00:01:00Z")
             args = contribute.options().parse_args(["plan", "--level", "auto", "--online", *legacy])
             plan = contribute.dispatch(args)
             self.assertEqual(plan["sponsor_quota"], budget)
@@ -258,6 +259,38 @@ class ClientTests(unittest.TestCase):
             delayed = self.auto_policy(stamp=stamp)
             self.assertEqual(self.check_quota([manual[0], delayed])["status"], "unknown")
             self.assertEqual(self.check_quota(manual + [delayed])["available"], 5)
+
+    def test_pause_reply_suspends_sharing_until_a_newer_verified_refresh(self):
+        notice = comment(501, cloud_policy.paused_reply(500), BOT)
+        for rows in ([notice], self.policy() + [notice]):
+            budget = self.check_quota(rows)
+            self.assertEqual(budget["status"], "paused")
+            self.assertTrue(budget["source"].endswith("#issuecomment-501"))
+            self.assertEqual(budget["age_seconds"], 60)
+            self.assertFalse(cloud_quota.can_reserve(budget))
+        refresh, reply = self.policy(number=510, stamp="2026-01-01T00:00:00Z")
+        self.assertEqual(self.check_quota([notice, refresh])["status"], "unknown")
+        rows = [notice, refresh, reply, dict(notice, id=520, body=cloud_policy.paused_reply(505))]
+        self.assertEqual(self.check_quota(rows)["status"], "open")
+        self.assertEqual(self.check_quota([refresh, dict(reply, body=cloud_policy.paused_policy(
+            510, refresh["created_at"]))])["status"], "paused")
+        for changes in (dict(user=USER), dict(issue_url=URL + "0"), dict(id=499),
+                        dict(updated_at="2026-01-01T00:00:01Z"),
+                        dict(created_at="2025-12-31T00:01:00Z", updated_at="2025-12-31T00:01:00Z")):
+            self.assertEqual(self.check_quota([dict(notice, **changes)])["status"], "unknown")
+        self.assertEqual(self.check_quota(self.policy() + [dict(notice, user=USER)])["status"], "open")
+
+    def test_auto_refresh_orders_pause_declines_by_request_and_observation(self):
+        before = self.auto_policy(number=460)
+        notice = comment(501, cloud_policy.paused_reply(500), BOT)
+        queued = self.auto_policy(number=502)
+        after = self.auto_policy(number=503, stamp="2026-01-01T00:00:01Z")
+        after.update(created_at="2026-01-01T00:00:05Z", updated_at="2026-01-01T00:00:05Z")
+        self.assertEqual(self.check_quota([before, notice])["status"], "paused")
+        self.assertEqual(self.check_quota([before, notice, queued])["status"], "paused")
+        self.assertEqual(self.check_quota([before, notice, after])["status"], "open")
+        late = dict(notice, id=504, created_at="2026-01-01T00:00:10Z", updated_at="2026-01-01T00:00:10Z")
+        self.assertEqual(self.check_quota([after, late])["status"], "open")
 
     def test_confirmation_cannot_be_omitted_or_abbreviated(self):
         with patch.object(cloud, "GitHub") as auth:

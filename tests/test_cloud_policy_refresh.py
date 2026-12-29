@@ -35,7 +35,8 @@ class AutomaticRefreshTests(unittest.TestCase):
         if data is not None:
             self.assertEqual(path, job.THREAD + "/comments")
             self.assertEqual(set(data), {"body"})
-            row = dict(id=100 + len(self.ledger), user=BOT, body=data["body"], issue_url=URL,
+            comment_id = self.ledger[-1]["id"] + 1 if self.ledger else 100
+            row = dict(id=comment_id, user=BOT, body=data["body"], issue_url=URL,
                        created_at=stamp(self.now), updated_at=stamp(self.now))
             self.ledger.append(row)
             return row
@@ -133,6 +134,17 @@ class AutomaticRefreshTests(unittest.TestCase):
         self.assertFalse(self.refresh())
         self.assertEqual(self.read()["status"], "paused")
         self.advance(30)
+        self.assertTrue(self.refresh())
+        self.assertEqual(self.read()["status"], "open")
+
+    def test_pause_decline_forces_a_fresh_observation_before_reopening(self):
+        self.refresh()
+        self.advance(1)
+        self.ledger.append(dict(self.ledger[0], id=102, body=policy.paused_reply(101),
+                                created_at=stamp(self.now), updated_at=stamp(self.now)))
+        self.assertFalse(self.refresh())
+        self.assertEqual(self.read()["status"], "paused")
+        self.advance(2)
         self.assertTrue(self.refresh())
         self.assertEqual(self.read()["status"], "open")
 

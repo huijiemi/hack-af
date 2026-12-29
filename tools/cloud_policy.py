@@ -8,6 +8,10 @@ from tools.cloud_quota import actions_bot, comments, parse_intro_limit
 
 REFRESH = "/hack-af quick policy"
 PAUSE = "/hack-af policy paused"
+PAUSED_DETAIL = ("Sponsored quick runs are paused. Nothing was queued or charged. "
+                 "After reopening, check availability and submit a fresh request. "
+                 "This request will not run automatically.")
+QUICK_MARKER = re.compile(r"<!-- hack-af-quick:([1-9][0-9]{0,19}) -->")
 MAX_AGE = timedelta(hours=24)
 STAMP = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"
 DAILY = r"([1-9][0-9]*|unlimited)"
@@ -54,6 +58,14 @@ def render_auto(run_id, created_at, settings):
     return prefix + f"open · {created_at}\n{_limits(settings)}"
 
 
+def paused_reply(request_id):
+    return f"<!-- hack-af-quick:{request_id} -->\nHack-AF quick · declined\n\n{PAUSED_DETAIL}"
+
+
+def paused_policy(request_id, created_at):
+    return f"<!-- hack-af-policy:v1 {request_id} -->\nHack-AF quick · paused · {created_at}"
+
+
 def _check(row, url):
     stamp = row["created_at"]
     if (row["issue_url"] != url or type(row["id"]) is not int or not 0 < row["id"] < 10**20
@@ -66,6 +78,7 @@ def latest(api, thread, owner_id, now):
     """Finish scanning every page before deciding which policy applies."""
     directive = automatic = None
     replies = []
+    paused_request, notice = 0, None
     # GitHub lists issue comments in ascending ID order. Include yesterday's
     # policy across midnight, independently of the daily reservation window.
     for row in comments(api, thread + "/comments", since=now - MAX_AGE):
@@ -75,12 +88,24 @@ def latest(api, thread, owner_id, now):
                 and author.get("id") == owner_id):
             directive, automatic = row, None
             replies.clear()
-        elif actions_bot(author) and body.startswith("<!-- hack-af-policy:v2"):
-            automatic = row
-        elif (directive and actions_bot(author)
-              and body.startswith(f"<!-- hack-af-policy:v1 {directive['id']} -->")):
-            replies.append(row)
-    return directive, replies, automatic
+        elif actions_bot(author):
+            body = body.replace("\r\n", "\n")
+            marker = QUICK_MARKER.fullmatch(body.partition("\n")[0])
+            if marker and body == paused_reply(marker[1]) and int(marker[1]) > paused_request:
+                paused_request, notice = int(marker[1]), row
+            elif body.startswith("<!-- hack-af-policy:v2"):
+                automatic = row
+            elif directive and body.startswith(f"<!-- hack-af-policy:v1 {directive['id']} -->"):
+                replies.append(row)
+    # Ignore delayed declines for requests predating an owner refresh or a
+    # previously published automatic snapshot. A queued snapshot may itself
+    # predate the decline, so compare its observation time below.
+    if notice and (not directive or paused_request > directive["id"]):
+        if paused_request >= notice["id"]:
+            raise ValueError("Invalid pause notice")
+        if not automatic or paused_request > automatic["id"] or notice["id"] < automatic["id"]:
+            return directive, replies, automatic, notice
+    return directive, replies, automatic, None
 
 
 def _meta(stamp, now):
@@ -103,7 +128,7 @@ def parse_auto(row, thread, now):
 
 
 def read(api, thread, owner_id, now):
-    directive, replies, automatic = latest(api, thread, owner_id, now)
+    directive, replies, automatic, notice = latest(api, thread, owner_id, now)
     url = "https://api.github.com/" + thread
     source = url.replace("api.github.com/repos/", "github.com/") + "#issuecomment-"
     if directive:
@@ -112,10 +137,12 @@ def read(api, thread, owner_id, now):
             return dict(**_meta(directive["created_at"], now), source=source + str(directive["id"]),
                         status="paused")
     # A delayed publication cannot supersede a newer owner request, even in the same second.
-    if automatic:
-        snapshot = parse_auto(automatic, thread, now)
-        if not directive or snapshot["as_of"] > directive["created_at"]:
-            return dict(**snapshot, source=source + str(automatic["id"]))
+    snapshot = parse_auto(automatic, thread, now) if automatic else None
+    if notice and (not snapshot or notice["created_at"] >= snapshot["as_of"]):
+        _check(notice, url)
+        return dict(**_meta(notice["created_at"], now), source=source + str(notice["id"]), status="paused")
+    if snapshot and (not directive or snapshot["as_of"] > directive["created_at"]):
+        return dict(**snapshot, source=source + str(automatic["id"]))
     if not directive:
         raise ValueError("No current sponsor policy")
     meta = _meta(directive["created_at"], now)
@@ -125,6 +152,8 @@ def read(api, thread, owner_id, now):
     if not created <= _check(reply, url) <= now or reply["id"] <= directive["id"]:
         raise ValueError("No current policy reply")
     body = reply["body"].replace("\r\n", "\n")
+    if body == paused_policy(directive["id"], directive["created_at"]):
+        return dict(**meta, source=source + str(reply["id"]), status="paused")
     fields = _parse_limits(body.rsplit("\n", 1)[-1])
     settings = (fields["access"] == "restricted", fields["user_limit"],
                 fields["project_limit"], fields["intro_limit"])
