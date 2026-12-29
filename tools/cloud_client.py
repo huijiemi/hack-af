@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from tools.cloud_quota import BOT_ID, availability
+from tools.cloud_quota import BOT_ID, availability, parse_intro_limit
 
 PROJECT = "zhoubay/hack-af"
 ISSUES = f"repos/{PROJECT}/issues"
@@ -125,8 +125,14 @@ class GitHub:
             conn.close()
 
 
-def quota(client):
-    """Read the default allowance. Actions variables and pending requests are private."""
+def intro_option(parser):
+    parser.add_argument("--intro-limit", type=parse_intro_limit, default=1, metavar="N|unlimited",
+                        help="Estimate using the maintainer's announced newcomer allowance (default 1). "
+                             "This cannot change the server policy.")
+
+
+def quota(client, *, intro_limit=1):
+    """Read an estimate. Actions variables and pending requests are private."""
     uid = client.api("user")["id"]
     project = client.api(f"repos/{PROJECT}")
     if project["full_name"].lower() != PROJECT or type(project["private"]) is not bool:
@@ -137,15 +143,17 @@ def quota(client):
     if (issue["url"] != "https://api.github.com/" + path or "pull_request" in issue
             or issue["state"] != "open" or issue["locked"] is not False):
         raise ValueError("Sponsor issue unavailable. Keep the candidate commit locally.")
-    estimate = availability(client, path + "/comments", datetime.now(timezone.utc), uid, public=public)
+    estimate = availability(client, path + "/comments", datetime.now(timezone.utc), uid,
+                            public=public, intro_limit=intro_limit)
     return dict(**estimate, advisory=True, issue=SPONSOR_ISSUE,
-                note="Default policy only. Actions rechecks access, configured daily limits and capacity.")
+                note="Estimate only. Use --intro-limit for a published newcomer allowance. "
+                     "Actions rechecks access, introductory and daily limits, and capacity.")
 
 
-def estimate_quota():
+def estimate_quota(*, intro_limit=1):
     """Unknown capacity must never tell a planning agent to go ahead."""
     try:
-        return quota(GitHub())
+        return quota(GitHub(), intro_limit=intro_limit)
     except (KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError,
             ValueError, http.client.HTTPException):
         return dict(available=None, advisory=True, issue=SPONSOR_ISSUE,
@@ -259,7 +267,7 @@ def _number(digits):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="hack-af cloud", description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="action", required=True)
-    commands.add_parser("quota", help="Read estimated sponsor capacity without reserving a run", allow_abbrev=False)
+    intro_option(commands.add_parser("quota", help="Estimate capacity without reserving a run", allow_abbrev=False))
     for name, description in (("plan", "Check HEAD offline and preview the exact comment"),
                               ("submit", "Check GitHub and post one request with --confirm"),
                               ("status", "Read the Actions reply to a request")):
@@ -280,7 +288,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.action == "quota":
-            print(json.dumps(quota(GitHub()), indent=2))
+            print(json.dumps(quota(GitHub(), intro_limit=args.intro_limit), indent=2))
             return 0
         if args.action == "status":
             return status(GitHub(), args)

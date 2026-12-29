@@ -20,14 +20,17 @@ not establish capacity. The workflow rechecks policy and capacity before launch.
 
 | Access under the default policy | Allowance |
 | --- | --- |
-| Public repository, no reviewed credits | One reservation **ever** per numeric GitHub account ID |
+| Public repository, no reviewed credits | One cumulative reservation per numeric GitHub account ID by default |
 | Public repository, at least one reviewed credit | No daily limit |
 | Owner, private collaborators and members, or explicitly listed accounts | No daily limit |
 
 The project has no daily limit by default. A credit is a research attempt
 (including a browser review) or PR attribution accepted by maintainers and pinned
 on official dev. A posted comment or quick score by itself earns no credit.
-Use [the browser guide](browser.md) to contribute after the introductory run.
+Use [the browser guide](browser.md) to contribute after using your allowance.
+If maintainers announce a [newcomer allowance](#newcomer-allowance) of five,
+use `bin/hack-af cloud quota --intro-limit 5` or add `--intro-limit 5` to
+`contribute plan --level auto --online`. This only changes the local estimate.
 
 For `cloud_deferred` or zero availability, keep the local topic branch and record
 its name, base and candidate SHA. Skip the push and request. Nothing is scheduled.
@@ -109,7 +112,7 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
   hosted jobs and trial downloads in `zhoubay`. Only the launch step receives
   it. Never put this key in a fork, comment, client, candidate or model agent.
 - Keep the bot's reservation comments intact, including old ones. They count
-  even on failure. First-time eligibility scans the entire issue history.
+  even on failure. A positive newcomer cap requires the entire issue history.
   Incomplete scans stop the request (100 pages for history, 10 for a day).
   The workflow serializes reservations and rejects duplicate candidate commits for the day.
   Each accepted request authorizes one trial without retries. Time limits and
@@ -137,7 +140,40 @@ settings decline requests before reservation. New runs count all reservations
 since 00:00 UTC, including failures and reservations made while limits were off.
 The user cap includes the owner. When enabled, reviewed public contributors
 receive the smaller of that cap and one plus their reviewed credit count.
-The one-time public introduction and same-day duplicate checks always apply.
+Same-day duplicate checks apply even when all limits are off.
+
+### Newcomer allowance
+
+In [Actions → Variables](https://github.com/zhoubay/hack-af/settings/variables/actions),
+edit the repository variable `HACK_AF_QUICK_USERS`. This only affects public
+participants without reviewed credit under default access. It grants no access
+to a private repository and cannot override an ID list. Keep any existing
+list and daily settings. Add or change `;intro=…` **last**, without spaces.
+
+| Value | Effect on newcomers |
+| --- | --- |
+| `default;intro=0` | Disable introductory runs |
+| `default;intro=5` | Five reservations total across all days |
+| `default;intro=unlimited` | Remove the cumulative cap |
+| `default;user=2;project=50;intro=5` | Five total, at most two per day, sharing 50 daily slots |
+
+Omitting `intro` restores one reservation. Use a nonnegative integer without
+leading zeros or lowercase `unlimited`. Daily limits apply independently.
+Changes affect new workflow runs. Earlier reservations count, even during an
+unlimited period. Raising the cap from one to five leaves four after one use.
+After the first reviewed credit, only the reviewed policy applies.
+
+**Optional separate variable.** The existing workflow forwards only
+`HACK_AF_QUICK_USERS` for these limits. To use a standalone repository variable,
+the owner must first add this line next to `QUICK_USERS` under `jobs.quick.env`
+in [cloud-quick.yml](../.github/workflows/cloud-quick.yml) on `dev`.
+
+```yaml
+HACK_AF_QUICK_INTRO_LIMIT: ${{ vars.HACK_AF_QUICK_INTRO_LIMIT }}
+```
+
+Then set `HACK_AF_QUICK_INTRO_LIMIT` to e.g. `5` and omit the inline field.
+Conflicting values or malformed settings decline new requests before reservation.
 
 ## 中文
 
@@ -149,7 +185,9 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
 加 `--online` 或单独运行 `bin/hack-af cloud quota` 可只读估算名额，Windows
 请把命令入口换成 `.\bin\hack-af.cmd`。估算使用本地已审核记录和默认规则，
 无法确认后台上限、白名单、暂停开关或排队中的请求。仅当 `unlimited` 为 `true`
-时才表示按默认规则估算不限次。`available` 为空也可能是查询失败。最终以机器人复查为准。
+时才表示估算不限次。`available` 为空也可能是查询失败。最终以机器人复查为准。
+若维护者公布的新人额度是 5 次，可用 `bin/hack-af cloud quota --intro-limit 5`
+或在 `contribute plan --level auto --online` 后加 `--intro-limit 5`。参数只用于本地估算。
 
 公开仓库默认每个 GitHub 账号可体验一次，按用户 ID 计数，跨天不重置。获得首条审核记录后，
 默认不设每日上限。只计算官方 dev 已核准并固定的研究记录（含网页审查）和 PR 署名记录。
@@ -195,3 +233,26 @@ Harbor 任务，单独核验开发集前 12 条。你的 Agent 留在本机，�
 个人上限也适用于所有者。启用个人上限时，公开参与者在首次贡献审核通过后，
 每日可用次数取个人上限和「1 加已审核贡献数」中的较小值。暂停新申请仍使用
 `HACK_AF_QUICK_PAUSED=true`。
+
+### 调整新人累计体验次数
+
+打开 [Actions → Variables](https://github.com/zhoubay/hack-af/settings/variables/actions)，
+新建或编辑仓库变量 `HACK_AF_QUICK_USERS`。只对公开仓库默认准入下尚无审核贡献的账号生效。
+私库、所有者、白名单账号和已有审核贡献者的规则不变。保留原有白名单和每日上限，
+将 `;intro=…` 放在最后，不加空格。**不要用 `default` 覆盖已有白名单。**
+
+| 变量值 | 新人可用次数 |
+| --- | --- |
+| `default;intro=0` | 关闭新人体验 |
+| `default;intro=5` | 跨天累计 5 次 |
+| `default;intro=unlimited` | 取消累计上限 |
+| `default;user=2;project=50;intro=5` | 累计 5 次，个人每天最多 2 次，全项目每天共用 50 次 |
+
+可填不带前导零的非负整数或小写 `unlimited`。恢复默认可写 `intro=1`。
+保存后对新触发的工作流生效，个人和项目日限仍有效。历史预约不会清零，
+包括不限次期间和预约后失败的任务。例如已用 1 次，调到 5 次后还剩 4 次。
+首条贡献通过审核后，按已有审核记录的规则计算。
+
+若想单独设置 `HACK_AF_QUICK_INTRO_LIMIT`，需由所有者先按[上方示例](#newcomer-allowance)
+在 `dev` 的工作流中绑定该变量，再填写 `5` 等值并移除内嵌的 `;intro=…`。
+仅创建独立变量不会生效。两处数值冲突或格式错误时会拒绝新预约。

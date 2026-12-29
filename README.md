@@ -50,7 +50,8 @@ Only a browser? [Review a claim](docs/browser.md) and suggest a test. With a
 full clone, `bin/hack-af contribute plan --level auto` selects a route without
 publishing. Use `bin/hack-af cloud quota` for a read-only estimate. Daily limits
 are [optional](docs/cloud.md#optional-daily-limits) for individuals and the project.
-Public newcomers still get one introductory run until their first reviewed credit.
+Public newcomers get one run by default before their first reviewed credit.
+Maintainers can [change the introductory allowance](docs/cloud.md#newcomer-allowance).
 
 **Request cloud evaluation directly**
 

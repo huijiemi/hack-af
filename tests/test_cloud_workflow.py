@@ -194,6 +194,59 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(flow.Declined, "one-time"):
             flow.check_limit(self, self.event, self.env, "c" * 40)
 
+    def test_intro_changes_count_earlier_reservations_without_resetting_the_grant(self):
+        self.public()
+        self.ledger = [slot(i, 27, f"{i:040x}", "2025-12-31T23:59:59Z") for i in range(1, 5)]
+        self.ledger.append(slot(uid=41, head=BASE))
+        for env in (dict(self.env, QUICK_USERS="default;intro=5"),
+                    dict(self.env, HACK_AF_QUICK_INTRO_LIMIT="5")):
+            self.assertEqual(flow.check_limit(self, self.event, env, HEAD), COMMENTS)
+            self.ledger.append(slot(6, 27, "6" * 40))
+            with self.assertRaisesRegex(flow.Declined, "introductory"):
+                flow.check_limit(self, self.event, env, HEAD)
+            self.ledger.pop()
+        self.env["QUICK_USERS"] = "default;intro=unlimited"
+        self.work.mkdir()
+        (self.work / "pin.json").write_text(json.dumps(PIN))
+        flow.reserve(self, self.event, self.env, self.work)
+        self.assertEqual(len(self.writes), 1)
+        with self.assertRaisesRegex(flow.Declined, "already"):
+            flow.check_limit(self, self.event, self.env, HEAD)
+        with patch.dict(self.event["comment"], id=501), self.assertRaisesRegex(flow.Declined, "introductory"):
+            flow.check_limit(self, self.event, dict(self.env, QUICK_USERS="default;intro=5"), "c" * 40)
+
+    def test_intro_and_daily_caps_apply_independently(self):
+        self.public()
+        for intro in ("5", "unlimited"):
+            env = dict(self.env, QUICK_USERS=f"default;user=1;project=3;intro={intro}")
+            self.ledger = [slot(1, 27, BASE, "2025-12-31T23:59:59Z")]
+            self.assertEqual(flow.check_limit(self, self.event, env, HEAD), COMMENTS)
+            self.ledger.append(slot(2, 27, "2" * 40))
+            with self.assertRaisesRegex(flow.Declined, "user daily limit"):
+                flow.check_limit(self, self.event, env, HEAD)
+            self.ledger = [slot(i, 41, f"{i:040x}") for i in range(1, 4)]
+            with self.assertRaisesRegex(flow.Declined, "project daily limit"):
+                flow.check_limit(self, self.event, env, HEAD)
+
+    def test_disabled_intro_affects_only_unreviewed_public_pool(self):
+        self.env["QUICK_USERS"] = "default;intro=0"
+        self.event["comment"]["author_association"] = "MEMBER"
+        self.assertEqual(flow.authorize(self.event, self.env)[0], FORK)
+        self.assertEqual(flow.check_limit(self, self.event, self.env, HEAD), COMMENTS)
+        self.public()
+        self.env["QUICK_USERS"] = "default;intro=0"
+        with self.assertRaisesRegex(flow.Declined, "disabled"):
+            flow.check_limit(self, self.event, self.env, HEAD)
+        with patch.dict(self.event["repository"], owner=USER):
+            self.assertEqual(flow.check_limit(self, self.event, self.env, HEAD), COMMENTS)
+        with patch.object(cloud_quota.pr_credit, "reviewed", return_value=[{"author_id": 27}]):
+            self.assertEqual(flow.check_limit(self, self.event, self.env, HEAD), COMMENTS)
+        with self.assertRaises(flow.Declined):
+            flow.authorize(self.event, dict(self.env, QUICK_USERS="41;intro=unlimited"))
+        listed = dict(self.env, QUICK_USERS="27,41;intro=0")
+        self.assertEqual(flow.authorize(self.event, listed)[0], FORK)
+        self.assertEqual(flow.check_limit(self, self.event, listed, HEAD), COMMENTS)
+
     def test_reviewed_history_scales_only_when_capped_and_respects_project_cap(self):
         self.public()
         own = {"author_id": USER["id"]}
@@ -389,8 +442,10 @@ class WorkflowTests(unittest.TestCase):
     def test_malformed_limits_decline_before_fetch_without_echoing_values(self):
         invalid = [("QUICK_USERS", value) for value in
                    (";user=0;project=0", "default;user=-1;project=3", "27;user=1", "27,;user=1;project=2",
-                    "27;user=1;project=2;project=0", "default;user=0;project=untrusted")]
-        invalid.extend((name, value) for name in ("HACK_AF_PROJECT_LIMIT", "HACK_AF_USER_LIMIT")
+                    "27;user=1;project=2;project=0", "default;user=0;project=untrusted",
+                    "default;intro=", "default;intro=01", "default;intro=5;intro=unlimited")]
+        invalid.extend((name, value) for name in ("HACK_AF_PROJECT_LIMIT", "HACK_AF_USER_LIMIT",
+                                                 "HACK_AF_QUICK_INTRO_LIMIT")
                        for value in ("-1", "  ", "0.5", "00", "1e2", "untrusted\ntext"))
         for name, value in invalid:
             with self.subTest(name=name, value=value), patch.object(flow.publish, "_git") as git, \
@@ -398,6 +453,9 @@ class WorkflowTests(unittest.TestCase):
                 flow.prepare(self, self.event, {**self.env, name: value}, self.work)
             git.assert_not_called()
             self.assertNotIn(value, str(caught.exception))
+        conflict = dict(self.env, QUICK_USERS="default;intro=0", HACK_AF_QUICK_INTRO_LIMIT="unlimited")
+        with self.assertRaisesRegex(flow.Declined, "HACK_AF_QUICK_(USERS|INTRO_LIMIT)"):
+            flow.authorize(self.event, conflict)
         self.assertFalse(self.writes)
 
     def test_reserve_rechecks_revision_and_limits_before_any_write(self):

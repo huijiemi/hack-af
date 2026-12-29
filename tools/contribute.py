@@ -52,6 +52,7 @@ def options():
                                              help="Ingest a host quota snapshot from stdin or manual percentages"))
     plan = sub.add_parser("plan", parents=[shared], allow_abbrev=False, help="Check dependencies and select work without starting")
     plan.add_argument("--no-fetch", action="store_true", help="Inspect a cached snapshot only")
+    cloud_client.intro_option(plan)
     plan.add_argument("--level", choices=("auto", "1", "2", "3"),
                       help="auto prefers local trials, then a sponsored quick plan or browser review. "
                            "1 reviews in the browser, 2 plans a trial, 3 requires --auto-pr. "
@@ -151,7 +152,7 @@ def _cloud_plan(args, reason, branch):
     task = item["id"] if item else None
     if task and community.task_spec(task)["kind"] == "review":
         return _static_plan(args, "Read-only task.", item)
-    estimate = cloud_client.estimate_quota() if args.online else None
+    estimate = cloud_client.estimate_quota(intro_limit=args.intro_limit) if args.online else None
     deferred = estimate is not None and not can_reserve(estimate)
     return dict(level=2, status="cloud_deferred" if deferred else "cloud_quick",
                 reason=estimate["reason"] if deferred else reason, branch=branch, base_commit=base,

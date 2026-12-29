@@ -15,7 +15,7 @@ if __name__ == "__main__":
 
 from tools import cloud_task, improve_publish as publish
 from tools.cloud_client import ISSUES, PROJECT, SPONSOR_ISSUE, parse_request
-from tools.cloud_quota import BOT_ID, Declined, availability, can_reserve
+from tools.cloud_quota import BOT_ID, Declined, availability, can_reserve, parse_intro_limit
 from tools.hub_sync import ORG
 
 TASK = "hack-af-quick"
@@ -35,12 +35,13 @@ def daily_limit(value, name):
 def sponsor_settings(env):
     """The existing workflow forwards HACK_AF_QUICK_USERS as QUICK_USERS."""
     users = env.get("QUICK_USERS", "")
-    user = project = ""
+    user = project = intro = ""
     if ";" in users:
-        match = re.fullmatch(r"([^;]+);user=([0-9]+);project=([0-9]+)", users)
+        match = re.fullmatch(r"([^;]+)(?:;user=([0-9]+);project=([0-9]+))?"
+                             r"(?:;intro=([0-9]+|unlimited))?", users)
         if not match:
             raise Declined("Invalid HACK_AF_QUICK_USERS settings. Ask a maintainer to check them.")
-        users, user, project = match.groups()
+        users, user, project, intro = match.groups("")
         if users == "default":
             users = ""
     if users and not re.fullmatch(r"[1-9][0-9]{0,19}(?:,[1-9][0-9]{0,19})*", users):
@@ -48,7 +49,15 @@ def sponsor_settings(env):
     # Permit separate settings when the owner binds them in the workflow.
     user_limit = daily_limit(env.get("HACK_AF_USER_LIMIT") or user, "HACK_AF_USER_LIMIT")
     project_limit = daily_limit(env.get("HACK_AF_PROJECT_LIMIT") or project, "HACK_AF_PROJECT_LIMIT")
-    return users, user_limit, project_limit
+    separate = env.get("HACK_AF_QUICK_INTRO_LIMIT", "")
+    if separate and intro and separate != intro:
+        raise Declined("Conflicting HACK_AF_QUICK_INTRO_LIMIT and HACK_AF_QUICK_USERS settings.")
+    try:
+        intro_limit = parse_intro_limit(separate or intro or "1")
+    except ValueError:
+        name = "HACK_AF_QUICK_INTRO_LIMIT" if separate else "HACK_AF_QUICK_USERS"
+        raise Declined(f"Invalid {name}. Check the introductory limit.") from None
+    return users, user_limit, project_limit, intro_limit
 
 
 def public_pool(event, env):
@@ -84,7 +93,7 @@ def request(event, env):
 def authorize(event, env):
     _, uid = request(event, env)
     actor = event["comment"]["user"]["login"]
-    users, _, _ = sponsor_settings(env)
+    users = sponsor_settings(env)[0]
     collaborator = (not users and event["repository"].get("private") is True
                     and event["comment"].get("author_association") in ("COLLABORATOR", "MEMBER"))
     require(uid == event["repository"]["owner"]["id"] or collaborator or public_pool(event, env) or
@@ -145,11 +154,11 @@ def prepare(api, event, env, work):
 
 def check_limit(api, event, env, head):
     cid, uid = request(event, env)
-    _, user_limit, project_limit = sponsor_settings(env)
+    _, user_limit, project_limit, intro_limit = sponsor_settings(env)
     path = f"{ISSUES}/{env['QUICK_ISSUE']}/comments"
     budget = availability(api, path, datetime.now(timezone.utc), uid,
                           public=public_pool(event, env), cid=cid, head=head,
-                          user_limit=user_limit, project_limit=project_limit)
+                          user_limit=user_limit, project_limit=project_limit, intro_limit=intro_limit)
     require(can_reserve(budget), budget["reason"])
     return path
 

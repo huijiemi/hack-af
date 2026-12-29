@@ -232,14 +232,16 @@ class PlanTests(unittest.TestCase):
                 patch.object(app.cloud_client, "GitHub") as auth, patch.object(app.cloud_client, "quota") as quota:
             quota.return_value = {"available": 0, "reason": "Daily limit."}
             plan = app.dispatch(cli("plan", "--level", "auto", "--online"))
-            quota.assert_called_once_with(auth.return_value)
+            quota.assert_called_once_with(auth.return_value, intro_limit=1)
             self.assertEqual((plan["status"], plan["reason"]), ("cloud_deferred", "Daily limit."))
             self.assertIn("local topic branch", plan["next"])
             self.assertEqual(app.launch(plan), plan)
             quota.return_value = {"available": 1}
             self.assertEqual(app.dispatch(cli("plan", "--level", "auto", "--online"))["status"], "cloud_quick")
             quota.return_value = {"available": None, "unlimited": True}
-            self.assertEqual(app.dispatch(cli("plan", "--level", "auto", "--online"))["status"], "cloud_quick")
+            plan = app.dispatch(cli("plan", "--level", "auto", "--online", "--intro-limit", "unlimited"))
+            self.assertEqual(plan["status"], "cloud_quick")
+            quota.assert_called_with(auth.return_value, intro_limit=None)
             quota.side_effect = ValueError("private details")
             plan = app.dispatch(cli("plan", "--level", "auto", "--online"))
             self.assertEqual(plan["status"], "cloud_deferred")

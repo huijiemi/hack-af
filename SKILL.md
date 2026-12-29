@@ -36,7 +36,9 @@ For the public pool use the contributor's own direct fork as the target
 Routing alone grants no permission to publish a branch, create a fork or spend
 project funds. A private round stops at the local preview. For an authorized
 cloud round check `bin/hack-af cloud quota` before pushing, or check #32 with
-the connected account. When a plan says `cloud_deferred`, capacity is zero or
+the connected account. If maintainers announce a different newcomer allowance,
+use that value with `--intro-limit` on `cloud quota` and `contribute plan --level auto --online`.
+This changes only the estimate. When a plan says `cloud_deferred`, capacity is zero or
 access cannot be verified, preserve the candidate on its local branch. Return
 the branch, base, commit, reason and instructions for a later check. Do not push,
 post a fallback comment, retry, queue work or claim a measurement. Recheck the

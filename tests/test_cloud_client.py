@@ -114,13 +114,22 @@ class ClientTests(unittest.TestCase):
                 self.assertEqual(budget["unlimited"], remaining is None)
                 self.assertTrue(budget["advisory"])
                 self.assertNotIn(HEAD, output)
+            for setting, remaining in (("0", 0), ("5", 4), ("unlimited", None)):
+                api.side_effect = [dict(USER, id=27), project, self.responses()[ISSUE], [old]]
+                code, output = self.run_cli("quota", "--intro-limit", setting)
+                self.assertEqual(code, 0, output)
+                budget = json.loads(output)
+                self.assertTrue(budget["advisory"])
+                self.assertEqual(budget["available"], remaining)
+                self.assertEqual(budget["unlimited"], remaining is None)
             api.side_effect = [dict(USER, id=27), project, dict(self.responses()[ISSUE], locked=True)]
             self.assertEqual(self.run_cli("quota")[0], 1)
             self.assertTrue(all(len(c.args) == 1 for c in api.call_args_list))
 
     def test_confirmation_cannot_be_omitted_or_abbreviated(self):
         with patch.object(cloud, "GitHub") as auth:
-            for args in (SUBMIT[:-1], SUBMIT[:-1] + ["--con"], ["plan", "--issue", "1000000000"],
+            for args in (SUBMIT[:-1], SUBMIT[:-1] + ["--con"], SUBMIT + ["--intro-limit", "5"],
+                         ["quota", "--intro-limit", "01"], ["plan", "--issue", "1000000000"],
                          STATUS + ["--request", "9" * 21], STATUS + ["--timeout", "0"]):
                 with self.assertRaises(SystemExit):
                     self.run_cli(*args)
