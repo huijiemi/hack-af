@@ -204,18 +204,23 @@ explain how the neural model arrived at its answer.
 
 ## Follow the project
 
-The [online leaderboard](https://zhoubay.github.io/hack-af/) updates on each push to
-`dev`. A maintainer-side job proposes a separate registration PR for each
-successful Full promotion. New scores appear once the owner merges the evidence.
+When a predictor PR merges into `dev`, GitHub Actions verifies its original
+1,000-case Full comparison, archives the paired receipts on `leaderboard-data`
+and updates the [online leaderboard](https://zhoubay.github.io/hack-af/).
+The algorithm merge is the only approval needed for its score. No local
+scheduler, second PR or repeat evaluation is required.
 
-For the full history, run `make leaderboard` from `dev` in a full clone. Open `build/history/history.html`
+For the published history, download the seven reports from the
+[history run](https://github.com/zhoubay/hack-af/actions/workflows/history.yml).
+For a local view of receipts committed to `dev`, run `make leaderboard` in
+a full clone. Open `build/history/history.html`
 to follow a ranked revision to its authors and rule changes. Search by
 contributor, rule, PR or commit. Each tier and execution configuration has
 its own standings. Only integrated revisions with verified receipts and
 all cases valid rank. Unscored contributions stay in the timeline.
 [V0](records/v0.json) starts at **0.180917** with 12 of 12 valid outputs.
-The [record guide](records/README.md) explains how maintainers attach results
-to an integrated commit. History can be rebuilt offline without Docker.
+The [record guide](records/README.md#register-a-full-promotion) explains how
+to audit the archive and recover a failed publication.
 
 ## First five minutes
 

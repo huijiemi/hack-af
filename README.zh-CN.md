@@ -151,13 +151,13 @@ Harbor 数据集版本为 `zhoubay/hack-af@1.0.0-rc.2`。代码仓库、练习�
 
 ## 查看演化历史
 
-[在线开发榜](https://zhoubay.github.io/hack-af/)随 `dev` 的每次推送自动更新。评测凭证经审核并合入后，新分数才会出现在榜单上。
+[在线开发榜](https://zhoubay.github.io/hack-af/)随 `dev` 的每次推送自动更新。算法 PR 合并后，GitHub Actions 自动核对原始 1,000 条 Full 评测报告，将双方凭证存入独立的 `leaderboard-data` 分支并发布新成绩。只需合并一次，无需本机定时任务、额外的成绩登记 PR 或重新评测。
 
-查看完整历史时，在完整克隆的 `dev` 分支上运行 `make leaderboard`，打开 `build/history/history.html`。点击榜单上的提交号可查看贡献者和规则变动，也可以按贡献者、规则编号、PR 或提交搜索。各档按评测配置分别排名，只有已集成、有已验证凭证且全部有效的版本可以排名。未评分的贡献同样保留在时间线中。Markdown 和 JSON 在同一目录。
+查看与线上一致的历史时，从[榜单工作流](https://github.com/zhoubay/hack-af/actions/workflows/history.yml)下载对应的历史报告，打开 `history.html`。点击提交号可查看贡献者和规则变动，也可以按贡献者、规则编号、PR 或提交搜索。各档按评测配置分别排名，只有已集成、有已验证凭证且全部有效的版本可以排名。未评分的贡献同样保留在时间线中。Markdown 和 JSON 在同一目录。
 
 V0 原始导入提交在 12 条开发样例上均有效，均分 **0.180917**。同一镜像和评测配置下，首次全有效结果记为基线，后续全有效结果严格超过历史最佳才产生新纪录。不同配置分开统计。该规则只影响开发纪录，正式比赛计分不变。
 
-预测器合入 `dev` 后，维护端的自动任务会核对 GitHub Actions 完整评测报告，单独发起成绩登记 PR。所有者审核合并后，榜单会自动更新。维护者可以用 `tools/promotions.py` 从已核验的原始报告补录。详见[维护者指南](records/README.md#register-a-full-promotion)。
+在完整克隆的 `dev` 分支上运行 `make leaderboard` 可离线查看该分支中已提交的凭证。自动归档的新成绩另存于 `leaderboard-data`。核查来源和恢复发布的步骤见[维护者指南](records/README.md#register-a-full-promotion)。
 
 ## 第一次接手
 
