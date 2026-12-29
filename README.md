@@ -42,6 +42,13 @@ repository's own `dev` branch. See the [branch policy](docs/branch-policy.md).
 
 Use a coding agent with repository access. No global skill installation is required.
 
+**Try a rule without Docker.** In a trusted checkout, ask your signed-in agent:
+
+> Start from dev and edit the predictor. Review the diff for private data. Push a topic branch and request one project-funded quick comparison in [#32](https://github.com/zhoubay/hack-af/issues/32). Report the 12 paired scores in aggregate and wait before any further run or PR.
+
+Hack-AF pays for the private Harbor sandbox. You keep your current agent and
+subscription. No Harbor account is needed. See [access, limits and commands](docs/cloud.md).
+
 On Windows, run `.\bin\hack-af.cmd contribute plan --level auto` in PowerShell.
 Native Windows supports Level 1 reviews and `.\bin\hack-af.cmd experiments list`.
 See the [Windows guide](docs/windows.md)
