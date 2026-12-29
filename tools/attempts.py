@@ -50,11 +50,11 @@ def decode(data):
         raise ValueError("Expected a bounded UTF-8 attempt with unique JSON fields") from None
 
 
-def read(directory, name):
+def read(directory, name, *, limit=LIMIT):
     require(directory.resolve(strict=True) == directory, "Unexpected link in attempt directory")
     fd = os.open(directory, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
     try:
-        return improve_contract._read(fd, name, LIMIT)
+        return improve_contract._read(fd, name, limit)
     except ValueError:
         raise ValueError("Expected a bounded, unlinked UTF-8 research record") from None
     finally:
@@ -237,4 +237,9 @@ def summary(record, *, pending=False):
         if "experiments" in record:
             fields.append("experiments")
     source = f"https://github.com/{PROJECT}/issues/{record['issue']}#issuecomment-{record['comment']}"
-    return {**{key: record[key] for key in fields}, "source": source}
+    result = {**{key: record[key] for key in fields}, "source": source}
+    if not pending:
+        from tools import replay
+        if record["attempt_id"] in replay.REVIEWED:
+            result["replay_available"] = True
+    return result

@@ -37,6 +37,8 @@ def check(branch=None):
             if item.get("kind") == "static_review":
                 static_review.verify_sources(ROOT, item)
     credits.build(list(line) if line is not None else None, rows=records, check=True)
+    from tools import replay
+    replay.check(records, line)
     return {"status": "checked", "attempts": len(records)}
 
 

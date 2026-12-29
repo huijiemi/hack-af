@@ -56,6 +56,7 @@ def options():
                               ("checkpoint", "Recheck a quota-managed run and optionally save local notes"),
                               ("resume", "Recheck quota before resuming a paused live session"),
                               ("report", "Create or read a private research attempt for a terminal run"),
+                              ("export", "Preview or consent to export a minimal replay package locally"),
                               ("share", "Preview a completed attempt or explicitly publish it"),
                               ("task", "Read the session instructions"),
                               ("exec", "Send one command on stdin to the isolated workspace"),
@@ -70,6 +71,8 @@ def options():
             p.add_argument("--issue", type=int, help="Pin the task issue, required for offline runs to post")
             p.add_argument("--publish", action="store_true", help="Authorize this exact GitHub comment")
             p.add_argument("--confirm", help="SHA-256 of the preview and destination")
+        if action == "export":
+            p.add_argument("--confirm", help="Approve exactly the previewed patch and manifest")
         if action == "status":
             p.add_argument("--online", action="store_true", help="Look up the confirmed PR and its CI run")
     return parser
@@ -236,10 +239,18 @@ def receipt(directory):
         row["quota_policy"] = asdict(quota.Policy(**plan["quota_policy"]))
         if (directory / quota_host.NOTE).is_file():
             row["progress"] = quota_host.NOTE
+    if "replay_of" in plan:
+        row["replay_of"] = plan["replay_of"]
     return row
 
 
 def _status(directory, row):
+    if "replay_of" in row:
+        from tools import replay_run, attempts
+        result = replay_run.receipt(directory, row)
+        if attempts.encode(result) != attempts.encode(read(directory, "replay.json")):
+            raise ValueError("Replay receipt does not match the local measurement")
+        return dict(status="finished", code=0, aggregate_match=result["aggregate_match"], credit_awarded=False)
     state = supervisor.status(directory)
     if "quota_policy" in row and state["status"] == "ready" and quota_host.paused(directory):
         return dict(status="paused", code=0, reason="Recheck with contribute resume RUN. Harbor time continues.")
@@ -379,11 +390,16 @@ def dispatch(args):
             if state["status"] != "ready":
                 return {**row, **state, "code": 1}
             return {**row, **guard()}
-    if args.action in ("report", "share"):
+    if "replay_of" in row and args.action not in ("report", "share", "status"):
+        raise ValueError("Replay is complete. Use status, report or share.")
+    if args.action in ("report", "share", "export"):
         with supervisor._exclusive(directory):
-            state = supervisor.status(directory)["status"]
+            state = _status(directory, row)["status"]
             if args.action == "report":
                 return attempt_sharing.report(directory, row, state)
+            if args.action == "export":
+                from tools import replay
+                return replay.export(directory, row, state, args.confirm)
             return attempt_sharing.share(directory, row, state, issue=args.issue,
                                          publish=args.publish, confirm=args.confirm)
     if args.action == "exec":

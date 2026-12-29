@@ -120,7 +120,7 @@ def _extract(directory, row, state):
     run = _read(trial, "run.json")
     review = _read(review_dir, "review.json")
     result, = run["rounds"]
-    _require(run["agent"] == "session" and run["official"] is False
+    _require(run["agent"] == ("replay" if "replay_of" in row else "session") and run["official"] is False
              and type(run["budget_sec"]) is int and run["budget_sec"] == row["budget_sec"]
              and run["start"] == result["base_commit"] == review["base_commit"] == base
              and run["tier"] == review["tier"] == tier
@@ -140,6 +140,11 @@ def _extract(directory, row, state):
     evidence.update(evaluation_tier=tier, result=review["status"],
                     trial_id=origin["trial_id"], task_digest=origin["task_digest"])
     _publication(row, result, review, evidence)
+    if "replay_of" in row:
+        from tools import replay
+        _require(not row["auto_pr"] and run["replay_of"] == row["replay_of"])
+        original = replay.source(row["replay_of"])
+        replay.compare(original, task, base, evidence)
     return evidence
 
 
