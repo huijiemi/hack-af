@@ -25,7 +25,8 @@ ISSUES = f"repos/{PROJECT}/issues"
 SPONSOR_ISSUE = 32
 REPO = r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/hack-af"
 SHA = r"[0-9a-f]{40}"
-REQUEST = re.compile(rf"/hack-af (quick|full) ({REPO}) ([A-Za-z0-9][A-Za-z0-9._/-]{{0,127}}) ({SHA}) ({SHA})")
+OPTIONS = r"( public-credit)?( archive-code)?"
+REQUEST = re.compile(rf"/hack-af (quick|full) ({REPO}) ([A-Za-z0-9][A-Za-z0-9._/-]{{0,127}}) ({SHA}) ({SHA}){OPTIONS}")
 WAIT_TIMEOUT = "Timed out waiting for a result. The request may still be pending."
 PENDING = {"queued", "running"}
 FINAL = {"completed", "incomplete", "declined", "failed", "cancelled"}
@@ -45,7 +46,9 @@ def parse_request(body: str) -> tuple[str, str, str, str, str]:
     match = REQUEST.fullmatch(body) if isinstance(body, str) else None
     if not match:
         raise ValueError("Expected /hack-af quick|full OWNER/hack-af BRANCH BASE40 HEAD40 on one line.")
-    tier, repo, branch, base, head = match.groups()
+    tier, repo, branch, base, head, credit, archive = match.groups()
+    if tier != "quick" and (credit or archive):
+        raise ValueError("Public credit and code archiving options apply to Quick only.")
     if (branch in ("dev", "main") or ".." in branch
             or any(not p or p.startswith(".") or p.endswith((".", ".lock")) for p in branch.split("/"))):
         raise ValueError("Use a valid topic branch, separate from dev and main.")
@@ -90,6 +93,8 @@ def plan(args):
     base = _baseline() if args.base is None else args.base
     head = _git("rev-parse", "--verify", "HEAD")
     body = f"/hack-af {args.tier} {repo} {branch} {base} {head}"
+    options = (" public-credit" if args.public_credit else "") + (" archive-code" if args.archive_code else "")
+    body += options
     parse_request(body)
     validate(ROOT, base, head)
     print(f"Run on Harbor · https://github.com/{PROJECT}/issues/{args.issue}")
@@ -101,6 +106,11 @@ def plan(args):
     if args.tier == "full":
         print("Full compares both commits on 1,000 development cases. No PR or previous run is required.")
         print("Before posting, check #32 for full availability. Quick and full each use one shared slot.")
+    else:
+        print("Quick request metadata, per-case scores and code change fingerprints may be saved for source review.")
+        print("Optional --public-credit permits public attribution. --archive-code permits permanent archival "
+              "of the complete diff, including tests and context. Review the diff before opting in.")
+        print("This request grants" + (options or " neither optional permission") + ".")
     print("The project may spend Actions minutes and Harbor credits to run this comparison.")
     print(body, flush=True)
     return body
@@ -344,6 +354,8 @@ def main(argv=None):
             sub.add_argument("--repo", help="OWNER/hack-af (default origin)")
             sub.add_argument("--branch", help="Remote topic branch (default current branch)")
             sub.add_argument("--base", help="Full dev SHA (default official origin/dev or upstream/dev)")
+            sub.add_argument("--public-credit", action="store_true", help="Allow public Quick attribution")
+            sub.add_argument("--archive-code", action="store_true", help="Allow permanent Quick patch archival")
             if name == "submit":
                 sub.add_argument("--confirm", required=True, action="store_true",
                                  help="Share the request and authorize project-funded evaluation")
@@ -360,7 +372,8 @@ def main(argv=None):
             submit(GitHub(), args.issue, body)
         else:
             tier = " --tier full" if args.tier == "full" else ""
-            print(f"Offline preview only. Review the comment before using hack-af harbor submit{tier} --confirm "
+            options = (" --public-credit" if args.public_credit else "") + (" --archive-code" if args.archive_code else "")
+            print(f"Offline preview only. Review the comment before using hack-af harbor submit{tier}{options} --confirm "
                   "with the same repository, branch and base options.")
         return 0
     except ValueError as error:

@@ -53,6 +53,7 @@ class ClientTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 cloud.parse_request(BODY.replace("rules/turn", name))
         for invalid in (None, BODY + "\n", "\t" + BODY, BODY + "\r\n" + FULL, BODY.replace(HEAD, BASE),
+                        FULL + " public-credit", BODY + " public-credit public-credit", BODY + " archive-code ",
                         FULL + "\n", FULL.replace("full", "FULL"), BODY.replace("quick", "blind"),
                         BODY.replace("alex", "github.com/other"), BODY.replace("alex", "a" * 40),
                         BODY.replace("alex", "-a"), BODY.replace(BASE, "0" * 40), BODY.replace(HEAD, "ABC")):
@@ -91,6 +92,14 @@ class ClientTests(unittest.TestCase):
             self.assertIn("hack-af harbor quota", output)
             self.assertIn("hack-af harbor submit --confirm", output)
             self.assertIn("Harbor credits", output)
+            self.assertIn("neither optional permission", output)
+            for options in (["public-credit"], ["archive-code"], ["public-credit", "archive-code"]):
+                code, output = self.run_cli("plan", *("--" + option for option in options))
+                self.assertEqual(code, 0, output)
+                self.assertIn(f"/hack-af quick alex/hack-af rules/turn {base} {head} " + " ".join(options),
+                              output.splitlines())
+                self.assertIn("code change fingerprints", output)
+            self.assertEqual(self.run_cli("plan", "--tier", "full", "--archive-code")[0], 1)
             code, output = self.run_cli("plan", "--tier", "full")
             self.assertEqual(code, 0, output)
             self.assertIn(f"/hack-af full alex/hack-af rules/turn {base} {head}", output.splitlines())
