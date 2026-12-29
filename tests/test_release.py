@@ -70,7 +70,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertRegex(checkouts[0], r"(?m)^ *fetch-depth: +0 *$")
         self.assertNotRegex(checkouts[0], r"(?m)^ *ref:")
         self.assertIn('mkdir "$RUNNER_TEMP/standings"', source)
-        self.assertIn('tools/leaderboard_page.py build/history/leaderboard.json > '
+        self.assertIn('GH_TOKEN: ${{ github.token }}', source)
+        self.assertIn('tools/leaderboard_page.py build/history/leaderboard.json --github > '
                       '"$RUNNER_TEMP/standings/index.html"', source)
         self.assertIn("path: ${{ runner.temp }}/standings", source)
 
