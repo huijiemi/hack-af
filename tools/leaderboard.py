@@ -1,7 +1,7 @@
 """Rank the validated, integrated evaluations produced by tools.history.build."""
 from __future__ import annotations
 
-from tools import tiers
+from tools import record_board, tiers
 
 
 TIE_TOLERANCE = 1e-12
@@ -55,13 +55,15 @@ def build(history):
     return {"format": 1, "tip": versions[-1]["commit"] if versions else None,
             "revision_count": len(versions),
             "measured_count": sum(bool(row["evaluations"]) for row in versions),
-            "tiers": list(boards.values())}
+            "tiers": list(boards.values()), "record_board": record_board.build(history)}
 
 
 def markdown(board, escape_cell):
     """Render a portable table with links into the accompanying timeline."""
     lines = [
         "# hack-af · Public development leaderboard", "",
+        record_board.markdown(board["record_board"], escape_cell), "",
+        "## All panels", "",
         f"Revisions with committed measurements · {board['measured_count']} of {board['revision_count']}",
         "",
         "A revision ranks only when all cases are valid. Ties share a rank within each panel.",

@@ -92,7 +92,9 @@ def _classify(row, receipt, size, panels):
         raise ValueError("Configuration key collision")
     result = {**metrics, "panel": key, "tier": tiers.name_for_count(size), "total_cases": size,
               "kind": "evaluated", "number": None, "delta": None,
-              "measured_commit": receipt["measured_commit"], "receipt_sha256": receipt["receipt_sha256"]}
+              "measured_commit": receipt["measured_commit"], "receipt_sha256": receipt["receipt_sha256"],
+              "side": receipt["side"], "base_commit": receipt["base_commit"],
+              "comparison_sha256": receipt["comparison_sha256"]}
     old = track["best"]
     if old is not None:
         result["delta"] = result["score"] - old

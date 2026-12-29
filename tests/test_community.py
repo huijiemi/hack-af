@@ -41,6 +41,9 @@ class FakeGitHub:
     def api(self, path, data=None):
         if path == "user":
             return {"id": self.actor, "login": UNTRUSTED}
+        if path == f"repos/{board.PROJECT}/git/ref/heads/dev":
+            assert data is None
+            return {"object": {"sha": "a" * 40}}
         parsed = urlsplit(path)
         query = parse_qs(parsed.query)
         assert parsed.path.startswith(board.ISSUES)
