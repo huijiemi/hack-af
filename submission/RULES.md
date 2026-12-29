@@ -60,6 +60,24 @@ frequencies. Helices have small torsion variation, strands somewhat more,
 and coils have a wider choice with positive phi favored for Gly and restricted
 phi for Pro. predict() seeds NumPy with the supplied integer modulo 2^32.
 
+On the first attempt, include short helical turns in predicted coil. The
+minimum H segment length is six. A shorter helical stretch could be missed,
+and independent draws give state 0 at four consecutive ordinary coil sites
+with probability (3/11)^4 per candidate. For each four-site C window without
+Gly or Pro, in order, set those four positions to state 0 in six separate
+rows, retaining the other sampled positions. A block of exactly four residues
+needs only one such row because there is no surrounding context to vary.
+The seven-site coil limit gives at most four windows, so at least 24 of 48
+rows remain independent draws. Retries keep the original sampler. This
+hand-set allocation consumes no extra random numbers or search slots.
+
+An actual loop may need to reverse direction, and compactness may favor
+too many short helices. Compare against independent sampling with the same
+seed to test whether including these turns helps. No new data or fitting
+was used. OpenAI Codex (GPT-6) proposed this sampling change, wrote the
+implementation and designed the regression checks for a user-requested
+independent experiment.
+
 rank() minimizes a weighted sum of squared CA distances. For the first
 block, each candidate uses its own unweighted CA centroid for compactness.
 Later blocks use the previous CA centroid. The scale is 0.012 and the weights
