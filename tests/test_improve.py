@@ -22,9 +22,8 @@ class FlowTests(unittest.TestCase):
         self.repo.mkdir()
         self.git("init", "--quiet", "--template=")
         self.git("symbolic-ref", "HEAD", "refs/heads/dev")
-        for folder in ("submission", "rules"):
-            shutil.copytree(improve.ROOT / folder, self.repo / folder)
-        self.git("add", "submission", "rules")
+        shutil.copytree(improve.ROOT / "submission", self.repo / "submission")
+        self.git("add", "submission")
         self.git("commit", "-qm", "test")
         self.base = self.git("rev-parse", "HEAD")
         self.out = self.tmp / "out"
@@ -48,6 +47,7 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(improve.seconds("30m"), 1800)
         for flags in ([], ["--agent", "oracle", "--check-only"],
                       ["--auto-pr", "--agent", "oracle", "--tier", "quick"],
+                      ["--auto-pr", "--agent", "oracle", "--tier", "extended"],
                       ["--auto-pr", "--agent", "oracle", "--rounds", "2"],
                       ["--proposal", "x", "--check-only", "--auto-pr"],
                       ["--auto-pr", "--agent", "oracle", "--runner-image", "custom"],
@@ -147,8 +147,7 @@ class FlowTests(unittest.TestCase):
             prop = work / "proposal"
             prop.mkdir()
             shutil.copytree(src / "submission", prop / "submission")
-            (prop / "rules").mkdir()
-            shutil.copyfile(src / "rules/catalog.json", prop / "rules/catalog.json")
+            self.assertFalse((src / "rules/catalog.json").exists())
             with (prop / "submission/RULES.md").open("a") as notes:
                 notes.write(f"\nFixture {len(seen)}\n")
             for name in ("proposal.md", "experiments.json", "ablation.json"):
@@ -212,7 +211,7 @@ class FlowTests(unittest.TestCase):
                 patch.object(improve.improve_publish, "publish") as submit:
             report = self.call("--proposal", "previous", "--auto-pr")
             self.assertEqual(report["rounds"][0]["publication"], "not_eligible")
-            self.assertEqual(review.call_args.kwargs["tier"], "extended")
+            self.assertEqual(review.call_args.kwargs["tier"], "full")
             submit.assert_not_called()
             self.out = self.tmp / "second"
             result.update(eligible=True, status="improved", delta=0.02)

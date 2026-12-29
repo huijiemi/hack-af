@@ -170,7 +170,7 @@ class ReviewTests(unittest.TestCase):
             result = host.review(self.repo, self.base, self.proposal, self.out, tier="extended",
                                  runner_image="my-runner", scorer_image="my-scorer")
         self.assertEqual(compare.call_args.args[-4:], ("extended", False, "my-runner", "my-scorer"))
-        self.assertTrue(result["eligible"])
+        self.assertFalse(result["eligible"])  # 100 cases are feedback only.
         self.assertEqual(result["reward"], .1)
         self.assertEqual(result["candidate_median_runtime_sec"], .25)
         self.assertEqual(result["whitebox_review"], "pending")
@@ -197,7 +197,7 @@ class ScoreTests(unittest.TestCase):
                 self.assertEqual(result["status"], outcome)
                 self.assertEqual(result["delta"], score - .1)
                 self.assertEqual(result["reward"], .1 if outcome == "improved" else 0)
-                self.assertEqual(host.eligible(result), outcome == "improved" and n >= 100)
+                self.assertEqual(host.eligible(result), outcome == "improved" and n == 1000)
                 for key, bad in (("tier", "custom"), ("total_cases", 1), ("reward", 1.0),
                                  ("delta", .99), ("base_valid_rate", .9), ("base_commit", "main")):
                     self.assertFalse(host.eligible(dict(result, **{key: bad})))

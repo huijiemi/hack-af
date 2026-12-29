@@ -53,7 +53,8 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan["base_commit"], BASE)
         self.assertEqual(plan["branch"], "upstream/dev")
         self.assertEqual(plan["status"], "planned")
-        self.assertEqual(plan["task"], "T001")
+        self.assertIsNone(plan["task"])
+        self.assertEqual(plan["coordination"], "independent")
         self.assertEqual(plan["tier"], "quick")
         self.github.assert_not_called()
         self.preflight.assert_not_called()
@@ -97,7 +98,7 @@ class PlanTests(unittest.TestCase):
         for kind in ("fork_creation_possible", "read_checks_passed"):
             self.preflight.return_value = {"status": kind}
             plan = app.prepare(cli("plan", "--auto-pr"))
-            self.assertEqual((plan["status"], plan["tier"]), ("planned", "extended"))
+            self.assertEqual((plan["status"], plan["tier"]), ("planned", "full"))
 
     def test_submission_avoids_read_only_work_even_for_existing_claim(self):
         with self.assertRaisesRegex(ValueError, "Read-only"):
@@ -108,17 +109,17 @@ class PlanTests(unittest.TestCase):
         board = community.brief()
         board["suggested_task"] = "T003"
         with patch.object(community, "brief", return_value=board):
-            self.assertEqual(app.prepare(cli("plan", "--auto-pr"))["task"], "T001")
-            self.assertEqual(app.prepare(cli("plan"))["task"], "T003")
+            self.assertEqual(app.prepare(cli("plan", "--guided", "--auto-pr"))["task"], "T001")
+            self.assertEqual(app.prepare(cli("plan", "--guided"))["task"], "T003")
             board["suggested_submission"] = None
             with self.assertRaisesRegex(ValueError, "available"):
-                app.prepare(cli("plan", "--auto-pr"))
+                app.prepare(cli("plan", "--guided", "--auto-pr"))
 
     def test_no_remote_prose_enters_session_or_plan(self):
         board = community.brief()
         board["tasks"][0].update(prompt="private arbitrary instructions", status="active", issue=22)
         with patch.object(community, "brief", return_value=board):
-            plan = app.prepare(cli("plan", "--online"))
+            plan = app.prepare(cli("plan", "--guided", "--online"))
             self.assertNotIn("private arbitrary", json.dumps(plan))
             self.assertEqual((plan["coordination"], plan["issue"]), ("active", 22))
             board["tasks"][0]["status"] = "unavailable"
@@ -204,7 +205,7 @@ class PlanTests(unittest.TestCase):
             self.preflight.return_value = {"status": "read_checks_passed"}
             for level in ("auto", "3"):
                 plan = app.dispatch(cli("plan", "--level", level, "--auto-pr", "--budget", "10m"))
-                self.assertEqual((plan["level"], plan["status"], plan["tier"]), (3, "blocked", "extended"))
+                self.assertEqual((plan["level"], plan["status"], plan["tier"]), (3, "blocked", "full"))
             self.assertEqual(self.preflight.call_count, 2)
             plan = app.dispatch(cli("plan", "--level", "2", "--budget", "1m", "--task", "T003"))
             self.assertEqual((plan["level"], plan["status"]), (2, "blocked"))
@@ -233,7 +234,7 @@ class RunTests(unittest.TestCase):
 
     def start(self, auto=False):
         if auto:
-            self.plan.update(auto_pr=True, tier="extended")
+            self.plan.update(auto_pr=True, tier="full")
         with patch.object(app.supervisor, "start", return_value=dict(status="starting")) as start:
             result = app.launch(self.plan)
             directory, command = start.call_args.args
@@ -277,7 +278,7 @@ class RunTests(unittest.TestCase):
         trial.mkdir(mode=0o700)
         row = dict(base_commit=BASE, research_task="T001", status="improved", delta=0.01,
                    candidate_commit=CANDIDATE, eligible=True, publication="unconfirmed")
-        data = dict(start=BASE, rounds=[row], tier="extended")
+        data = dict(start=BASE, rounds=[row], tier="full")
         (trial / "run.json").write_text(json.dumps(data))
         with patch.object(app.supervisor, "status", return_value={"status": "failed"}), \
                 patch.object(app.improve_publish, "GitHub") as client:

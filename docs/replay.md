@@ -72,7 +72,7 @@ bin/hack-af contribute share RUN --issue NUMBER
 
 - **Materials verified.** Inspection applies the patch to a temporary bare Git
   index at the original dev baseline. It validates the proposal contract and
-  catalog, recreates the deterministic candidate and checks the exact diff.
+  optional rule annotations, recreates the deterministic candidate and checks the exact diff.
   Inspection performs no scoring. No candidate checkout, private author
   directory or remote candidate ref is needed.
 - **Remeasured.** Run requires matching evaluator inputs. It builds a local

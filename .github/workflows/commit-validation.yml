@@ -1,0 +1,25 @@
+name: hack-af · Validate commit experiments
+on:
+  push:
+    branches: [validation/commit-experiments]
+permissions:
+  contents: read
+jobs:
+  linux:
+    if: github.repository == 'zhoubay/hack-af'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify trusted kit, tests and offline history
+        run: |
+          set -euo pipefail
+          git --version
+          python3 --version
+          make kit check test
+          make history
+          bin/hack-af experiments --help
+          bin/hack-af improve --prepare-only --no-fetch --branch origin/dev --out build/prepared

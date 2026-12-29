@@ -24,11 +24,10 @@ class ImportFlowTests(unittest.TestCase):
         self.work = Path(t.name).resolve()
         self.repo = self.work / "repo"
         self.repo.mkdir()
-        for folder in ("submission", "rules"):
-            shutil.copytree(improve.ROOT / folder, self.repo / folder)
+        shutil.copytree(improve.ROOT / "submission", self.repo / "submission")
         self.git("init", "-q", "--template=")
         self.git("symbolic-ref", "HEAD", "refs/heads/dev")
-        self.git("add", "rules", "submission")
+        self.git("add", "submission")
         self.git("commit", "-qm", "fixture")
         self.base = self.git("rev-parse", "HEAD")
         self.identity = dict(task=trial_links.TASK, source="hosted", task_revision=3,
@@ -47,8 +46,6 @@ class ImportFlowTests(unittest.TestCase):
         prop = folder / "artifacts/app/proposal"
         prop.mkdir(parents=True)
         shutil.copytree(self.repo / "submission", prop / "submission")
-        (prop / "rules").mkdir()
-        shutil.copyfile(self.repo / "rules/catalog.json", prop / "rules/catalog.json")
         for doc in ("ablation.json", "experiments.json", "proposal.md"):
             (prop / doc).write_text('{"note": "should stay private"}')
         (prop / "base_commit.txt").write_text(self.base)
@@ -162,7 +159,8 @@ class ImportFlowTests(unittest.TestCase):
         with patch.object(hub_trial, "import_trial", self.retrieve), \
                 patch.object(improve_publish, "GitHub"), patch.object(improve_publish, "publish") as publish, \
                 patch.object(improve_review, "review") as review:
-            for flags in (["--tier", "quick"], ["--check-only"], ["--runner-image", "unsafe"]):
+            for flags in (["--tier", "quick"], ["--tier", "extended"], ["--check-only"],
+                          ["--archive-base", self.base], ["--runner-image", "unsafe"]):
                 with self.assertRaises(ValueError):
                     self.run_cli("--trial-id", TRIAL, "--auto-pr", *flags)
             review.assert_not_called()
@@ -171,7 +169,7 @@ class ImportFlowTests(unittest.TestCase):
             review.return_value = evidence
             row = self.run_cli("--trial-id", TRIAL, "--auto-pr")
             self.assertEqual(row["publication"], "not_eligible")
-            self.assertEqual(review.call_args.kwargs["tier"], "extended")
+            self.assertEqual(review.call_args.kwargs["tier"], "full")
             self.assertEqual(review.call_args.kwargs["harbor"], self.identity)
             publish.assert_not_called()
             self.args[self.args.index(str(self.out))] = str(self.work / "again")
