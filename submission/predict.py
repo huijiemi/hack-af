@@ -130,7 +130,12 @@ def rank(old, options, buried):
     ca = old[:,1,:]
     center = ca.mean(axis=0) if m else np.zeros(3)
     radius2 = np.sum((x-center)**2,axis=2)
-    score = (radius2 * buried).sum(axis=1) * 0.012
+    # With no prefix, measure compactness about each block's own centroid.
+    # Keep the original tip radius for the separate continuation penalty.
+    compact2 = radius2
+    if not m:
+        compact2 = np.sum((x - x.mean(axis=1, keepdims=True))**2, axis=2)
+    score = (compact2 * buried).sum(axis=1) * 0.012
     # Place a modest penalty on burying the end needed for future growth.
     score += 0.1*np.maximum(0, 1.7*(m+w)**(1/3) - np.sqrt(radius2[:,-1]))**2
     if m:
