@@ -1,4 +1,4 @@
-"""Plan a browser review, sponsored quick comparison or supervised local trial."""
+"""Choose a supervised local trial, Run on Harbor or a browser review."""
 from __future__ import annotations
 
 import argparse
@@ -54,7 +54,7 @@ def options():
     plan.add_argument("--no-fetch", action="store_true", help="Inspect a cached snapshot only")
     cloud_client.intro_option(plan)
     plan.add_argument("--level", choices=("auto", "1", "2", "3"),
-                      help="auto prefers local trials, then a sponsored quick plan or browser review. "
+                      help="auto prefers local trials, then Run on Harbor or a browser review. "
                            "1 reviews in the browser, 2 plans a trial, 3 requires --auto-pr. "
                            "Omit for the existing trial preflight.")
     sub.add_parser("start", parents=[shared], allow_abbrev=False, help="Start or reconnect to one supervised local session")
@@ -147,7 +147,7 @@ def _cloud_plan(args, reason, branch):
     """Plan from cached official dev. Never authorize a push, reservation or local session."""
     base = doctor.probe("git", "--no-replace-objects", "show-ref", "--verify", "--hash", dev_branch.ref(branch))
     if not re.fullmatch(r"[0-9a-f]{40}", base or ""):
-        return _static_plan(args, "Fetch the trusted dev branch to prepare a cloud candidate.")
+        return _static_plan(args, "Fetch the trusted dev branch to use Run on Harbor.")
     item = _select(args, "suggested_task") if args.task or args.guided else None
     task = item["id"] if item else None
     if task and community.task_spec(task)["kind"] == "review":
@@ -160,11 +160,11 @@ def _cloud_plan(args, reason, branch):
                 coordination=item["status"] if item else "independent", issue=item["issue"] if item else None,
                 budget_sec=args.budget, tier="quick", auto_pr=False, guide="docs/cloud.md",
                 sponsor_issue=cloud_client.SPONSOR_ISSUE, sponsor_quota=estimate,
-                next=("Keep the candidate on a local topic branch. Record its commit and recheck cloud quota later. "
+                next=("Keep the candidate on a local topic branch. Record its commit and run hack-af harbor quota later. "
                       "Do not push, post or retry." if deferred else
-                      "Refresh dev, commit a candidate on a topic branch and preview with cloud plan. "
-                      "Check cloud quota before pushing. Sharing the branch and spending project funds "
-                      "require authorization. Follow docs/cloud.md."))
+                      "To use Run on Harbor, refresh dev and commit the candidate on a topic branch. "
+                      "Preview with hack-af harbor plan. Check hack-af harbor quota before pushing. "
+                      "Sharing the branch and spending project funds require authorization. Follow docs/cloud.md."))
 
 
 def prepare(args):
@@ -211,7 +211,7 @@ def _prepare(args, decision=None):
             return _static_plan(args, "The time budget is at most 15 minutes.")
         gap = doctor.trial_gap()
         if gap and (args.starts or args.references_only or args.reference_prs):
-            raise ValueError("Pinned research inputs require a Linux experiment. No cloud run substituted.")
+            raise ValueError("Pinned research inputs require a Linux experiment. Run on Harbor is unavailable.")
         if gap and (sys.version_info < (3, 11)
                     or doctor.probe("git", "rev-parse", "--is-shallow-repository") != "false"):
             return _static_plan(args, gap)

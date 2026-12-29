@@ -23,6 +23,146 @@ PATH = "/tmp/hosted-123/task"
 STAMP = "2026-12-29T00:00:00Z"
 
 
+class ReconciliationTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, HARBOR_API_KEY="test-only-key"))
+        self.job = Row(id=JOB, name="hack-af-quick-123", organization_id=ORG, is_hosted=True,
+                       config=dict(tasks=[dict(name=PACKAGE, ref="sha256:" + DIGEST)], agents=[dict(name="oracle")]),
+                       state="finished", n_errors=0, finished_at=STAMP, rollouts=Row(n_total=1, n_finished=1))
+        client = self.client = MagicMock()
+        client.__aenter__.return_value = client
+        client.organizations.get_by_name = AsyncMock(return_value=Row(name="zhoubay", id=ORG))
+        client.jobs.get = AsyncMock(return_value=Row(job=self.job))
+        self.rows = client.jobs.list.return_value.__aiter__
+        self.rows.return_value = [self.job]
+        self.sdk = self.enterContext(patch.object(hub, "_sdk", return_value=(Row(_api=client), None, None)))
+
+    def lookup(self, **kwargs):
+        return hub.reconcile(**{"organization": "zhoubay", "request_id": "123", **kwargs})
+
+    def tearDown(self):
+        self.client.jobs.submit.assert_not_called()
+        self.client.jobs.cancel.assert_not_called()
+
+    def test_reconcile_by_receipt_reserves_capacity_until_confirmed_terminal(self):
+        for state in ("running", "queued", "paused", "cancelling"):
+            with patch.object(self.job, "state", state):
+                self.assertEqual(self.lookup(job_id=JOB), "running")
+        with patch.object(self.job, "state", "cancelled"):
+            self.assertEqual(self.lookup(job_id=JOB), "cancelled")
+        with patch.object(self.job, "n_errors", 1):
+            self.assertEqual(self.lookup(job_id=JOB), "failed")
+        self.assertEqual(self.lookup(job_id=JOB), "finished")
+        self.client.jobs.list.assert_not_called()
+
+    def test_lost_receipt_needs_unique_exact_match_and_detail(self):
+        other = Row(name="hack-af-quick-1234")
+        for rows in ([], [other], [self.job, self.job]):
+            self.rows.return_value = rows
+            self.assertEqual(self.lookup(), "unknown")
+        self.client.jobs.get.assert_not_awaited()
+        self.rows.return_value = [other, self.job]
+        self.assertEqual(self.lookup(), "finished")
+        self.client.jobs.list.assert_called_with(organization_id=ORG, name=self.job.name)
+        self.client.jobs.get.assert_awaited_once_with(job_id=JOB)
+        self.client.jobs.get.side_effect = TimeoutError("sensitive")
+        self.assertEqual(self.lookup(), "unknown")
+
+    def test_full_recovery_never_releases_a_quick_grant_or_vice_versa(self):
+        self.assertEqual(self.lookup(tier="full", job_id=JOB), "unknown")
+        self.assertEqual(self.lookup(tier="full"), "unknown")
+        self.client.jobs.list.assert_called_with(organization_id=ORG, name="hack-af-full-123")
+        self.job.name = "hack-af-full-123"
+        self.assertEqual(self.lookup(job_id=JOB), "unknown")
+        self.assertEqual(self.lookup(tier="full", job_id=JOB), "finished")
+        self.assertEqual(self.lookup(tier="full"), "finished")
+
+    def test_unverified_job_does_not_free_capacity(self):
+        for attr, value in (("id", TRIAL), ("name", "hack-af-quick-12"), ("organization_id", TRIAL),
+                            ("is_hosted", False), ("state", "unexpected"), ("finished_at", None)):
+            with self.subTest(attr=attr), patch.object(self.job, attr, value):
+                self.assertEqual(self.lookup(job_id=JOB), "unknown")
+        for row, change in ((self.job.config["tasks"][0], dict(name="other/package")),
+                            (self.job.config["agents"][0], dict(name="other")),
+                            (self.job.config, dict(job_name="hack-af-quick-124"))):
+            with patch.dict(row, change):
+                self.assertEqual(self.lookup(job_id=JOB), "unknown")
+
+    def test_bad_input_fails_closed_before_sdk(self):
+        for change in (dict(job_id="bad"), dict(request_id="0"), dict(organization="other"), dict(tier="other")):
+            self.assertEqual(self.lookup(**change), "unknown")
+        with patch.dict(os.environ, HARBOR_API_KEY=" "):
+            self.assertEqual(self.lookup(), "unknown")
+        self.sdk.assert_not_called()
+        self.assertTrue(hub.QuickHubError("unknown").submission_possible)
+
+    def test_deadlines_and_submission_uncertainty_are_tier_aware(self):
+        args = dict(organization="zhoubay", request_id="123", base=BASE, candidate=HEAD, submission_sha256=DIGEST)
+        with self.assertRaises(hub.QuickHubError) as exc:
+            hub.run(Path("."), tier="other", **args)
+        self.assertFalse(exc.exception.submission_possible)
+
+        async def timeout_after_submit(*params):
+            progress = params[-2]
+            progress.update(stage="receipt", submission_possible=True, job_id=JOB)
+            raise TimeoutError
+
+        for tier, seconds in (("quick", 1500), ("full", 1800)):
+            with self.subTest(tier=tier), patch.object(hub, "_run", side_effect=timeout_after_submit), \
+                    patch.object(hub.asyncio, "timeout", wraps=hub.asyncio.timeout) as limit:
+                with self.assertRaisesRegex(hub.QuickHubError, tier + " check timed out") as exc:
+                    hub.run(Path("."), tier=tier, **args)
+                limit.assert_called_once_with(seconds)
+                self.assertTrue(exc.exception.submission_possible)
+                self.assertEqual(exc.exception.job_id, JOB)
+        self.sdk.assert_not_called()
+
+
+def comparison(limit, digest):
+    dataset, cases = hub.evidence.panel(limit)
+    report = dict(base_commit=BASE, official=False, split="development", seed=42, dataset=dataset,
+                  total_cases=limit, delta=.25, reward=.25)
+    for side, score, sha in (("base", .25, SOURCE), ("candidate", .5, digest)):
+        rows = [dict(id=name, status="ok", score=score) for name, _ in cases]
+        report[side] = dict(submission_sha256=sha, valid_rate=1, mean_tm_fixed=score, cases=rows)
+    return report
+
+
+class FullMetricsTests(unittest.TestCase):
+    def test_cumulative_results_include_failures_and_sign_changes(self):
+        report = comparison(1000, DIGEST)
+        side = report["candidate"]
+        for row in side["cases"][12:100]:
+            row["score"] = 0
+        side["cases"][12]["status"] = "timeout"
+        side["cases"][-1]["score"] = .25
+        mean = (912 * .5 - .25) / 1000
+        side.update(mean_tm_fixed=mean, valid_rate=.999)
+        report.update(delta=mean - .25, reward=0)
+        scores = hub._metrics(report, BASE, SOURCE, DIGEST, 0, "full")
+        self.assertEqual(scores["panels"], [
+            dict(limit=12, base_mean=.25, candidate_mean=.5, delta=.25,
+                 base_valid=12, candidate_valid=12, win=12, tie=0, loss=0),
+            dict(limit=100, base_mean=.25, candidate_mean=.06, delta=.06 - .25,
+                 base_valid=100, candidate_valid=99, win=12, tie=0, loss=88),
+            dict(limit=1000, base_mean=.25, candidate_mean=mean, delta=mean - .25,
+                 base_valid=1000, candidate_valid=999, win=911, tie=1, loss=88),
+        ])
+
+    def test_reject_truncation_wrong_identity_and_unverified_tail(self):
+        report = comparison(1000, DIGEST)
+        side = report["base"]
+        rows = side["cases"]
+        for where, change in [(report, dict(seed=41)), (report, dict(total_cases=12)),
+                              (report, dict(official=True)), (side, dict(cases=rows[:100])),
+                              (side, dict(valid_rate=.999)), (rows[-1], dict(id=rows[0]["id"])),
+                              (rows[-1], dict(score=1)), (rows[-1], dict(status="timeout"))]:
+            with self.subTest(field=list(change)), patch.dict(where, change), self.assertRaises(ValueError):
+                hub._metrics(report, BASE, SOURCE, DIGEST, .25, "full")
+        with self.assertRaises(ValueError):
+            hub._metrics(comparison(12, DIGEST), BASE, SOURCE, DIGEST, .25, "full")
+
+
 @unittest.skipUnless(os.name == "posix", "Linux proposal capture")
 class CloudHubTests(unittest.TestCase):
     def setUp(self):
@@ -55,19 +195,14 @@ class CloudHubTests(unittest.TestCase):
                        n_errors=0, n_retries=0, finished_at=STAMP, rollouts=Row(n_total=1, n_finished=1))
         self.lock = dict(task=dict(name="task", path=PATH, digest="sha256:" + DIGEST, type="local",
                                    version="0.1.0-g" + HEAD))
-        self.result = dict(id=TRIAL, task_name=hub.cloud_task.TASK, config=dict(job_id=JOB, task=dict(path=PATH)),
+        self.result = dict(id=TRIAL, task_name="zhoubay/hack-af-quick", config=dict(job_id=JOB, task=dict(path=PATH)),
                            task_id=dict(path=PATH), finished_at=STAMP, exception_info=None, reward_valid=True,
                            verifier_environment_mode="separate", verifier_result=dict(rewards=dict(reward=.25)))
         self.trial = Row(id=TRIAL, job_id=JOB, state="finished", finished_at=STAMP, retry_ids=[],
                          task=Row(name=PACKAGE, digest=DIGEST), agent=Row(name="oracle"), model=Row(name=None),
                          storage_error=None, error_type=None, artifacts={"archive": "redacted"},
                          lock=deepcopy(self.lock), result=deepcopy(self.result), rewards={"reward": .25})
-        dataset, cases = hub.evidence.panel(12)
-        self.report = dict(base_commit=BASE, official=False, split="development", seed=42, dataset=dataset,
-                           total_cases=12, delta=.25, reward=.25)
-        for side, score, sha in (("base", .25, SOURCE), ("candidate", .5, self.digest)):
-            rows = [dict(id=name, status="ok", score=score) for name, _ in cases]
-            self.report[side] = dict(submission_sha256=sha, valid_rate=1, mean_tm_fixed=score, cases=rows)
+        self.report = comparison(12, self.digest)
         client = self.client = MagicMock()
         client.__aenter__.return_value = client
         client.organizations.get_by_name = AsyncMock(return_value=self.owner)
@@ -126,7 +261,8 @@ class CloudHubTests(unittest.TestCase):
         self.assertNotEqual(self.client.jobs.submit.await_args.kwargs["idempotency_key"], a.kwargs["idempotency_key"])
 
     def test_invalid_request_or_missing_key_fails_before_sdk(self):
-        for change in (dict(request_id="0"), dict(request_id="12\n"), dict(organization="other"),
+        for change in (dict(tier="full"), dict(tier="extended"), dict(request_id="0"),
+                       dict(request_id="12\n"), dict(organization="other"),
                        dict(base=HEAD), dict(candidate="dev"), dict(submission_sha256="e" * 64)):
             self.reject(**change)
         with patch.dict(os.environ, HARBOR_API_KEY=" "):
@@ -135,10 +271,35 @@ class CloudHubTests(unittest.TestCase):
         self.reject()
         self.sdk.assert_not_called()
 
+    def test_full_uses_one_pinned_trial_and_archive(self):
+        (self.task / "task.toml").write_bytes(hub.cloud_task._config(BASE, HEAD, self.digest, "full"))
+        self.reject(tier="full")  # Quick manifest cannot authorize a full trial.
+        (self.task / "environment/base.json").write_text(json.dumps(
+            dict(tier="full", base_commit=BASE, limit=1000, seed=42, submission_sha256=SOURCE)))
+        self.reject(tier="quick")
+        self.sdk.assert_not_called()
+        self.result["task_name"] = "zhoubay/hack-af-full"
+        self.trial.result = deepcopy(self.result)
+        self.report = comparison(1000, self.digest)
+        scores = self.check(tier="full")
+        self.assertEqual(scores["panels"], [
+            dict(limit=n, base_mean=.25, candidate_mean=.5, delta=.25,
+                 base_valid=n, candidate_valid=n, win=n, tie=0, loss=0)
+            for n in (12, 100, 1000)])
+        self.publish.assert_awaited_once()
+        self.client.jobs.submit.assert_awaited_once()
+        self.download.assert_awaited_once()
+        config = self.client.jobs.submit.await_args.kwargs["config"]
+        self.assertEqual(config["job_name"], "hack-af-full-123")
+        self.assertEqual(config["n_attempts"], 1)
+        self.assertEqual(config["retry"], {"max_retries": 0})
+
     def test_wrong_package_prevents_spend(self):
         for attr, value in (("archive_path", "other"), ("visibility", "public"), ("content_hash", "f" * 64)):
-            with patch.object(self.version, attr, value), self.assertRaisesRegex(hub.QuickHubError, "publish"):
+            with patch.object(self.version, attr, value), self.assertRaisesRegex(hub.QuickHubError, "publish") as exc:
                 self.check()
+            self.assertFalse(exc.exception.submission_possible)
+            self.assertIsNone(exc.exception.job_id)
         with patch.dict(self.version.metadata, candidate_commit=BASE):
             self.reject()
         self.packed.pop()
@@ -193,13 +354,17 @@ class CloudHubTests(unittest.TestCase):
 
     def test_polling_deadline_and_errors_are_sanitized(self):
         with patch.object(hub.asyncio, "sleep", side_effect=TimeoutError), patch.object(self.job, "state", "running"):
-            with self.assertRaisesRegex(hub.QuickHubError, "receipt.*timed out.*" + JOB):
+            with self.assertRaisesRegex(hub.QuickHubError, "receipt.*timed out.*" + JOB) as exc:
                 self.check()
+        self.assertTrue(exc.exception.submission_possible)
+        self.assertEqual(exc.exception.job_id, JOB)
         self.client.jobs.submit.assert_awaited_once()
         self.download.assert_not_awaited()
         self.client.jobs.submit.side_effect = RuntimeError("test-only-key")
         with self.assertRaisesRegex(hub.QuickHubError, r"\[job\]") as exc:
             self.check()
+        self.assertTrue(exc.exception.submission_possible)
+        self.assertIsNone(exc.exception.job_id)
         self.assertNotIn("test-only-key", str(exc.exception))
         self.client.jobs.submit.side_effect = None
         self.download.side_effect = ValueError("sensitive download URL")
