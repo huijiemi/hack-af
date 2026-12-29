@@ -4,6 +4,9 @@ The [sync workflow](../.github/workflows/sync-hub.yml) runs in the official
 repository on a push to `dev` or a manual run on `dev`. Every merge changes
 the commit required by the PR publisher, even for documentation changes.
 The Hub tag is `0.1.0-g<full dev commit>`. Historical revisions stay pinned.
+New private research tasks include the [prompt](../improve/prompt.md) and
+[exploration skill](../improve/explore-policy/SKILL.md). Their Full panel
+does not enable sponsored Full requests in [#32](cloud.md#choose-a-panel).
 The practice dataset, practice task and private evaluation data are out of scope.
 Publishing a tag in the [experiment archive](experiment-archive.md) leaves
 this snapshot unchanged. To combine selected commits, use
@@ -31,8 +34,9 @@ must import its output and compare the candidate against current `dev` for promo
 
 The first runner tests the kit and tools, lints the generated task and runs
 the Oracle control in Docker without a publishing key. The control must show
-12 valid identical pairs and zero reward. A fresh runner rebuilds from the
-same commit. Both content hashes must match. The workflow checks the live
+1,000 valid identical pairs on the public development set with seed 42 and
+zero reward. A fresh runner rebuilds from the same commit. Both content
+hashes must match. The workflow checks the live
 `dev` tip immediately before invoking the private publisher. A later push
 queues a separate run. No PR event or fork can publish through this workflow.
 

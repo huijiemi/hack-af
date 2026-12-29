@@ -61,27 +61,71 @@ class ReleaseTests(unittest.TestCase):
     def test_history_only_publishes_dev_reports(self):
         reports = ["history.html", "history.json", "history.md", "leaderboard.json", "leaderboard.md",
                    "contributors.html", "contributors.json"]
-        source, _, checkouts = self.check_workflow(
-            workflow("history.yml").split("\n  deploy:")[0], ["contents: read"],
-            ["build/history/" + f for f in reports], 1, ["actions/upload-pages-artifact"])
+        source = workflow("history.yml")
+        current = block(source, "current:")
+        self.assertIn("github.ref == 'refs/heads/dev' && github.ref_protected", current)
+        self.assertIn("github.repository == 'zhoubay/hack-af'", current)
+        self.assertIn("git/ref/heads/dev", current)
+        self.assertIn("queue: max", source.split("jobs:")[0])
+        job = block(source, "history:")
+        self.assertIn("needs.current.outputs.tip == github.sha", job)
+        self.assertCountEqual(block(job, "permissions:").splitlines(),
+                              ["contents: read", "actions: read", "pull-requests: read"])
+        self.assertCountEqual(block(job, "path: |").splitlines(), ["build/history/" + f for f in reports])
+        pins = re.findall(r"uses: (\S+)", job)
+        self.assertCountEqual([pin.split("@")[0] for pin in pins],
+                              ["actions/checkout", "actions/upload-artifact", "actions/upload-artifact",
+                               "actions/upload-pages-artifact"])
+        for pin in pins:
+            self.assertRegex(pin, r"@[a-f0-9]{40}$")
+        self.assertEqual(job.count("if-no-files-found: error"), 2)
+        self.assertIn('tools/actions_history.py --bundle "$RUNNER_TEMP/pairs.json"', job)
+        self.assertIn("path: ${{ runner.temp }}/pairs.json", job)
+        self.assertIn("digest: ${{ steps.build.outputs.digest }}", job)
+        name = "hack-af-pairs-${{ github.run_id }}-${{ github.run_attempt }}"
+        self.assertIn("bundle: " + name, job)
+        self.assertIn("name: " + name, job)
         self.assertIn("bin/hack-af attempts check --branch origin/dev", source)
         self.assertRegex(block(source, "push:"), r"(?m)^branches: *\[dev\] *$")
-        self.assertRegex(block(source, "history:"), r"(?m)^if: +github\.ref *== *'refs/heads/dev' *$")
-        self.assertRegex(checkouts[0], r"(?m)^ *fetch-depth: +0 *$")
-        self.assertNotRegex(checkouts[0], r"(?m)^ *ref:")
+        self.assertIn("fetch-depth: 0", job)
+        self.assertIn("persist-credentials: false", job)
+        self.assertNotRegex(job, r"(?m)^ *ref:")
         self.assertIn('mkdir "$RUNNER_TEMP/standings"', source)
         self.assertIn('GH_TOKEN: ${{ github.token }}', source)
         self.assertIn('tools/leaderboard_page.py build/history/leaderboard.json --github > '
                       '"$RUNNER_TEMP/standings/index.html"', source)
         self.assertIn("path: ${{ runner.temp }}/standings", source)
 
+    def test_only_the_conditional_archive_job_can_write_receipts(self):
+        source = workflow("history.yml")
+        archive = block(source, "archive:")
+        self.assertEqual(source.count("contents: write"), 1)
+        self.assertCountEqual(block(archive, "permissions:").splitlines(), ["contents: write", "actions: read"])
+        self.assertIn("needs: history", archive)
+        self.assertIn("github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev'", archive)
+        self.assertIn("github.ref_protected && needs.history.outputs.digest != ''", archive)
+        self.assertIn("EXPECTED_DIGEST: ${{ needs.history.outputs.digest }}", archive)
+        self.assertIn("persist-credentials: false", archive)
+        self.assertIn("fetch-depth: 0", archive)
+        self.assertNotRegex(archive, r"(?m)^ *ref:")
+        checkout, = re.findall(r"uses: (\S+)", archive)
+        self.assertRegex(checkout, r"^actions/checkout@[a-f0-9]{40}$")
+        self.assertIn('gh run download "$GITHUB_RUN_ID"', archive)
+        self.assertIn("BUNDLE: ${{ needs.history.outputs.bundle }}", archive)
+        self.assertIn('-n "$BUNDLE"', archive)
+        self.assertNotIn("GITHUB_RUN_ATTEMPT", archive)
+        self.assertIn('tools/publish_promotions.py "$RUNNER_TEMP/archive/pairs.json"', archive)
+        self.assertNotRegex(source, r"secrets\.|pull-requests: write|git push|gh pr create")
+
     def test_pages_deploys_only_the_current_protected_dev_without_checkout(self):
         source = workflow("history.yml")
         self.assertNotIn("pull_request", source)
         deploy = block(source, "deploy:")
-        self.assertIn("needs: history", deploy)
-        self.assertIn("if: github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev' "
-                      "&& github.ref_protected", deploy)
+        self.assertIn("needs: [history, archive]", deploy)
+        self.assertIn("!cancelled() && github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev'", deploy)
+        self.assertIn("github.ref_protected && needs.history.result == 'success'", deploy)
+        self.assertIn("needs.archive.result == 'success'", deploy)
+        self.assertIn("needs.archive.result == 'skipped' && needs.history.outputs.digest == ''", deploy)
         self.assertCountEqual(block(deploy, "permissions:").splitlines(),
                               ["contents: read", "pages: write", "id-token: write"])
         self.assertIn("name: github-pages", block(deploy, "environment:"))

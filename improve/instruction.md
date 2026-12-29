@@ -5,6 +5,8 @@ Contribute one complete, explainable predictor commit. The comparison baseline i
 or replace the algorithm. Test a hypothesis, including negative results.
 Do not memorize examples or tune against case IDs.
 
+@EXPLORATION@
+
 ## Workspace
 
 Work in `/app/repo`. It includes a starting predictor, optional catalog and selected
@@ -25,12 +27,11 @@ credentials, publishing and private evaluation to the organizer.
    hidden inputs, network access and evaluator changes. Document table
    sources, methods and hashes. Keep the submission under 1 MiB, 256 entries
    and eight levels. Include only Python, JSON and the root RULES.md file.
-4. Run `python /opt/af/feedback.py --limit 3` for a quick check. Run
-   `python /opt/af/feedback.py > /tmp/comparison.json` for the same @LIMIT@
-   public cases used by the verifier. Both commands run the baseline and
-   current code. The 1,000 public examples in `/data/dev` can support wider
-   checks. Compare the change with a version that disables it. Report
-   regressions and uncertainty honestly. Use `python -B` to avoid bytecode.
+4. Run `python -B /opt/af/feedback.py > /tmp/comparison.json` on the pinned
+   `@TIER@` panel of @LIMIT@ public cases, seed 42. The verifier uses this same
+   panel. Each call runs both predictors. Use a fresh file per variant and
+   summarize it locally. Do not override the limit. If time runs out,
+   report the missing measurement. Use `python -B` to avoid bytecode.
 
 ## Review prior experiments
 
