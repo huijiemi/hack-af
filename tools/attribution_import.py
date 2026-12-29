@@ -45,7 +45,8 @@ def _prepare(repo, client, line, pr, comments, records, ledger):
     prior = line[:line.index(merge)]
     base = prior[-1]
     tree = _git(repo, "rev-parse", merge + "^{tree}").decode().strip()
-    reviewed_pr = dict(pr, base=dict(pr["base"], sha=base), attribution_tree=tree)
+    reviewed_pr = dict(pr, base=dict(pr["base"], sha=base), attribution_tree=tree,
+                       attribution_patch=gate.integration_patch(repo, base, merge))
     datetime.strptime(pr["merged_at"], "%Y-%m-%dT%H:%M:%SZ")
     require(type(comments) is list and len(comments) == pr["comments"]
             and len({number(c["id"]) for c in comments}) == len(comments), "Incomplete PR discussion")

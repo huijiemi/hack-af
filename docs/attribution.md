@@ -51,11 +51,21 @@ python3 -IB tools/attribution_review.py \
 ```
 
 The raw scanner finds both records. The PR check excludes a submitter's own
-exact request only after verifying the account and head. In an offline PR
+exact request only after verifying the account and either the head or the
+complete patch digest. In an offline PR
 replay with no citation it requested review of **Q8184537485** alone.
 Both changes removed the same [line in secondary()](https://github.com/zhoubay/hack-af/blob/a897363379dd0e47a2a99fcce0692045318a0fe4/submission/predict.py#L35)
 in rule R001. Check the cap of 25 and penalty after 15 residues. Matching
 scores alone cannot establish this relationship.
+
+The live [PR #42](https://github.com/zhoubay/hack-af/pull/42) already cited
+the earlier work. To simulate an omission, the read-only replay hid the PR
+description. The proposed merge `df0d88a9a3942f7dc9a4050f848bfa2b44e4b33f`
+had a different head after the author synced dev, with the same complete
+patch as Q8184754718. That self-match should drop out. The unrelated
+[PR #53](https://github.com/zhoubay/hack-af/pull/53) at proposed merge
+`c325e7b2cdc76b0d9ebd504cdd7cd065c4b44a86` had no hits against these two
+records. Test merge SHAs can change when a PR is updated.
 
 The remainder of the replay used temporary PRs, owner comments, permission
 and a fictional Full registration. Public credit stayed pending without a

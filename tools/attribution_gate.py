@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from tools import (attempts, attribution_review, cloud_queue, cloud_quota, experiment_archive,
-                   improve_publish, open_credit, quick_experiments)
+from tools import (attempts, attribution_review, cloud_queue, cloud_quota, cloud_task, experiment_archive,
+                   improve_publish, improve_review, open_credit, quick_experiments)
 from tools.attempts import number, require
 from tools.cloud_client import PROJECT
 from tools.improve_contract import _oid
@@ -28,11 +28,26 @@ COMMAND = "/hack-af attribution"
 KINDS = (*open_credit.ADOPTION, "independent", "unrelated")
 
 
+def integration_patch(repo, base, merge):
+    """A dev sync can change the head without changing a single byte of the Quick patch."""
+    try:
+        cloud_task.validate(repo, base, merge)
+    except ValueError:
+        # Outside the bounded Quick file scope. Keep all cross-version matches for review.
+        return None
+    return sha256(improve_review.patch_bytes(repo, base, merge)).hexdigest()
+
+
+def _same_submission(pr, row):
+    return (row["candidate_commit"] == pr["head"]["sha"] or
+            row["patch_sha256"] == pr.get("attribution_patch"))
+
+
 def identify_own(client, pr, records):
-    """Resolve a withheld account only for the exact PR head. Never persist it or print names."""
+    """Resolve a withheld account only for an exact head or patch. Never store or print names."""
     result = []
     for row in records:
-        if row["candidate_commit"] == pr["head"]["sha"] and not row["author_id"]:
+        if _same_submission(pr, row) and not row["author_id"]:
             cid = int(row["id"][1:])
             request = client.api(f"{API}/issues/comments/{cid}")
             require(request["id"] == cid and request["issue_url"] == "https://api.github.com/" + cloud_queue.THREAD
@@ -112,7 +127,7 @@ def evaluate(pr, comments, records, matches, owner_id):
         if row is None:
             pending.append(f"{qid} needs a verified Quick record. Check the ID or request an import.")
             continue
-        if row["candidate_commit"] == head and (row["author_id"] or row.get("requester_id")) == pr["user"]["id"]:
+        if _same_submission(pr, row) and (row["author_id"] or row.get("requester_id")) == pr["user"]["id"]:
             continue
         bindings[qid] = _binding(pr, row, lines)
         decision = _decision(comments, pr, owner_id, qid, bindings[qid])
@@ -233,6 +248,7 @@ def _inspect(work, pr, records):
     trees = [_git(work, "rev-parse", oid + ":submission") for oid in (base, merge)]
     if trees[0] == trees[1]:
         return None
+    pr["attribution_patch"] = integration_patch(work, base, merge)
     return attribution_review.matches(work, base, merge, records)
 
 

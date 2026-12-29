@@ -82,6 +82,19 @@ class Policy(unittest.TestCase):
             self.assertEqual(outcome["awaiting_consent"], [Q])
         self.assertEqual(self.check(self.comment)["awaiting_consent"], [])
 
+    def test_synced_head_exemption_requires_verified_author_and_exact_patch(self):
+        self.pr.update(body="Attribution: independent", attribution_patch=self.row["patch_sha256"])
+        self.assertFalse(self.check()["ready"])  # Same patch by another account.
+        self.row.update(author_id=None)
+        request = dict(id=int(Q[1:]), body="quick", created_at=TIMESTAMP, updated_at=TIMESTAMP, user=AUTHOR,
+                       issue_url="https://api.github.com/" + gate.cloud_queue.THREAD)
+        self.row.update(request_sha256=gate.cloud_queue.fingerprint(request))
+        with patch.object(FakeGitHub, "api", return_value=request):
+            self.row, = gate.identify_own(FakeGitHub(), self.pr, [self.row])
+        self.assertTrue(self.check()["ready"])
+        self.pr["attribution_patch"] = "a" * 64
+        self.assertFalse(self.check()["ready"])
+
     def test_own_quick_exemption_requires_same_author_and_head(self):
         self.pr["body"] = "Attribution: independent"
         self.row["author_id"] = AUTHOR["id"]
@@ -219,6 +232,8 @@ class GitObjectTests(unittest.TestCase):
                 work.mkdir()
                 self.assertEqual(gate._inspect(work, pr, []), {})
                 self.assertEqual(pr["attribution_tree"], tree)
+                self.assertEqual(pr["attribution_patch"],
+                                 gate.sha256(gate.improve_review.patch_bytes(repo, base, head)).hexdigest())
                 self.assertFalse((work / "submission").exists())
                 pr["head"]["sha"] = "e" * 40
                 with self.assertRaisesRegex(ValueError, "parents"):
