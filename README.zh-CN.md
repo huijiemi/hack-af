@@ -15,7 +15,7 @@
 在有仓库访问权限的 Codex 等编程助手中发送一句即可。可从空目录开始，也可使用已有的可信完整克隆。无需全局安装技能。
 
 **Windows 用户** 可以直接在 PowerShell 运行 `.\bin\hack-af.cmd contribute plan --level auto`。
-原生 Windows 支持选题、历史查询和中文审查草稿校验，完整实验仍需 Linux amd64。
+原生 Windows 支持选题、用 `.\bin\hack-af.cmd experiments list` 查询归档、取回历史提交和校验中文审查草稿，完整实验仍需 Linux amd64。
 见 [Windows 快速开始](docs/windows.md#中文)。
 
 **推荐 · 一句话接力实验**
@@ -45,7 +45,7 @@ bin/hack-af improve --from-commit "$A" --from-commit "$B" --reference-commit "$C
 | --- | --- | --- |
 | 1 · 阅读审查 | 5–15 分钟 | 一条可核查的观察或问题，带永久行链接 |
 | 2 · 本地实验 | 15–60 分钟 | 使用完整克隆、Linux amd64、Python、Docker Compose 和 Harbor 进行小规模复现或实验 |
-| 3 · 规则投稿 | 1 小时以上 | 在实验环境上增加独立复测与投稿预检，向 dev 提交达标 PR |
+| 3 · 预测器投稿 | 1 小时以上 | 在实验环境上增加独立复测与投稿预检，向 dev 提交达标 PR |
 
 以上是计划时间，首次准备和复测耗时另计。只有浏览器、限时不超过 15 分钟或缺少实验工具时，Agent 优先安排 Level 1。若指定必须实验或只接受 PR，缺少条件时会说明阻碍，不改发评论。
 

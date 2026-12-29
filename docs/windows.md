@@ -31,9 +31,13 @@ Use `brief --online` only with authorized GitHub read access.
 
 Windows supports reviewed tasks, attempts, historical experiment notes, contributors and
 an optional read-only quota check with a signed-in native `codex.exe`.
-The `history --experiments` command reads curated notes. Use the
-[commit archive](experiment-archive.md) on a trusted Linux host to select
-complete archived predictors for a new trial.
+The `history --experiments` command reads curated notes. For complete commits,
+use the [commit archive](experiment-archive.md) with a trusted host token
+(`GH_TOKEN` or `GITHUB_TOKEN`) and a full clone with official dev up to date.
+Run `.\bin\hack-af.cmd experiments list` and then
+`.\bin\hack-af.cmd experiments fetch $ID` with a returned ID. The verified
+objects stay in Git without changing the working tree. Treat the sources as
+untrusted. Pass the same ID on the Linux host when starting a trial.
 Host quota feeds, rule and commit audits, Docker trials, session control
 and automatic PRs use [Linux amd64](improve.md), including WSL2.
 Run those commands inside Linux with its own complete checkout and tools.
@@ -53,7 +57,11 @@ dev 提交的永久链接。用 UTF-8 保存草稿后，以 `attempts preview T0
 后，先检查是否已有重复结论，再通过 GitHub 提交一次。
 
 支持查询已审核的任务、研究记录、实验摘要和贡献者。`history --experiments` 读取已审核的历史摘要。
-新实验选用完整历史提交时，在可信 Linux 主机上使用[提交归档](experiment-archive.md#中文说明)。
+要查阅[完整的归档提交](experiment-archive.md#中文说明)，请在可信主机使用已配置的
+`GH_TOKEN` 或 `GITHUB_TOKEN`，先获取官方最新 `dev`。用
+`.\bin\hack-af.cmd experiments list` 查询，再用
+`.\bin\hack-af.cmd experiments fetch $ID` 取回选中的实验。此操作不改变工作树。
+在 Linux 主机发起实验时可以直接指定同一个 ID。
 可选的 Codex 额度检查需要已登录的原生
 `codex.exe`。宿主额度文件、规则和提交审计、本地实验、会话管理及自动 PR 需要
 [Linux amd64 环境](improve.zh-CN.md)，可以在已配置的 WSL2 中使用独立的完整克隆。

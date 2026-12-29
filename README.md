@@ -22,7 +22,8 @@ repository's own `dev` branch. See the [branch policy](docs/branch-policy.md).
 Use a coding agent with repository access. No global skill installation is required.
 
 On Windows, run `.\bin\hack-af.cmd contribute plan --level auto` in PowerShell.
-Native Windows supports Level 1 reviews. See the [Windows guide](docs/windows.md)
+Native Windows supports Level 1 reviews and `.\bin\hack-af.cmd experiments list`.
+See the [Windows guide](docs/windows.md)
 for draft validation, research history and the Linux experiment requirements.
 
 **Recommended · Continue an experiment**
