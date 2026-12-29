@@ -1,7 +1,10 @@
 """Rank the validated, integrated evaluations produced by tools.history.build."""
 from __future__ import annotations
 
-from tools import record_board, tiers
+import re
+
+from tools import open_credit, record_board, tiers
+from tools.cloud_client import PROJECT, SPONSOR_ISSUE
 
 
 TIE_TOLERANCE = 1e-12
@@ -30,6 +33,15 @@ def _rank(panel):
 def build(history):
     """Keep every validated receipt on its own panel, including failed predictions."""
     versions = history["versions"]
+    # Decorate only the existing promotion and its matching panel row. A Quick
+    # experiment is never a measurement here, even if the scores happen to match.
+    promotions = [dict(row) for row in history.get("promotions", [])]
+    credits = open_credit.attributions(history) if promotions else {}
+    promoted = {}
+    for row in promotions:
+        if row["commit"] in credits:
+            row["attribution"] = credits[row["commit"]]
+            promoted[row["commit"], row["panel"]] = row["attribution"]
     boards = {name: {"tier": name, "total_cases": count, "panels": []}
               for name, count in tiers.SIZES.items()}
     panels = {}
@@ -41,7 +53,7 @@ def build(history):
                 panel = {"panel": name, "settings": history["panels"][name]["settings"], "rows": []}
                 boards[result["tier"]]["panels"].append(panel)
                 panels[name] = panel
-            panels[name]["rows"].append({
+            entry = {
                 "rank": None, "version_index": index, "commit": version["commit"],
                 "contributors": version["contributors"], "prs": version["prs"],
                 "score": result["score"], "valid_rate": result["valid_rate"],
@@ -49,14 +61,39 @@ def build(history):
                 "kind": result["kind"], "measured_commit": result["measured_commit"],
                 "submission_sha256": version["submission_sha256"],
                 "receipt_sha256": result["receipt_sha256"],
-            })
+            }
+            if result["tier"] == "full" and (version["commit"], name) in promoted:
+                entry["attribution"] = promoted[version["commit"], name]
+            panels[name]["rows"].append(entry)
     for panel in panels.values():
         _rank(panel)
     return {"format": 1, "tip": versions[-1]["commit"] if versions else None,
             "revision_count": len(versions),
             "measured_count": sum(bool(row["evaluations"]) for row in versions),
-            "tiers": list(boards.values()), "record_board": record_board.build(history),
-            "promotions": history.get("promotions", [])}
+            "tiers": list(boards.values()), "record_board": record_board.build(dict(history, promotions=promotions)),
+            "promotions": promotions}
+
+
+def reviewed_roles(row):
+    """Share role labels and fixed-host experiment URLs between both renderers."""
+    if credit := row.get("attribution"):
+        for method in credit["methods"]:
+            quick = method["quick"]
+            if re.fullmatch(r"Q[1-9][0-9]{0,18}", quick):
+                yield "Method source", method, f"https://github.com/{PROJECT}/issues/{SPONSOR_ISSUE}#issuecomment-{quick[1:]}"
+        yield "Implementation", credit["implementation"], None
+
+
+def _people(row, escape_cell):
+    lines, credited = [], set()
+    for role, person, url in reviewed_roles(row):
+        credited.add(person["contributor"].casefold())
+        link = f" ([{person['quick']}]({url}))" if url else ""
+        lines.append(f"**{role}** {escape_cell(person['contributor'])} · {escape_cell(person['reason'])}{link}")
+    others = [name for name in row.get("contributors", []) if name.lstrip("@").casefold() not in credited]
+    if others:
+        lines.append(("**Other contributors** " if lines else "") + escape_cell(", ".join(others)))
+    return "<br>".join(lines) or "—"
 
 
 def markdown(board, escape_cell):
@@ -66,11 +103,11 @@ def markdown(board, escape_cell):
         lines += ["## Full promotions · newest first", "",
                   "Each gain compares two fully valid sets of predictions from one 1,000-case run. "
                   "Rankings remain separate for each configuration.", "",
-                  "| PR | Revision | Base | Candidate | Paired gain | Run |",
-                  "| --- | --- | ---: | ---: | ---: | --- |"]
+                  "| PR | Revision | Base | Candidate | Paired gain | Run | Reviewed roles |",
+                  "| --- | --- | ---: | ---: | ---: | --- | --- |"]
         for row in reversed(board["promotions"]):
             lines.append(f"| #{row['prs'][0]} | {row['commit'][:12]} | {row['base_score']:.7f} | "
-                         f"{row['score']:.7f} | {row['delta']:+.7f} | {row['run']} |")
+                         f"{row['score']:.7f} | {row['delta']:+.7f} | {row['run']} | {_people(row, escape_cell)} |")
         lines.append("")
     lines += [
         record_board.markdown(board["record_board"], escape_cell), "",
@@ -99,7 +136,7 @@ def markdown(board, escape_cell):
             ])
             for row in panel["rows"]:
                 rank = row["rank"] if row["rank"] is not None else "Unranked"
-                people = escape_cell(", ".join(row["contributors"])) or "—"
+                people = _people(row, escape_cell)
                 prs = ", ".join(f"`#{pr}`" for pr in row["prs"]) or "—"
                 revision = f"[`{row['commit'][:12]}`](history.html#v{row['version_index']})"
                 lines.append(f"| {rank} | {revision} | {row['score']:.6f} | "

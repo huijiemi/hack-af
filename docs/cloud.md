@@ -29,6 +29,13 @@ development cases in ID order and seed 42. The three full rows overlap.
 Each reports mean fixed TM-scores, candidate minus dev, valid counts and
 wins/ties/losses. The sign can change as more cases are included.
 
+For Quick, the project may keep the request metadata, code change fingerprints
+and verified case scores to help reviewers find earlier work. Two choices are
+off by default. Add `--public-credit` to permit public attribution or
+`--archive-code` to permit permanent storage of the full patch. Use the same
+flags on `harbor plan` and `harbor submit`. You can [record or change either
+choice for an earlier request](../records/quick-experiments/README.md).
+
 ## Check availability before sharing
 
 `bin/hack-af contribute plan --level auto --budget 30m` prefers a working local
@@ -131,8 +138,10 @@ access to your agent subscription.
 When authorized, open a regular predictor PR against dev. Link the Harbor result
 and explain the change. [GitHub Actions](../.github/workflows/compare.yml) tests
 the proposed merge against its base on 1,000 cases. Both must be fully valid
-and the candidate mean must improve. Both tiers are advisory and do not count towards
-the leaderboard, archive, blind evaluation or automatic promotion. No local
+and the candidate mean must improve. Harbor results are advisory. They supply
+no leaderboard score, blind result, automatic promotion or experiment tag.
+A [reviewed Quick source](collaboration.md#quick-attribution) can receive
+method credit on a later Full promotion without its own PR. No local
 `improve --auto-pr` step is needed for this route.
 
 ## Maintainers
@@ -300,6 +309,11 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
 不要推送或发申请。请用最新 dev 读取自动公告，并检查 GitHub 访问权限和[刷新任务](#维护者刷新公开额度)。
 每日额度在 UTC 零点重置。恢复时需更新 dev 并重新预览。
 
+快评可保留请求信息、代码改动指纹及经核验的逐例分数，用于追溯方法来源。
+公开署名与永久保存完整代码补丁分别授权，默认均关闭。可在 `harbor plan` 和
+`harbor submit` 中使用相同的 `--public-credit` 或 `--archive-code` 选项，也可同时使用。
+已有请求可在 [#32 补充或变更授权](../records/quick-experiments/README.md#choose-permissions)，无需重新评测。
+
 1. 从最新的官方 `dev` 新建工作分支。修改 `submission/`，在 `RULES.md` 说明依据。
    检查全部改动和 Git 署名，确认没有密钥或私人资料后提交。只评已提交的 HEAD。
 2. 在 Windows 运行 `.\bin\hack-af.cmd harbor plan`。在 macOS 或 Linux 上用
@@ -335,7 +349,8 @@ Harbor 任务中，由独立验证器评测。你的 Agent 留在本机，使用
 
 想合入时向 `dev` 发普通 PR。GitHub Actions 独立比较最新基线和拟合并版本的
 1,000 条结果。双方必须全部有效，候选均分严格提高。两档 Harbor 结果只供参考，
-均不计入排行榜、归档、盲评或自动晋级。
+均不产生榜单成绩、实验标签、盲评分数或自动晋级。若后续版本采用了快评方法，
+原作者经[审核](collaboration.md#中文)后可在该版本的 Full 成绩下署名，无需另提 PR。
 
 ### 维护者刷新公开额度
 

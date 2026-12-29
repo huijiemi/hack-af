@@ -92,6 +92,31 @@ class WorkerTests(unittest.TestCase):
         self.phase("reply")
         self.assertEqual(self.queue.status.call_args.args[1], "failed")
 
+    def test_valid_quick_reply_adds_only_public_evidence_and_survives_missing_patch(self):
+        from tools import quick_experiments
+        self.item.digest = "d" * 64
+        result = dict(SCORE, candidate_valid=12, win=12, loss=0, tie=0, scores=[[.25, .375]] * 12)
+        self.submit.return_value = result
+        self.phase("prepare")
+        self.phase("evaluate")
+        with patch.object(quick_experiments.improve_review, "patch_bytes", return_value=b"sensitive"), \
+                patch.object(quick_experiments, "capture", return_value="\n<!-- evidence -->"):
+            self.phase("reply")
+        self.assertIn("quick_evidence=true", self.output.read_text())
+        body = self.queue.status.call_args.args[2]
+        self.assertIn(quick_experiments.MARK + f"{RUN} {self.item.digest} ", body)
+        self.queue.tickets[CID] = self.item
+        self.output.write_text("")
+        with patch.object(quick_experiments.improve_review, "patch_bytes", return_value=b"sensitive"), \
+                patch.object(quick_experiments, "capture", side_effect=ValueError):
+            self.phase("reply")
+        self.assertIn(quick_experiments.MARK, self.queue.status.call_args.args[2])
+        self.assertEqual(self.output.read_text(), "")
+        self.queue.tickets[CID] = self.item
+        with patch.object(quick_experiments.improve_review, "patch_bytes", side_effect=ValueError):
+            self.phase("reply")
+        self.queue.status.assert_called_with(CID, *flow.summary(result, BASE, HEAD))
+
     def test_stale_after_staging_declines_before_grant(self):
         self.candidate.side_effect = [self.candidate.return_value, flow.Declined("The candidate or dev moved.")]
         self.phase("prepare")

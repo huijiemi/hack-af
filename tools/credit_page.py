@@ -68,7 +68,7 @@ def _node(work, ref, author):
     kind = ref["kind"]
     labels = {"context": "Context only", "uses": "Use", "replicates": "Replication",
               "explains": "Explanation", "challenges": "Challenge", "rewrites": "Reimplementation",
-              "replaces": "Replacement", "compares": "Comparison"}
+              "improves": "Improvement", "replaces": "Replacement", "compares": "Comparison"}
     label = labels.get(kind, kind)
     if author == work["author_id"]:
         label += " · Same author"
@@ -104,7 +104,10 @@ def _graph(work, by_id, children):
         oid = _text(work["candidate_commit"])
         evidence.append(f'<a href="{_REPO}/commit/{oid}">Version {oid[:12]}</a>')
         for source in work["sources"]:
-            if "experiment" in source:
+            if "quick" in source:
+                cid = int(source["quick"][1:])
+                evidence.append(f'<a href="{_REPO}/issues/32#issuecomment-{cid}">Quick Q{cid}</a>')
+            elif "experiment" in source:
                 evidence.append("<code>Measurement " + _text(source["experiment"]) + "</code>")
             elif source["pr"] != work["pr"]:
                 evidence.append(_pr(source["pr"]))

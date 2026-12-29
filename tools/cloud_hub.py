@@ -235,8 +235,10 @@ def _metrics(report, base, baseline, submission, reward, tier):
                    delta=g["delta"], base_valid=g["base_valid"], candidate_valid=g["candidate_valid"],
                    win=g["wins"], tie=g["ties"], loss=g["losses"]) for g in groups]
     if tier == "quick":
-        # Preserve the single-panel API for existing quick consumers.
-        return {k: v for k, v in panels[0].items() if k != "limit"}
+        quick = {k: v for k, v in panels[0].items() if k != "limit"}
+        if quick["base_valid"] == quick["candidate_valid"] == limit:
+            quick["scores"] = [[p["base_score"], p["candidate_score"]] for p in pairs]
+        return quick
     return {"panels": panels}
 
 

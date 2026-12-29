@@ -1,0 +1,29 @@
+{
+  "archive_code": false,
+  "author_id": null,
+  "base_commit": "a897363379dd0e47a2a99fcce0692045318a0fe4",
+  "candidate_commit": "3f0ad86eb5eccfc4a9032b70e528dab105ec7d82",
+  "cases": null,
+  "consent": 8184537485,
+  "contributor": null,
+  "created_at": "2026-12-29T11:51:38Z",
+  "dataset": null,
+  "fingerprints": [
+    "1a70fa7a4c870f0e820e54a4ab326ff17fecc03a414cb3b4903ac0e6f2d51e68",
+    "39040f8b71a5ff274f53a1a3f28bbb6d3060e1bed8a457f250a4c3db79a298c9",
+    "abcecb8daa3df855f53e3e15c21f58c4f5025aaa3eac3c92b24cfa4246ede4b8"
+  ],
+  "hypothesis": null,
+  "hypothesis_source": null,
+  "id": "Q8184537485",
+  "patch_sha256": "62b865b7aff86c1ce16bb5a28ad594dd64790c52301128c0818f8aba28af5a55",
+  "public_credit": false,
+  "repo": null,
+  "request_sha256": "341f7b7528321fc9ad694294dac22f9473ce36cbb4f0571b43a417861428dbaf",
+  "result": 8184614102,
+  "result_sha256": "99812d5dde58892786a350b198546fada75547dac8401f931da8381567050ee5",
+  "run": null,
+  "seed": 42,
+  "snapshot": null,
+  "tier": "quick"
+}

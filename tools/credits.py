@@ -121,10 +121,10 @@ def build(commits=None, *, rows=None, check=False):
         rows = attempts.reviewed()
     reviews = credit_review.reviewed(rows, check_files=check)
     works = _works(rows, reviews, pr_credit.reviewed(rows, check_files=check))
-    open_credit.project(works, check)
+    line = set(commits) if commits is not None else None
+    open_credit.project(works, check, line)
     edges = {key: [r["attempt_id"] for r in w["references"]] for key, w in works.items()}
     visible = {}
-    line = set(commits) if commits is not None else None
     for key in TopologicalSorter(edges).static_order():
         work = works[key]
         if line is not None and (work["base_commit"] not in line

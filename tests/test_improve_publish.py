@@ -15,6 +15,26 @@ from tools import trial_links as links
 UPSTREAM = "owner/hack-af"
 
 
+class CommentTransportTests(unittest.TestCase):
+    def test_only_update_one_comment_body_on_the_project(self):
+        path = "repos/zhoubay/hack-af/issues/comments/123"
+        client = object.__new__(publish.GitHub)
+        client._token = "fixture"
+        with patch.object(publish.http.client, "HTTPSConnection") as connection:
+            for url, data, method in (
+                    (path, {"body": "x", "title": "x"}, "PATCH"),
+                    (path, {"body": "x"}, "DELETE"),
+                    (path.replace("zhoubay", "other"), {"body": "x"}, "PATCH"),
+                    (path.replace("issues/comments", "pulls"), {"body": "x"}, "PATCH")):
+                with self.assertRaises(publish.PublishError):
+                    client.api(url, data, method=method)
+            connection.assert_not_called()
+            response = connection.return_value.getresponse.return_value
+            response.status, response.read.return_value = 200, b'{"id":123}'
+            self.assertEqual(client.api(path, {"body": "review"}, method="PATCH"), {"id": 123})
+            self.assertEqual(connection.return_value.request.call_args.args[:2], ("PATCH", "/" + path))
+
+
 class OfflineGitHub:
     def __init__(self, remote, base, login="owner"):
         self.login = login

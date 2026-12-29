@@ -18,6 +18,16 @@ The public profile name falls back to the login. Unmatched Git names, email
 addresses and commit messages stay off the page. If a lookup fails, existing
 credits and PR links remain available. A dash means no public credit or PR.
 
+When a registered Full promotion has a [reviewed adoption](../docs/collaboration.md),
+the same row shows the method source, a link to its original request on
+[#32](https://github.com/zhoubay/hack-af/issues/32), and the implementation
+contributor. Each role includes the reviewer's explanation. Other public
+commit credits remain visible. The optional `attribution` field on the
+promotion and its matching Full panel row in `leaderboard.json` contains
+`methods` and `implementation`. A Quick request adds no leaderboard score,
+gain or Git co-author. Correct the reviewed attribution separately from the
+score receipts and the Git profile overrides below.
+
 For a correction or a historical import, use [leaderboard-profiles.json](leaderboard-profiles.json).
 Key the complete list of public names and logins by the full integrated
 revision ID. Verify the accounts against the original work before merging.
