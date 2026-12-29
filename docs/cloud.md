@@ -67,11 +67,14 @@ bin/hack-af cloud status --request COMMENT_ID --wait
 Use the number after `#issuecomment-` in the request link. If the wait expires,
 check #32 or run status again. The job can continue. Use `--timeout 1800`
 to wait up to 30 minutes. You can read the answer entirely on GitHub.
+With [fair scheduling](cloud-scheduling.md) enabled, `queued` and `running`
+are progress updates. `--wait` continues until `completed`, `declined`, `failed`
+or `cancelled`. Leave the candidate branch unchanged until the comparison starts.
 
 The bot reports the means, signed difference, valid counts and wins/ties/losses
 on the first 12 development cases with seed 42. A negative result is useful.
 A second authorized attempt needs a new candidate commit. Keep the branch
-unchanged until the bot has reserved its slot. If dev changes first, update
+unchanged until the bot starts the comparison. If dev changes first, update
 your branch and preview again. A request shares your GitHub identity, branch,
 commit IDs and summary with repository readers. The pushed branch also exposes
 its contents and author metadata to those with access.
@@ -95,6 +98,10 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
 `improve --auto-pr` step is needed for this route.
 
 ## Maintainers
+
+See [the scheduler rollout](cloud-scheduling.md) for the separate owner workflow
+change, both required concurrency variables, fair queue and timeout recovery.
+The existing serialized workflow stays active until that change.
 
 - [The workflow](../.github/workflows/cloud-quick.yml) accepts new requests
   only in #32 on protected default branch dev in zhoubay/hack-af. By default,
@@ -231,6 +238,10 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
    也可以登录 GitHub CLI 后运行 `cloud submit --confirm`。二选一，每次只发一条。
 5. 等待机器人回复。用 `cloud status --request 评论编号 --wait` 也能查询。
    等待超时后可重复查询，切勿直接重复申请。
+
+启用[公平调度](cloud-scheduling.md#中文)后，`queued` 表示正在排队或校验，
+`running` 表示已开始执行或正在核实 Harbor 状态。启动前不要修改分支。
+`--wait` 会等到完成、拒绝、失败或取消。维护者须另行安装工作流并设置两项并发变量。
 
 仓库读者可以看到你的 GitHub 身份、分支、提交号和分数。项目把候选预测器送到私有
 Harbor 任务，单独核验开发集前 12 条。你的 Agent 留在本机，使用原有订阅。

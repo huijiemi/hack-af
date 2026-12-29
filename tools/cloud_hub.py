@@ -20,6 +20,11 @@ POLL = 10
 class QuickHubError(ValueError):
     """Public diagnostic with only a fixed stage and an optional canonical job UUID."""
 
+    def __init__(self, message, *, submission_possible=True, job_id=None):
+        super().__init__(message)
+        self.submission_possible = submission_possible
+        self.job_id = job_id
+
 
 def _check(ok):
     if not ok:
@@ -77,6 +82,15 @@ async def _publish(publisher, task, owner, key, digest, metadata):
     return result.name
 
 
+def _quick_task(config):
+    task, = config["tasks"]
+    agent, = config["agents"]
+    _check(trial_links.original(config) and not config.get("datasets")
+           and not task.get("git_url") and not task.get("path") and agent["name"] == "oracle"
+           and not any(agent.get(k) for k in ("secrets", "model_name", "import_path", "source")))
+    return task
+
+
 async def _completed(client, job_id, owner_id, package, digest):
     while True:
         job = (await client.jobs.get(job_id=job_id)).job
@@ -85,15 +99,10 @@ async def _completed(client, job_id, owner_id, package, digest):
         if job.state == "finished":
             break
         await asyncio.sleep(POLL)
-    conf = job.config
-    task, = conf["tasks"]
-    agent, = conf["agents"]
+    task = _quick_task(job.config)
     _check(job.finished_at and job.n_errors == job.n_retries == 0
            and job.rollouts.n_total == job.rollouts.n_finished == 1
-           and trial_links.original(conf) and not conf.get("datasets")
-           and task["name"] == package and task["ref"] == "sha256:" + digest
-           and not task.get("git_url") and not task.get("path") and agent["name"] == "oracle"
-           and not any(agent.get(k) for k in ("secrets", "model_name", "import_path", "source")))
+           and task["name"] == package and task["ref"] == "sha256:" + digest)
     trial_id = None
     async for row in client.trials.list(job_id=job_id, page_size="2"):
         _check(trial_id is None and row.job_id == job_id)
@@ -108,6 +117,51 @@ async def _completed(client, job_id, owner_id, package, digest):
            and trial.task.digest in (digest, "sha256:" + digest)
            and trial.agent.name == "oracle" and not trial.model.name)
     return trial
+
+
+async def _reconcile(organization, name, job_id):
+    publisher, _, _ = _sdk()
+    async with publisher._api as client:
+        owner = await client.organizations.get_by_name(name=organization)
+        _check(owner.name == organization and trial_links.identifier(owner.id))
+        if job_id is None:
+            # A lost submit response (or runner) leaves no receipt. Never retry
+            # submission as a lookup. Only one exact match can resolve the slot.
+            async for row in client.jobs.list(organization_id=owner.id, name=name):
+                if row.name == name:
+                    _check(job_id is None and row.organization_id == owner.id and row.is_hosted is True)
+                    job_id = trial_links.identifier(row.id)
+            _check(job_id is not None)
+        job = (await client.jobs.get(job_id=job_id)).job
+        _check(job.id == job_id and job.name == name and job.organization_id == owner.id
+               and job.is_hosted is True and job.config.get("job_name", name) == name)
+        task = _quick_task(job.config)
+        _check(re.fullmatch(re.escape(organization) + r"/[^/]+", task["name"])
+               and re.fullmatch(r"sha256:[0-9a-f]{64}", task["ref"]))
+        if job.state in ("queued", "running", "paused", "cancelling"):
+            return "running"
+        _check(job.finished_at and job.rollouts.n_total == 1)
+        if job.state == "cancelled":
+            return "cancelled"
+        _check(job.state == "finished" and job.rollouts.n_finished == 1)
+        return "failed" if job.n_errors else "finished"
+
+
+def reconcile(*, organization: str, request_id: str, job_id: str | None = None) -> str:
+    """Read job state once, without submitting, retrying or claiming a verified score."""
+    async def lookup():
+        async with asyncio.timeout(60):
+            return await _reconcile(organization, "hack-af-quick-" + request_id, job_id)
+
+    try:
+        _check(organization == "zhoubay" and paired._matches(r"[1-9][0-9]{0,19}", request_id)
+               and os.environ.get("HARBOR_API_KEY", "").strip())
+        if job_id is not None:
+            trial_links.identifier(job_id)
+        return asyncio.run(lookup())
+    except Exception:
+        # An absent, ambiguous or unverifiable job cannot free capacity.
+        return "unknown"
 
 
 def _lock(lock, package, digest, candidate):
@@ -210,6 +264,9 @@ async def _run(task, organization, request_id, base, candidate, submission, prog
                                   tasks=[dict(name=package, ref="sha256:" + digest)],
                                   agents=[dict(name="oracle", secrets=[])], credential_mode="gateway",
                                   n_attempts=1, n_concurrent_trials=1, retry=dict(max_retries=0)))
+        # Once the request may have crossed the network, even a timeout or
+        # malformed receipt requires read-only reconciliation before release.
+        progress["submission_possible"] = True
         submitted = await client.jobs.submit(config=config, organization_id=owner.id,
                                              idempotency_key=str(key), relay_inference=False)
         job_id = progress["job_id"] = trial_links.identifier(submitted.job_id)
@@ -228,11 +285,11 @@ def run(task: Path, *, organization: str, request_id: str, base: str,
     if (organization != "zhoubay" or not paired._matches(r"[1-9][0-9]{0,19}", request_id)
             or not all(improve_contract._oid(x) and x != "0" * 40 for x in (base, candidate))
             or base == candidate or not paired._matches(paired._DIGEST, submission_sha256)):
-        raise QuickHubError("Invalid quick request identity")
+        raise QuickHubError("Invalid quick request identity", submission_possible=False)
     # Publisher resolves the environment first. Never let it fall back to a user's CLI login.
     if not os.environ.get("HARBOR_API_KEY", "").strip():
-        raise QuickHubError("Missing project Harbor credential")
-    progress = {"stage": "preflight"}
+        raise QuickHubError("Missing project Harbor credential", submission_possible=False)
+    progress = {"stage": "preflight", "submission_possible": False}
 
     async def limited():
         async with asyncio.timeout(TIMEOUT):
@@ -246,4 +303,6 @@ def run(task: Path, *, organization: str, request_id: str, base: str,
         problem = "Could not complete and verify the Harbor quick check."
     # Only the canonical job UUID may leave the API error boundary.
     job = " Job " + progress["job_id"] + "." if "job_id" in progress else ""
-    raise QuickHubError(f"[{progress['stage']}] {problem}{job} Check Hub before resubmitting.") from None
+    raise QuickHubError(f"[{progress['stage']}] {problem}{job} Check Hub before resubmitting.",
+                        submission_possible=progress["submission_possible"],
+                        job_id=progress.get("job_id")) from None

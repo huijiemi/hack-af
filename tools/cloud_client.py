@@ -27,6 +27,17 @@ REPO = r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/hack-af"
 SHA = r"[0-9a-f]{40}"
 REQUEST = re.compile(rf"/hack-af quick ({REPO}) ([A-Za-z0-9][A-Za-z0-9._/-]{{0,127}}) ({SHA}) ({SHA})")
 WAIT_TIMEOUT = "Timed out waiting for a result. The request may still be pending."
+PENDING = {"queued", "running"}
+FINAL = {"completed", "declined", "failed", "cancelled"}
+
+
+def status_state(line, tier="quick"):
+    prefix = f"Hack-AF {tier} · "
+    if line.startswith(prefix):
+        state = line[len(prefix):]
+        if state in PENDING or state in FINAL:
+            return state
+    return None
 
 
 def parse_request(body: str) -> tuple[str, str, str, str]:
@@ -223,9 +234,11 @@ def submit(client, issue, body):
     print(f"hack-af cloud status --issue {issue} --request {reply['id']} --wait")
 
 
-def _result(client, issue, request, since):
+def _result(client, issue, request, since, previous=None):
     marker = f"<!-- hack-af-quick:{request} -->"
-    # GitHub sorts issue comments by ascending ID. Filter old discussion on the server.
+    # In ascending comment ID order a queued/running update may be superseded
+    # on a later page. A terminal reply ends the history for this request.
+    latest = None
     for page in range(1, 101):
         query = urlencode({"since": since, "per_page": 100, "page": page})
         rows = client.api(f"{ISSUES}/{issue}/comments?{query}")
@@ -235,18 +248,28 @@ def _result(client, issue, request, since):
             author = row.get("user") or {}
             if (not actions_bot(author)
                     or row.get("issue_url") != f"https://api.github.com/{ISSUES}/{issue}"
+                    or row.get("updated_at") != row.get("created_at")
                     or type(row.get("id")) is not int or row["id"] <= request):
                 continue
             text = (row.get("body") or "").replace("\r\n", "\n")
             first, _, rest = text.partition("\n")
-            state = re.fullmatch(r"Hack-AF quick · (completed|declined|failed)", rest.partition("\n")[0])
+            state = status_state(rest.partition("\n")[0])
             if first == marker and state and len(rest) <= 8192 and all(c.isprintable() or c == "\n" for c in rest):
-                print(rest)
-                print(f"https://github.com/{PROJECT}/issues/{issue}#issuecomment-{row['id']}")
-                return state[1]
-        if len(rows) < 100:
-            return None
-    raise ValueError("Too many comments after this request. Check the issue directly.")
+                # Queue metadata is an HTML comment on GitHub. Keep it out of terminal output too.
+                latest = state, rest.partition("\n<!-- hack-af-")[0], row["id"]
+                if state not in PENDING:
+                    break
+        if len(rows) < 100 or (latest and latest[0] not in PENDING):
+            break
+    else:
+        raise ValueError("Too many comments after this request. Check the issue directly.")
+    if not latest:
+        return None
+    state, text, cid = latest
+    if state != previous:
+        print(text)
+        print(f"https://github.com/{PROJECT}/issues/{issue}#issuecomment-{cid}", flush=True)
+    return state
 
 
 def status(client, args):
@@ -258,16 +281,20 @@ def status(client, args):
     _, branch, _, head = parse_request(original["body"])
     stamp = "%Y-%m-%dT%H:%M:%SZ"
     since = (datetime.strptime(original["created_at"], stamp) - timedelta(seconds=1)).strftime(stamp)
+    previous = None
     while True:
-        result = _result(client, args.issue, args.request, since)
-        if result:
+        result = _result(client, args.issue, args.request, since, previous)
+        if result and result not in PENDING:
             if result == "declined":
                 print(f"Keep {branch} at {head}. Check the reason and refresh dev before a later preview. "
                       "Nothing is queued.")
             return 0 if result == "completed" else 1
         if not args.wait:
-            print("No matching result yet. Check the issue and workflow before submitting again.")
+            if not result:
+                print("No matching result yet. Check the issue and workflow before submitting again.")
             return 0
+        if result:
+            previous = result
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise ValueError(WAIT_TIMEOUT)
@@ -294,7 +321,7 @@ def main(argv=None):
                          help=f"Designated sponsor issue in {PROJECT} (default {SPONSOR_ISSUE})")
         if name == "status":
             sub.add_argument("--request", required=True, type=_number(20), help="Original issue comment ID")
-            sub.add_argument("--wait", action="store_true", help="Poll until the bot replies")
+            sub.add_argument("--wait", action="store_true", help="Poll through queued and running until a final reply")
             sub.add_argument("--timeout", type=_number(5), default=600, help="Wait budget in seconds (default 600)")
         else:
             sub.add_argument("--repo", help="OWNER/hack-af (default origin)")

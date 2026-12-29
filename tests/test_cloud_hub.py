@@ -23,6 +23,71 @@ PATH = "/tmp/hosted-123/task"
 STAMP = "2026-12-29T00:00:00Z"
 
 
+class ReconciliationTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, HARBOR_API_KEY="test-only-key"))
+        self.job = Row(id=JOB, name="hack-af-quick-123", organization_id=ORG, is_hosted=True,
+                       config=dict(tasks=[dict(name=PACKAGE, ref="sha256:" + DIGEST)], agents=[dict(name="oracle")]),
+                       state="finished", n_errors=0, finished_at=STAMP, rollouts=Row(n_total=1, n_finished=1))
+        client = self.client = MagicMock()
+        client.__aenter__.return_value = client
+        client.organizations.get_by_name = AsyncMock(return_value=Row(name="zhoubay", id=ORG))
+        client.jobs.get = AsyncMock(return_value=Row(job=self.job))
+        self.rows = client.jobs.list.return_value.__aiter__
+        self.rows.return_value = [self.job]
+        self.sdk = self.enterContext(patch.object(hub, "_sdk", return_value=(Row(_api=client), None, None)))
+
+    def lookup(self, **kwargs):
+        return hub.reconcile(**{"organization": "zhoubay", "request_id": "123", **kwargs})
+
+    def tearDown(self):
+        self.client.jobs.submit.assert_not_called()
+        self.client.jobs.cancel.assert_not_called()
+
+    def test_reconcile_by_receipt_reserves_capacity_until_confirmed_terminal(self):
+        for state in ("running", "queued", "paused", "cancelling"):
+            with patch.object(self.job, "state", state):
+                self.assertEqual(self.lookup(job_id=JOB), "running")
+        with patch.object(self.job, "state", "cancelled"):
+            self.assertEqual(self.lookup(job_id=JOB), "cancelled")
+        with patch.object(self.job, "n_errors", 1):
+            self.assertEqual(self.lookup(job_id=JOB), "failed")
+        self.assertEqual(self.lookup(job_id=JOB), "finished")
+        self.client.jobs.list.assert_not_called()
+
+    def test_lost_receipt_needs_unique_exact_match_and_detail(self):
+        other = Row(name="hack-af-quick-1234")
+        for rows in ([], [other], [self.job, self.job]):
+            self.rows.return_value = rows
+            self.assertEqual(self.lookup(), "unknown")
+        self.client.jobs.get.assert_not_awaited()
+        self.rows.return_value = [other, self.job]
+        self.assertEqual(self.lookup(), "finished")
+        self.client.jobs.list.assert_called_with(organization_id=ORG, name=self.job.name)
+        self.client.jobs.get.assert_awaited_once_with(job_id=JOB)
+        self.client.jobs.get.side_effect = TimeoutError("sensitive")
+        self.assertEqual(self.lookup(), "unknown")
+
+    def test_unverified_job_does_not_free_capacity(self):
+        for attr, value in (("id", TRIAL), ("name", "hack-af-quick-12"), ("organization_id", TRIAL),
+                            ("is_hosted", False), ("state", "unexpected"), ("finished_at", None)):
+            with self.subTest(attr=attr), patch.object(self.job, attr, value):
+                self.assertEqual(self.lookup(job_id=JOB), "unknown")
+        for row, change in ((self.job.config["tasks"][0], dict(name="other/package")),
+                            (self.job.config["agents"][0], dict(name="other")),
+                            (self.job.config, dict(job_name="hack-af-quick-124"))):
+            with patch.dict(row, change):
+                self.assertEqual(self.lookup(job_id=JOB), "unknown")
+
+    def test_bad_input_fails_closed_before_sdk(self):
+        for change in (dict(job_id="bad"), dict(request_id="0"), dict(organization="other")):
+            self.assertEqual(self.lookup(**change), "unknown")
+        with patch.dict(os.environ, HARBOR_API_KEY=" "):
+            self.assertEqual(self.lookup(), "unknown")
+        self.sdk.assert_not_called()
+        self.assertTrue(hub.QuickHubError("unknown").submission_possible)
+
+
 @unittest.skipUnless(os.name == "posix", "Linux proposal capture")
 class CloudHubTests(unittest.TestCase):
     def setUp(self):
@@ -137,8 +202,10 @@ class CloudHubTests(unittest.TestCase):
 
     def test_wrong_package_prevents_spend(self):
         for attr, value in (("archive_path", "other"), ("visibility", "public"), ("content_hash", "f" * 64)):
-            with patch.object(self.version, attr, value), self.assertRaisesRegex(hub.QuickHubError, "publish"):
+            with patch.object(self.version, attr, value), self.assertRaisesRegex(hub.QuickHubError, "publish") as exc:
                 self.check()
+            self.assertFalse(exc.exception.submission_possible)
+            self.assertIsNone(exc.exception.job_id)
         with patch.dict(self.version.metadata, candidate_commit=BASE):
             self.reject()
         self.packed.pop()
@@ -193,13 +260,17 @@ class CloudHubTests(unittest.TestCase):
 
     def test_polling_deadline_and_errors_are_sanitized(self):
         with patch.object(hub.asyncio, "sleep", side_effect=TimeoutError), patch.object(self.job, "state", "running"):
-            with self.assertRaisesRegex(hub.QuickHubError, "receipt.*timed out.*" + JOB):
+            with self.assertRaisesRegex(hub.QuickHubError, "receipt.*timed out.*" + JOB) as exc:
                 self.check()
+        self.assertTrue(exc.exception.submission_possible)
+        self.assertEqual(exc.exception.job_id, JOB)
         self.client.jobs.submit.assert_awaited_once()
         self.download.assert_not_awaited()
         self.client.jobs.submit.side_effect = RuntimeError("test-only-key")
         with self.assertRaisesRegex(hub.QuickHubError, r"\[job\]") as exc:
             self.check()
+        self.assertTrue(exc.exception.submission_possible)
+        self.assertIsNone(exc.exception.job_id)
         self.assertNotIn("test-only-key", str(exc.exception))
         self.client.jobs.submit.side_effect = None
         self.download.side_effect = ValueError("sensitive download URL")

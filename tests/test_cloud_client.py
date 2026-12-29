@@ -29,8 +29,8 @@ def comment(number=500, body=BODY, user=USER):
             "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
 
 
-def result(state="completed"):
-    return comment(600, f"<!-- hack-af-quick:500 -->\nHack-AF quick · {state}\n12 pairs", BOT)
+def result(state="completed", number=600):
+    return comment(number, f"<!-- hack-af-quick:500 -->\nHack-AF quick · {state}\n12 pairs", BOT)
 
 
 def reference(branch, sha):
@@ -284,21 +284,51 @@ class ClientTests(unittest.TestCase):
                 self.assertEqual(self.run_cli(*STATUS)[0], 1)
                 self.assertEqual(github.return_value.api.call_count, 1)
 
+    def test_status_reports_latest_trusted_progress_or_terminal_reply_across_pages(self):
+        page = [result("queued", 501)] + [comment(i) for i in range(502, 601)]
+        running = result("running", 601)
+        forged = [dict(result(number=602), updated_at="2026-01-01T00:00:01Z"),
+                  dict(result(number=603), user=USER), dict(result(number=604), issue_url=URL + "9")]
+        for tail, state, number in ((forged, "queued", 501),
+                                    ([running] + forged, "running", 601),
+                                    ([running, result(number=602)], "completed", 602)):
+            with self.subTest(state=state), patch.object(cloud, "GitHub") as github:
+                github.return_value.api.side_effect = [comment(), page, tail]
+                code, output = self.run_cli(*STATUS)
+                self.assertEqual(code, 0, output)
+                self.assertIn(f"Hack-AF quick · {state}", output)
+                self.assertEqual(output.count("Hack-AF quick ·"), 1)
+                self.assertIn(f"#issuecomment-{number}", output)
+                self.assertNotIn("No matching result", output)
+
+    def test_wait_reports_transitions_once_and_does_not_exit_on_progress(self):
+        queue = [result("queued", 501)]
+        active = queue + [result("running", 502)]
+        recovery = active + [result("running", 503)]
+        with patch.object(cloud, "GitHub") as github, patch.object(cloud.time, "sleep") as sleep:
+            github.return_value.api.side_effect = [comment(), queue, queue, active, recovery, recovery + [result()]]
+            code, output = self.run_cli(*STATUS, "--wait")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(sleep.call_count, 4)
+        self.assertEqual([line for line in output.splitlines() if line.startswith("Hack-AF quick · ")],
+                         ["Hack-AF quick · queued", "Hack-AF quick · running", "Hack-AF quick · completed"])
+
     def test_wait_and_terminal_failures(self):
         with patch.object(cloud, "GitHub") as github, patch.object(cloud.time, "sleep") as sleep:
             client = github.return_value
-            for state in ("failed", "declined", "completed"):
+            for state in ("failed", "declined", "cancelled", "completed"):
                 client.api.side_effect = [comment(), [], [result(state)]]
                 code, output = self.run_cli(*STATUS, "--wait")
                 self.assertEqual(code, int(state != "completed"), output)
                 self.assertIn(state, output)
                 if state == "declined":
                     self.assertIn(f"Keep rules/turn at {HEAD}", output)
-            self.assertEqual(sleep.call_count, 3)
-            client.api.side_effect = [comment(), []]
+            self.assertEqual(sleep.call_count, 4)
+            client.api.side_effect = [comment(), [result("running")]]
             with patch.object(cloud.time, "monotonic", side_effect=[0, 5]):
                 code, output = self.run_cli(*STATUS, "--wait", "--timeout", "1")
             self.assertEqual(code, 1)
+            self.assertIn("running", output)
             self.assertIn("Timed out", output)
 
     def test_no_redirects_credentials_or_api_output_in_errors(self):

@@ -58,9 +58,10 @@ def actions_bot(author):
             and author.get("type") == "Bot")
 
 
-def reservations(api, path, midnight, *, lifetime=False):
+def reservations(api, path, midnight, *, lifetime=False, ledger=None):
     # An introductory run needs the whole ledger, including earlier UTC days.
-    rows = comments(api, path, since=None if lifetime else midnight, pages=100 if lifetime else 10)
+    rows = ledger if ledger is not None else comments(
+        api, path, since=None if lifetime else midnight, pages=100 if lifetime else 10)
     for row in rows:
         if not actions_bot(row.get("user") or {}):
             continue
@@ -72,7 +73,7 @@ def reservations(api, path, midnight, *, lifetime=False):
 
 
 def availability(api, path, now, uid, *, public, cid=None, head=None,
-                 user_limit=None, project_limit=None, intro_limit=1):
+                 user_limit=None, project_limit=None, intro_limit=1, ledger=None):
     if type(uid) is not int or not 0 < uid < 10**20:
         raise ValueError("Invalid GitHub user ID")
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -80,7 +81,7 @@ def availability(api, path, now, uid, *, public, cid=None, head=None,
     lifetime = introductory and limit is not None and limit > 0
     project = personal_today = personal_total = 0
     # Always scan for duplicates, even if neither daily limit is enabled.
-    for today, request, actor, candidate in reservations(api, path, midnight, lifetime=lifetime):
+    for today, request, actor, candidate in reservations(api, path, midnight, lifetime=lifetime, ledger=ledger):
         if today:
             if request == str(cid) or candidate == head:
                 raise Declined("This request or candidate already has a reservation today. Check the earlier result.")
