@@ -235,6 +235,60 @@ class ClientTests(unittest.TestCase):
         rows.extend(self.policy(("", 2, 10, 5), number=610, stamp="2026-01-01T00:00:00Z"))
         self.assertEqual(self.check_quota(rows)["available"], 2)
 
+    @staticmethod
+    def auto_policy(number=600, stamp="2025-12-31T23:59:30Z", settings=("", 2, 10, 5)):
+        return comment(number, cloud_policy.render_auto(1000 + number, stamp, settings), BOT)
+
+    def test_automatic_policy_bootstraps_quota_and_online_plan_without_owner_comments(self):
+        slot = comment(501, f"<!-- hack-af-slot:v1 500 27 {HEAD} -->", BOT)
+        auto = self.auto_policy()
+        rows = [comment(i) for i in range(1, 100)] + [slot, auto]
+        budget = self.check_quota(rows)
+        self.assertEqual(budget["status"], "open")
+        self.assertEqual(budget["source"], "https://github.com/zhoubay/hack-af/issues/32#issuecomment-600")
+        self.assertEqual((budget["as_of"], budget["age_seconds"]), ("2025-12-31T23:59:30Z", 90))
+        self.assertEqual((budget["user_daily_remaining"], budget["project_remaining"],
+                          budget["lifetime_remaining"], budget["available"]), (1, 9, 4, 1))
+        restricted = self.check_quota([self.auto_policy(settings=("123456789", 2, 10, 5))])
+        self.assertFalse(cloud_quota.can_reserve(restricted))
+        self.assertNotIn("123456789", str(restricted))
+
+    def test_invalid_automatic_policy_cannot_authorize_sharing(self):
+        auto = self.auto_policy()
+        body = auto["body"]
+        cases = [dict(auto, user=USER), dict(auto, user=dict(BOT, id=27)),
+                 dict(auto, user=dict(BOT, login="other[bot]")), dict(auto, issue_url=URL + "0"),
+                 dict(auto, updated_at="2026-01-01T00:00:01Z"), dict(auto, body=body + "\nextra"),
+                 dict(auto, body=body.replace("v2 1600", "v2 0")),
+                 dict(auto, body=body.replace("Project/day 10", "Project/day 0")),
+                 self.auto_policy(stamp="2025-12-31T00:01:00Z"),  # Run started exactly 24 hours ago.
+                 self.auto_policy(stamp="2026-01-01T00:00:01Z"),  # Run started after its comment.
+                 dict(auto, created_at="2026-01-01T00:02:00Z", updated_at="2026-01-01T00:02:00Z")]
+        for index, row in enumerate(cases):
+            with self.subTest(index=index):
+                budget = self.check_quota([row])
+                self.assertEqual(budget["status"], "unknown")
+                self.assertFalse(cloud_quota.can_reserve(budget))
+                self.assertIsNone(budget["available"])
+
+    def test_automatic_refresh_respects_manual_pause_and_request_time(self):
+        manual = self.policy()
+        auto = self.auto_policy()
+        self.assertEqual(self.check_quota(manual + [auto])["available"], 2)
+        paused = self.auto_policy(601, "2026-01-01T00:00:00Z", None)
+        self.assertEqual(self.check_quota([auto, paused])["status"], "paused")
+        self.assertEqual(self.check_quota([auto, dict(paused, user=USER)])["available"], 2)
+        pause = dict(manual[0], body=cloud_policy.PAUSE)
+        self.assertEqual(self.check_quota([pause, auto])["status"], "paused")
+        damaged = dict(auto, id=95, updated_at="2026-01-01T00:00:02Z")
+        self.assertEqual(self.check_quota([damaged] + manual)["available"], 5)
+        self.assertEqual(self.check_quota(manual + [manual[1], auto])["available"], 2)
+        for stamp in ("2025-12-31T23:58:59Z", manual[0]["created_at"]):
+            # A queued run may post later than the owner and the matching reply.
+            delayed = self.auto_policy(stamp=stamp)
+            self.assertEqual(self.check_quota([manual[0], delayed])["status"], "unknown")
+            self.assertEqual(self.check_quota(manual + [delayed])["available"], 5)
+
     def test_pause_reply_suspends_sharing_until_a_newer_verified_refresh(self):
         notice = comment(501, cloud_policy.paused_reply(500), BOT)
         for rows in ([notice], self.policy() + [notice]):
@@ -254,6 +308,21 @@ class ClientTests(unittest.TestCase):
                         dict(created_at="2025-12-31T00:01:00Z", updated_at="2025-12-31T00:01:00Z")):
             self.assertEqual(self.check_quota([dict(notice, **changes)])["status"], "unknown")
         self.assertEqual(self.check_quota(self.policy() + [dict(notice, user=USER)])["status"], "open")
+
+    def test_auto_refresh_orders_pause_declines_by_request_and_observation(self):
+        before = self.auto_policy(number=460)
+        notice = comment(501, cloud_policy.paused_reply(500), BOT)
+        queued = self.auto_policy(number=502)
+        after = self.auto_policy(number=503, stamp="2026-01-01T00:00:01Z")
+        after.update(created_at="2026-01-01T00:00:05Z", updated_at="2026-01-01T00:00:05Z")
+        self.assertEqual(self.check_quota([before, notice])["status"], "paused")
+        full_pause = dict(notice, body=cloud_policy.paused_reply(500, "full"))
+        self.assertEqual(self.check_quota([before, full_pause])["status"], "paused")
+        self.assertEqual(self.check_quota([before, full_pause, after])["status"], "open")
+        self.assertEqual(self.check_quota([before, notice, queued])["status"], "paused")
+        self.assertEqual(self.check_quota([before, notice, after])["status"], "open")
+        late = dict(notice, id=504, created_at="2026-01-01T00:00:10Z", updated_at="2026-01-01T00:00:10Z")
+        self.assertEqual(self.check_quota([after, late])["status"], "open")
 
     def test_confirmation_cannot_be_omitted_or_abbreviated(self):
         with patch.object(cloud, "GitHub") as auth:
