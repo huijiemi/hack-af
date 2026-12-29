@@ -143,7 +143,7 @@ class FlowTests(unittest.TestCase):
 
         def agent(args, work, task, base):
             seen.append(base)
-            src = task / "environment/base"
+            src = task / ("environment/base" if len(seen) == 1 else "environment/research/seed")
             prop = work / "proposal"
             prop.mkdir()
             shutil.copytree(src / "submission", prop / "submission")
@@ -158,7 +158,7 @@ class FlowTests(unittest.TestCase):
             return prop, check
 
         def simulate_score(repo, base, prop, evidence, **kwargs):
-            result = host_review(repo, base, prop, evidence, check_only=True)
+            result = host_review(repo, base, prop, evidence, check_only=True, lineage=kwargs.get("lineage"))
             agent.result.update(result["sources"])
             # Only the host score is simulated. Rebuild and validate real local Git objects.
             if len(seen) == 1:
@@ -174,7 +174,15 @@ class FlowTests(unittest.TestCase):
         submit.assert_not_called()
         candidate = report["rounds"][0]["candidate_commit"]
         self.assertNotEqual(candidate, self.base)
-        self.assertEqual(seen, [self.base, candidate, candidate])
+        self.assertEqual(seen, [self.base] * 3)
+        # A later candidate can be recovered from the original repository
+        # after the local relay checkout has gone away.
+        for index, row in enumerate(report["rounds"][1:], start=2):
+            self.assertEqual(row["start_commit"], candidate)
+            folder = self.out / f"round-{index:02d}" / "review"
+            self.git("fetch", "--no-tags", str(folder / "candidate.bundle"), "refs/heads/proposal")
+            self.assertEqual(self.git("rev-parse", "FETCH_HEAD^"), self.base)
+            self.assertIn("Fixture 1", self.git("show", "FETCH_HEAD:submission/RULES.md"))
         self.assertEqual(self.git("rev-parse", "dev"), self.base)
         self.assertEqual(self.git("status", "--porcelain"), "")
         self.assertIn("no_improvement", (self.out / "round-03/hack-af-improve/instruction.md").read_text())

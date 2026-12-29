@@ -88,6 +88,24 @@ class ImportFlowTests(unittest.TestCase):
         self.assertIsNone(row["harbor"]["task_revision"])
         self.assertNotIn("https://hub", (self.out / "review/review.md").read_text())
 
+    def test_old_trial_can_be_rechecked_only_on_its_original_dev_for_archival(self):
+        self.git("commit", "--allow-empty", "-qm", "another experiment landed")
+        tip = self.git("rev-parse", "HEAD")
+        flags = ("--trial-id", TRIAL, "--archive-base")
+        with patch.object(hub_trial, "import_trial", side_effect=self.retrieve) as retrieve, \
+                patch.object(improve_publish, "publish") as publish:
+            with self.assertRaisesRegex(ValueError, "development history"):
+                self.run_cli(*flags, "e" * 40, "--check-only")
+            with self.assertRaisesRegex(ValueError, "cannot publish"):
+                self.run_cli(*flags, self.base, "--auto-pr")
+            retrieve.assert_not_called()
+            row = self.run_cli(*flags, self.base, "--check-only")
+            retrieve.assert_called_once()
+            publish.assert_not_called()
+        self.assertTrue(json.loads((self.out / "review/review.json").read_text())["archive_only"])
+        self.assertEqual((row["base_commit"], row["eligible"]), (self.base, False))
+        self.assertEqual(self.git("rev-parse", "HEAD"), tip)
+
     def test_reject_untrusted_local_metadata_and_regrades(self):
         for name in ("result.json", "lock.json", "verifier/improvement.json"):
             path = self.trial / name

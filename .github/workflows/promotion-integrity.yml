@@ -49,7 +49,7 @@ jobs:
           def trees(oid):
               response = api("git/trees/" + sha(oid))
               require(response["truncated"] is False and response["sha"] == oid, "Incomplete tree")
-              return {r["path"]: sha(r["sha"]) for r in response["tree"] if r["type"] == "tree"}
+              return {r["path"]: (r["mode"], sha(r["sha"])) for r in response["tree"]}
 
           def inspect(oid, parents=None):
               commit = api("git/commits/" + oid)
@@ -57,7 +57,10 @@ jobs:
               if parents is not None:
                   require([p["sha"] for p in commit["parents"]] == parents, "Outdated test merge")
               root = trees(commit["tree"]["sha"])
-              return root["submission"], trees(root[".github"])["workflows"]
+              protected = ("benchmark", "benchmark.sha256", "tools", "Makefile")
+              evaluator = tuple(root[path] for path in protected)
+              workflows = trees(root[".github"][1])["workflows"]
+              return root["submission"], (workflows, evaluator)
 
           def current():
               for delay in (0, 2, 4, 8):
@@ -79,13 +82,13 @@ jobs:
           status("pending", "Checking trusted workflow revision")
           try:
               merge = current()
-              program, workflows = inspect(base)
+              program, trusted = inspect(base)
               proposed, definitions = inspect(merge, [base, head])
-              require(program == proposed or workflows == definitions,
-                      "Separate workflow updates from predictor changes")
+              require(program == proposed or trusted == definitions,
+                      "Separate workflow and evaluator updates from predictor changes")
               require(current() == merge, "Test merge changed")
           except Exception:
-              status("failure", "Refresh the PR and separate workflow changes from predictor changes")
+              status("failure", "Refresh the PR and separate evaluator or workflow changes from predictor changes")
               raise
-          status("success", "Predictor and workflow updates are separate")
+          status("success", "Predictor updates are separate from evaluator and workflow changes")
           PY

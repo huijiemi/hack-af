@@ -105,7 +105,10 @@ jobs:
       - name: Check the merge and the public scoring kit
         working-directory: trusted
         run: |
-          make kit test
+          make kit
+          # A maintenance PR may be repairing a failing test on dev. Never
+          # execute proposed tests in the trusted comparison job.
+          if [[ "$MODE" != maintenance ]]; then make test; fi
           python3 -IB tools/compare.py --repo ../proposed --check-only \
             --base "$BASE" --candidate "$MERGE_SHA" --require-head "$HEAD_SHA" --out build/review
       - name: Verify integrated rule history and unchanged earlier records

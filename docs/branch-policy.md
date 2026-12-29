@@ -36,11 +36,13 @@ requires the full comparison because the program can read those files.
 An unchanged tree takes the static maintenance path. This allows a tooling
 upgrade to land while the base still uses the earlier evaluator.
 
-Keep workflow changes separate from predictor changes. The independent
+Keep workflow and evaluator changes separate from predictor changes. The independent
 [integrity workflow](../.github/workflows/promotion-integrity.yml) uses
 [pull_request_target](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target)
 on the trusted default branch. It reads GitHub metadata, verifies the
-test merge and compares Git tree IDs for `submission/` and `.github/workflows/`.
+test merge and compares Git entries for `submission/`, `.github/workflows/`,
+`tools/`, `benchmark/`, `benchmark.sha256` and `Makefile`. Maintenance PRs still
+require static checks. Review the proposed tests separately on an isolated host.
 Its only write is the `Trusted promotion workflow` commit status on the PR head.
 Never add a checkout, artifact download, cache or candidate execution to this job.
 The separate comparison workflow remains on `pull_request` with read permissions.
@@ -56,7 +58,9 @@ The policy controls what can be merged.
 
 Run these commands in a trusted checkout after the promotion workflow is on
 `main` and both the comparison and integrity workflows are on `dev`. Review the
-script first. Refresh older open PRs so both checks run on the new base.
+script first. Before enabling the new rules, use a maintenance PR to verify
+that both named checks actually report success for the PR and its test merge.
+Refresh older open PRs so both checks run on the new base.
 Use the owner's GitHub CLI login or a short-lived fine-grained token scoped
 to this repository with **Administration** read and write and **Contents**
 read. The script uses `GH_TOKEN`, `GITHUB_TOKEN`, or GitHub CLI in order.

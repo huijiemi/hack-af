@@ -195,16 +195,17 @@ def read_trial(trial, base, *, run=None):
     return proposal, check
 
 
-def advance(repo, review_dir, result, dest):
-    """Rebuild an experimental dev branch without touching the contributor's Git index."""
-    candidate = result["candidate_commit"]
+def local_seed(repo, review_dir, result, dest):
+    """Expose the previous winner as input while keeping every bundle based on pinned dev."""
+    candidate, base = result["candidate_commit"], result["base_commit"]
     dest.mkdir()
     improve_publish._verify_bundle(repo, review_dir / "candidate.bundle", dest, result)
     ref = dev_branch.ref(dev_branch.TARGET)
-    improve_review._git(dest, "update-ref", ref, candidate)
-    if milestone._ref(dest, ref) != candidate:
-        raise ValueError("Failed to advance the temporary baseline")
-    return candidate
+    improve_review._git(dest, "update-ref", ref, base)
+    # When sharing, resolve the earlier round only after the contributor has
+    # authorized its own archive record. No implicit publication of private inputs.
+    return dict(start_commit=candidate, parents=[candidate], combined_commits=[candidate],
+                bases=[base], parent_experiments=None)
 
 
 def _assign(path, task_id, base):
@@ -287,6 +288,7 @@ def run(args, *, supervised=False):
                "tier": args.tier, "rounds": records, "official": False}
     if lineage:
         summary["exploration"] = lineage
+    best_delta = 0
     with TemporaryDirectory(prefix="relay-", dir=out) as tmp:
         for index in range(1, args.rounds + 1):
             work = out if args.rounds == 1 else out / f"round-{index:02d}"
@@ -321,7 +323,7 @@ def run(args, *, supervised=False):
                     _assign(task / "instruction.md", args.research_task, base)
                 if index > 1:
                     last = records[-2]
-                    summary_keys = ("base_commit", "candidate_commit", "status", "delta", "next_base")
+                    summary_keys = ("base_commit", "candidate_commit", "status", "delta", "next_start")
                     outcome = {k: last[k] for k in summary_keys}
                     with (task / "instruction.md").open("a") as instructions:
                         instructions.write("\n## Last local experiment\n\n")
@@ -352,13 +354,16 @@ def run(args, *, supervised=False):
             row.update({key: result[key] for key in
                         ("candidate_commit", "status", "eligible", "delta", "patch_sha256")})
             row["next_base"] = base
+            row["next_start"] = lineage["start_commit"] if lineage else base
             if args.auto_pr:
                 row["publication"] = "unconfirmed" if result["eligible"] else "not_eligible"
-            if index < args.rounds and result["status"] == "improved":
+            if (index < args.rounds and result["status"] == "improved"
+                    and result["delta"] > best_delta):
                 dest = Path(tmp) / str(index)
-                base = advance(repo, evidence, result, dest)
+                lineage = local_seed(repo, evidence, result, dest)
                 repo, branch = dest, dev_branch.TARGET
-                row["next_base"] = base
+                best_delta = result["delta"]
+                row["next_start"] = lineage["start_commit"]
             save(work / "round.json", row)
     save(out / "run.json", summary)
     # An interrupted API call may already have created a branch or PR.

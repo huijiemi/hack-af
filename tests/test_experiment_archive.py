@@ -84,6 +84,16 @@ class ExperimentArchiveTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.fetch("--upload-pack=other")
 
+    def test_failed_control_can_be_archived_without_inventing_a_code_change(self):
+        git(self.repo, "checkout", "-q", "--detach", self.base)
+        git(self.repo, "commit", "--allow-empty", "-qm", "Unchanged control", timestamp=1700000002)
+        oid = self.head()
+        with self.assertRaisesRegex(ValueError, "unchanged control"):
+            self.publish(commit=oid)
+        record = self.share(commit=oid, failed=True, summary="Evaluation timed out.")["record"]
+        self.assertEqual(self.fetch(record["id"])["candidate_commit"], oid)
+        self.assertEqual(record["measurement"], {"status": "failed"})
+
     def test_fork_consent_and_owner_relay_are_distinct(self):
         fork = self.root / "contributor.git"
         fork.mkdir()

@@ -78,7 +78,7 @@ class IntegrityTests(unittest.TestCase):
         self.base, self.head, self.merge = ("a"*40, "b"*40, "c"*40)
         self.env = {"GITHUB_SHA": self.base, "HEAD_SHA": self.head, "PR_NUMBER": "27"}
 
-    def run_guard(self, *, program=True, workflows=False, stale=None):
+    def run_guard(self, *, program=True, workflows=False, evaluator=False, stale=None):
         calls = []
         root = "repos/zhoubay/hack-af/"
         reads = 0
@@ -112,10 +112,13 @@ class IntegrityTests(unittest.TestCase):
             tree = {"1": {"submission": "5", ".github": "3"},
                     "2": {"submission": "6" if program else "5", ".github": "4"},
                     "3": {"workflows": "7"}, "4": {"workflows": "8" if workflows else "7"}}[oid[0]]
+            if "submission" in tree:
+                tree.update({"benchmark": "1", "benchmark.sha256": "2", "Makefile": "3",
+                             "tools": "4" if evaluator and oid[0] == "2" else "5"})
             return json.dumps(dict(sha=oid, truncated=stale == "truncated",
-                                   tree=[dict(path=k, type="tree", sha=v*40) for k, v in tree.items()]))
+                                   tree=[dict(path=k, mode="040000", sha=v*40) for k, v in tree.items()]))
 
-        allowed = stale is None and not (program and workflows)
+        allowed = stale is None and not (program and (workflows or evaluator))
         with patch.dict(os.environ, self.env, clear=True), patch("subprocess.check_output", side_effect=fake), \
                 patch("time.sleep"):
             if allowed:
@@ -129,6 +132,8 @@ class IntegrityTests(unittest.TestCase):
         self.run_guard()
         self.run_guard(program=False, workflows=True)
         self.run_guard(program=True, workflows=True)
+        self.run_guard(program=True, evaluator=True)
+        self.run_guard(program=False, evaluator=True)
         self.run_guard(program=False, workflows=False)
 
     def test_fail_closed_on_stale_or_incomplete_metadata(self):

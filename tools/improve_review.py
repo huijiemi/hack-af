@@ -91,6 +91,7 @@ def _candidate(repo, base, files, work):
     tree = _git(work, "write-tree").decode().strip()
     # Repeated reviews of the same bytes must yield the same candidate ID.
     timestamp = int(_git(work, "show", "-s", "--format=%ct", base)) + 1
+    # Keep the original message bytes so legacy reviews retain their SHA.
     candidate = _git(work, "commit-tree", tree, "-p", base, "-m",
                      "Propose a Harbor rule experiment", timestamp=timestamp).decode().strip()
     _git(work, "update-ref", "refs/heads/proposal", candidate)

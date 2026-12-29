@@ -117,10 +117,11 @@ def _scope(work, candidate, line):
     require(len(parents) == 1 and parents[0] in line and candidate not in line,
             "Publish one experimental commit directly atop an official dev first parent")
     base = parents[0]
-    changes = _git(work, "diff-tree", "-r", "-z", "--no-renames", "--no-commit-id",
-                   "--raw", "--no-abbrev", base, candidate, "--").rstrip(b"\0").split(b"\0")
+    raw_changes = _git(work, "diff-tree", "-r", "-z", "--no-renames", "--no-commit-id",
+                       "--raw", "--no-abbrev", base, candidate, "--")
+    changes = raw_changes.rstrip(b"\0").split(b"\0") if raw_changes else []
     require(len(changes) <= 2 * (2 * 256 + 33) and not len(changes) % 2,
-            "Expected a nonempty bounded experiment")
+            "Expected a bounded experiment")
     tests, paths = set(), []
     for meta, name in zip(changes[::2], changes[1::2]):
         _, new, _, oid, status = meta.split()
@@ -139,8 +140,8 @@ def _scope(work, candidate, line):
         require(tests.isdisjoint(existing.decode().lower().splitlines()), "Existing test name")
     files = _files(work, candidate)
     patch = improve_review.patch_bytes(work, base, candidate)
-    require(0 < len(patch) <= replay.MAX_PATCH and b"\nGIT binary patch\n" not in patch
-            and not replay.SENSITIVE.search(patch), "Unsafe or empty experimental patch")
+    require(len(patch) <= replay.MAX_PATCH and b"\nGIT binary patch\n" not in patch
+            and not replay.SENSITIVE.search(patch), "Unsafe experimental patch")
     return base, sha256(patch).hexdigest(), raw.decode(), paths, files
 
 
@@ -275,6 +276,9 @@ def _validate(row, index):
         attempts._line(row["summary"])
     else:
         require(row["summary"] == "")
+    if row["patch_sha256"] == sha256(b"").hexdigest():
+        require(row["measurement"]["status"] != "unmeasured",
+                "An unchanged control needs a recorded check, measurement or failure")
     parents, ids, combined = row["parents"], row["parent_experiments"], row["combined_commits"]
     require(type(parents) is list and len(parents) <= 8 and all(map(_oid, parents))
             and len(set(parents)) == len(parents) and type(ids) is list and len(ids) == len(parents)

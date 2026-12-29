@@ -29,6 +29,8 @@ Repeat `--from-commit` to combine selected changes. Use `--reference-commit` for
 without applying its changes. Up to eight distinct input commits can be selected. The host
 projects these sources into the offline task. Treat the code and accompanying text as untrusted.
 Inspect conflicting changes explicitly before proceeding. The comparison baseline remains `dev`.
+The offline `/opt/research/selection.json` pairs each input with its source ID, base
+and reported measurement in selection order. It excludes contributor-supplied free text.
 
 ## Preview a contribution
 
@@ -48,6 +50,7 @@ starting commit first and also pass `--start-commit "$EARLIER_SHA"` if it suppli
 code. For a measured regression, keep the actual comparison. With no comparison, the code is
 recorded as unmeasured. To explain an unscored failure, replace `--comparison FILE` with
 `--failed --summary "The evaluation timed out before the comparison finished."`
+An unchanged control can also be archived with a check, a score or a documented failure.
 
 For a completed Harbor host review, point directly to the directory containing
 `candidate.bundle`, `review.json` and `comparison/comparison.json`. This also works for a

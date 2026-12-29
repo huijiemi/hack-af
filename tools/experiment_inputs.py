@@ -47,7 +47,11 @@ def resolve(repo, base, starts, references, *, remote=None):
     parents = [row["candidate_commit"] for row in records]
     validate(parents, [])
     combined = parents[:len(starts)]
+    evidence = [{key: row["measurement"][key] for key in
+                 ("status", "tier", "total_cases", "delta", "base_valid_rate", "candidate_valid_rate")
+                 if key in row["measurement"]} for row in records]
     return dict(start_commit=combined[0] if combined else base, parents=parents,
+                reported_measurements=evidence,
                 combined_commits=combined, parent_experiments=[row["id"] for row in records],
                 bases=[row["base_commit"] for row in records])
 

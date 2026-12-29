@@ -29,8 +29,11 @@ check for duplicates and submit a single comment if the user requested it.
 In a fork add `--branch upstream/dev` to doctor, history and preview.
 Use `brief --online` only with authorized GitHub read access.
 
-Windows supports reviewed tasks, attempts, experiments, contributors and
+Windows supports reviewed tasks, attempts, historical experiment notes, contributors and
 an optional read-only quota check with a signed-in native `codex.exe`.
+The `history --experiments` command reads curated notes. Use the
+[commit archive](experiment-archive.md) on a trusted Linux host to select
+complete archived predictors for a new trial.
 Host quota feeds, rule and commit audits, Docker trials, session control
 and automatic PRs use [Linux amd64](improve.md), including WSL2.
 Run those commands inside Linux with its own complete checkout and tools.
@@ -49,7 +52,9 @@ dev 提交的永久链接。用 UTF-8 保存草稿后，以 `attempts preview T0
 需要查看实时任务时，可在已有 GitHub 读取授权的环境中使用 `brief --online`。得到投稿授权
 后，先检查是否已有重复结论，再通过 GitHub 提交一次。
 
-支持查询已审核的任务、研究记录、实验和贡献者。可选的 Codex 额度检查需要已登录的原生
+支持查询已审核的任务、研究记录、实验摘要和贡献者。`history --experiments` 读取已审核的历史摘要。
+新实验选用完整历史提交时，在可信 Linux 主机上使用[提交归档](experiment-archive.md#中文说明)。
+可选的 Codex 额度检查需要已登录的原生
 `codex.exe`。宿主额度文件、规则和提交审计、本地实验、会话管理及自动 PR 需要
 [Linux amd64 环境](improve.zh-CN.md)，可以在已配置的 WSL2 中使用独立的完整克隆。
 如果明确要求实验而当前只有 Windows，命令会停止并说明原因。

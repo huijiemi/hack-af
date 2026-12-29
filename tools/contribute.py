@@ -370,6 +370,7 @@ def outcome(directory, row, online):
     summary["review"] = str((trial / "review/review.md").relative_to(ROOT))
     summary["archive_preview"] = ("bin/hack-af experiments publish --review "
                                   + str((trial / "review").relative_to(ROOT)) + " --author LOGIN")
+    summary["archive_hint"] = "Use --via-fork for owner import from your existing direct fork."
     if result.get("publication") == "unconfirmed":
         summary["attention"] = "Check the candidate branch and PR before retrying. No automatic resubmission."
     if "pull_request" in result:
