@@ -20,7 +20,6 @@ from tools.improve_contract import _oid
 
 URL = f"https://github.com/{PROJECT}"
 THREAD = f"{URL}/issues/{SPONSOR_ISSUE}#issuecomment-"
-MAX_FINGERPRINTS = 8192
 
 
 def _fingerprint(path, kind, token):
@@ -57,7 +56,7 @@ def _changes(repo, base, candidate):
 def fingerprints(repo, base, head):
     """Bound the index deterministically. Discovery never needs a checkout of the original fork."""
     _, changes, functions = _changes(repo, base, head)
-    return sorted(changes.keys() | functions.keys())[:MAX_FINGERPRINTS]
+    return sorted(changes.keys() | functions.keys())[:quick_experiments.MAX_FINGERPRINTS]
 
 
 def _cases(base, row, scores):
@@ -112,7 +111,7 @@ def _scan(repo, base, candidate, scores):
                      + _cases(base, row, scores))
     if not total:
         return ""
-    lines.append(f"\n{total} reviewed requests, {hits} possible overlaps (up to 25 shown). "
+    lines.append(f"\n**Requests checked** {total} · **Possible overlaps** {hits} (up to 25 shown). "
                  "The bounded index can miss rewrites. Check citations manually.\n")
     return "\n".join(lines)
 

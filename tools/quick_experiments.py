@@ -36,7 +36,8 @@ def _scores(scores):
     """Decode only numeric pairs in pinned public order. An incomplete run has no such receipt."""
     from tools import evidence
     require(type(scores) is list and len(scores) == SIZE, "Expected every Quick case")
-    dataset, panel = evidence.panel(SIZE)
+    version, panel = evidence.panel(SIZE)
+    dataset = dict(version=version, archive_sha256=evidence.compare.install_dev.ARCHIVE)
     rows = []
     for pair, (name, _) in zip(scores, panel, strict=True):
         require(type(pair) is list and len(pair) == 2 and all(map(paired._numeric, pair)),
@@ -52,12 +53,12 @@ def _scores(scores):
 
 def marker(repo, run, request_hash, base, head, result):
     """Attach bounded public evidence to the existing bot reply. Never interpolate Harbor text."""
-    _, _, stats = _scores(result["scores"])
+    dataset, _, stats = _scores(result["scores"])
     require(paired._matches(paired._DIGEST, request_hash) and all(result[k] == v for k, v in stats.items()),
             "Inconsistent Quick receipt")
     patch = sha256(improve_review.patch_bytes(repo, base, head)).hexdigest()
     scores = json.dumps(result["scores"], separators=(",", ":"), allow_nan=False)
-    return f"\n{MARK}{number(run)} {request_hash} {patch} {scores} -->"
+    return f"\n{MARK}{number(run)} {request_hash} {patch} {dataset['archive_sha256']} {scores} -->"
 
 
 def _legacy(detail, base, head):
@@ -106,13 +107,14 @@ def _check_comment(row):
 
 def _consent(qid, request, ledger):
     # Only the same account may replace both independent choices. Newest declaration wins.
-    cid = request["id"]
-    choice = cloud_client.REQUEST.fullmatch(request["body"]).groups()[-2:]
     prefix = f"/hack-af consent {qid}"
-    for row in ledger:
-        if (row["id"] <= cid or (row.get("user") or {}).get("id") != request["user"]["id"]
-                or not (row.get("body") or "").startswith(prefix + " ")):
-            continue
+    row = max((r for r in ledger if r["id"] > request["id"]
+               and (r.get("user") or {}).get("id") == request["user"]["id"]
+               and (r.get("body") or "").startswith(prefix + " ")), key=lambda r: r["id"], default=None)
+    if row is None:
+        cid = request["id"]
+        choice = cloud_client.REQUEST.fullmatch(request["body"]).groups()[-2:]
+    else:
         cid = _check_comment(row)
         match = re.fullmatch(re.escape(prefix) + r"(?: none|" + cloud_client.OPTIONS + ")", row["body"])
         require(match and row["user"]["type"] == "User", "Confirm both Quick permissions with the author")
@@ -143,21 +145,28 @@ def recheck_consent(client, record, *, ledger=None):
 
 def _result(ledger, request, base, head, digest, client, legacy):
     cid = request["id"]
-    prefix = f"<!-- hack-af-quick:{cid} -->\nHack-AF quick · completed\n\n"
-    replies = [r for r in ledger if cloud_quota.actions_bot(r.get("user") or {})
-               and (r.get("body") or "").replace("\r\n", "\n").startswith(prefix)]
-    require(len(replies) == 1 and _check_comment(replies[0]) > cid, "Expected one official Quick completion")
-    receipt = replies[0]
-    detail = receipt["body"].replace("\r\n", "\n")[len(prefix):]
+    replies = []
+    for row in ledger:
+        if not cloud_quota.actions_bot(row.get("user") or {}):
+            continue
+        marker, _, body = (row.get("body") or "").replace("\r\n", "\n").partition("\n")
+        if marker == f"<!-- hack-af-quick:{cid} -->":
+            state, _, detail = body.partition("\n\n")
+            status = cloud_client.status_state(state)
+            if status in cloud_client.FINAL:
+                require(status == "completed", "Expected a completed Quick run")
+                replies.append((row, detail))
+    require(len(replies) == 1 and _check_comment(replies[0][0]) > cid, "Expected one official Quick completion")
+    receipt, detail = replies[0]
     summary, sep, extra = detail.partition("\n" + MARK)
     run = cases = dataset = None
     if sep:
-        match = re.fullmatch(r"([1-9]\d{0,18}) ([a-f0-9]{64}) ([a-f0-9]{64}) (.+) -->", extra)
+        match = re.fullmatch(r"([1-9]\d{0,18}) ([a-f0-9]{64}) ([a-f0-9]{64}) ([a-f0-9]{64}) (.+) -->", extra)
         require(match and match[2] == cloud_queue.fingerprint(request) and match[3] == digest,
                 "Quick evidence differs from request or patch")
         run = int(match[1])
-        dataset, cases, stats = _scores(paired._json(match[4]))
-        require(cloud_workflow.summary(stats, base, head) == ("completed", summary),
+        dataset, cases, stats = _scores(paired._json(match[5]))
+        require(match[4] == dataset["archive_sha256"] and cloud_workflow.summary(stats, base, head) == ("completed", summary),
                 "Quick evidence differs from the official result")
     else:
         require(legacy, "Missing Quick evidence")

@@ -165,7 +165,7 @@ reviewed evidence and verify author identities and consent.
   head to match. If it moved, use an authorized archived version or re-review.
 - Roles are `idea`, `implementation`, `integration`, `replication` and
   `counterexample`. Describe a direct use with `uses`, `rewrites`, `replicates`,
-  `challenges`, `compares` or `replaces`. Omit read-only context. Supply
+  `improves`, `challenges`, `compares` or `replaces`. Omit read-only context. Supply
   `sources: []` for an original contribution.
 - Preview with `bin/hack-af attempts stage-links --file decision.json`.
   Verify the account, full diff, digest, specific use and permission. Replay
@@ -179,7 +179,73 @@ reviewed evidence and verify author identities and consent.
   repeated uses in one study count once per author, and open research roles
   do not confer a record or certify independent replication.
 
+## Quick attribution
+
+In a predictor PR, link the original [#32](https://github.com/zhoubay/hack-af/issues/32)
+request or give its ID, such as `Q8184537485`. Describe which behavior you
+kept and how your implementation differs. Say “Independent work” when
+applicable. Reading, comparing or matching a score confers no method credit.
+
+The Full comparison summary checks the proposed merge against [reviewed Quick
+experiments](../records/quick-experiments/README.md) even without a citation.
+Each side is compared to its own base. Shared additions or deletions in Python
+can flag a rewrite. Function names, rule IDs and case agreement add context.
+The bounded index can miss moved code or rewrites, and unrelated edits can
+overlap. During this pilot the search only suggests reviews. To repeat it
+locally with trusted tools and the exact Git objects, run
+`python3 -IB tools/attribution_review.py --base BASE_SHA --candidate MERGE_SHA`.
+
+1. A maintainer checks the original request, submitter, baseline, candidate,
+   official completion and consent. [Import or backfill the Quick record](../records/quick-experiments/README.md#maintainer-import).
+   The original author needs no PR, experiment tag or additional report.
+2. Ask about possible omissions. Check both diffs and the final integrated
+   behavior. Record independent findings and rejected matches with a reason
+   in the review. A changed PR needs fresh review. Verify the source account's
+   public attribution permission separately from permission to keep code.
+3. After integration, use [the maintainer decision process](#review-credit)
+   with the following fields. Replace the placeholders with full commit IDs.
+   Use the original unique merge base for `base`, the final PR tip for `head`
+   and the actual two-parent integration on dev for `merge`. The PR number
+   and descriptions here are illustrative.
+
+```json
+{
+  "id": 1,
+  "target": {"pr": 42, "base": "BASE_SHA", "head": "HEAD_SHA", "merge": "MERGE_SHA"},
+  "roles": ["implementation"],
+  "reason": "Implemented the linear decoder and regression tests.",
+  "sources": [{
+    "source": {"quick": "Q8184537485"},
+    "kind": "rewrites",
+    "reason": "Removed the length cap and penalty for long helices."
+  }]
+}
+```
+
+The source reason describes the original method. The target reason describes
+the PR author's implementation. Only `uses`, `rewrites` and `improves` qualify
+as adoption. Cite one Quick ID per exact candidate. Matching PR and archive
+aliases collapse into that source. Resolve conflicting identities or uses
+before approval. Staging checks the latest consent and requires the original
+Git objects when no patch was retained. The reviewed decision pins the
+source evidence and integration independently of the score.
+
+Only a [registered Full promotion](../records/README.md#register-a-full-promotion)
+shows both roles on its existing row. This never creates Git co-authors,
+adds scores or changes the promotion rule. Anyone can [request a correction](https://github.com/zhoubay/hack-af/issues/new?template=attribution.md)
+with the Quick ID, PR and supporting evidence. Keep the reason in the
+correction PR, update affected decisions and pins, then rebuild history.
+Do not rerun evaluation or edit historical score receipts.
+
 ## 中文
+
+引用 [#32 快评](https://github.com/zhoubay/hack-af/issues/32)时，写明原申请链接或
+`Q` 加申请评论号，并说明保留、改写或改进了什么。独立完成时请注明。即使漏填，
+Full 评测摘要也会检索已审核的快评记录。相同分数、同一函数或相近改动都只供复核。
+维护者核对原作者、请求、基线、候选提交、官方回执和公开署名授权，检查最终合入代码，
+按[示例](#quick-attribution)记录采用关系。快评作者无需另开 PR 或重复归档。
+实际登记的 Full 成绩只记一次，分别展示方法来源和实现贡献者。任何人均可凭原始编号、
+后续 PR 和代码证据[申请纠错](https://github.com/zhoubay/hack-af/issues/new?template=attribution.md)。
 
 在完整克隆中先用 `bin/hack-af brief` 区分本地开发分支、已登记的全量基线与最佳纪录。
 离线候选只代表固定快照。运行 `brief --online` 查看开放 PR、作者、版本、共同文件和可用的只读参数。

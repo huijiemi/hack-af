@@ -108,6 +108,8 @@ class QuickEvidenceTests(unittest.TestCase):
         self.rows[-1]["updated_at"] = "2026-12-29T11:55:00Z"
         with self.assertRaisesRegex(ValueError, "unedited"):
             self.prepare()
+        self.rows.append(comment(506, "/hack-af consent Q500 public-credit archive-code", USER))
+        self.assertEqual(quick._consent("Q500", self.rows[0], self.rows), (506, True, True))
 
     def test_legacy_backfill_requires_valid_completion_and_keeps_missing_evidence_null(self):
         self.rows.pop(1)
@@ -121,8 +123,9 @@ class QuickEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing Quick evidence"):
             self.prepare()
         with patch.object(quick, "_git", return_value=b""):
-            for detail in (old, current):
-                self.rows[-1]["body"] = self.prefix + detail
+            for prefix, detail in ((self.prefix, old), (self.prefix, current),
+                                   (self.prefix.replace("Hack-AF quick", "Run on Harbor"), old)):
+                self.rows[-1]["body"] = prefix + detail
                 row = self.prepare(line={self.base})
                 self.assertIsNone(row["cases"])
                 self.assertIsNone(row["dataset"])
@@ -140,7 +143,8 @@ class QuickEvidenceTests(unittest.TestCase):
                    (request, dict(user=dict(USER, id=74))), (receipt, dict(user=dict(BOT, id=42))),
                    (receipt, dict(updated_at="2026-12-29T12:30:00Z")),
                    (grant, dict(body=grant["body"].replace(str(RUN), "42")))]
-        for name, value in (("completed", "running"), ("12/12", "11/12"), ("0.5]", "true]"),
+        digest = quick._scores(RESULT["scores"])[0]["archive_sha256"]
+        for name, value in (("completed", "running"), ("12/12", "11/12"), ("0.5]", "true]"), (digest, "f" * 64),
                             ("0.5000000", "0.4000000"), (self.head, self.base)):
             changes.append((receipt, dict(body=receipt["body"].replace(name, value))))
         for field, value in (("head_branch", "topic"), ("run_attempt", 2), ("path", "untrusted"),

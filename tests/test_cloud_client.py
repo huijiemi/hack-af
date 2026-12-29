@@ -472,6 +472,16 @@ class ClientTests(unittest.TestCase):
         self.assertEqual([line for line in output.splitlines() if line.startswith("Run on Harbor · ")],
                          ["Run on Harbor · queued", "Run on Harbor · running", "Run on Harbor · completed"])
 
+    def test_quick_evidence_metadata_stays_out_of_human_status(self):
+        reply = result()
+        reply["body"] += "\n<!-- hack-af-quick-evidence:v1 metadata -->"
+        with patch.object(cloud, "GitHub") as github:
+            github.return_value.api.side_effect = [comment(), [reply]]
+            code, output = self.run_cli(*STATUS)
+        self.assertEqual(code, 0, output)
+        self.assertIn("12 pairs", output)
+        self.assertNotIn("metadata", output)
+
     def test_full_wait_follows_the_queue_across_pages_until_incomplete(self):
         page = [result("queued", 501, tier="full"), result("completed", 502)]
         page += [comment(i) for i in range(503, 601)]

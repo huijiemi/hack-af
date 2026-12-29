@@ -3,7 +3,7 @@
 The ID is `Q` plus the original [#32](https://github.com/zhoubay/hack-af/issues/32)
 request comment ID. The bot adds machine-readable evidence to its existing
 completion reply after verifying all 12 pairs. This includes the Actions run,
-request and patch fingerprints and ordered numeric score pairs. The marker is
+request, patch and development archive fingerprints, and ordered numeric score pairs. The marker is
 visible in the comment source. It contains no code, commit prose, Harbor IDs
 or trial logs. A timestamp establishes submission order within this project.
 It cannot establish authorship or adoption.
@@ -15,7 +15,7 @@ time and commits), official results, per-case scores and hashes of code changes
 for source review. These fingerprints let reviewers identify possible overlaps
 even when the full patch is unavailable.
 Two optional permissions are off by default. Use either or both with
-`bin/hack-af cloud plan` and repeat the same options with `cloud submit`.
+`bin/hack-af harbor plan` and repeat the same options with `harbor submit`.
 
 - `--public-credit` permits naming your account in public research credits
   and on the leaderboard after adoption review.

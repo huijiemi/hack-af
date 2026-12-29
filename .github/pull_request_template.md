@@ -10,7 +10,8 @@ AI assistance (tool, known version, role, and decisions reviewed by a human)
 
 ## Integration and credit
 
-- Name each source and author using a PR number with its exact head or a measurement ID. For an original change say so.
+- For predictor changes, list each source and author or state "Independent work".
+- For a [#32 Quick experiment](https://github.com/zhoubay/hack-af/issues/32), give the request link or `Q<request comment ID>` and explain what you kept or rewrote. For other sources give the PR and exact head, or measurement ID.
 - Which behavior was reused, rewritten, replicated, replaced or rejected? Which test distinguishes alternatives?
 - Separate the gain over current dev from comparisons with other candidates. Mark untested combinations explicitly. Skip this section for unrelated maintenance.
 
