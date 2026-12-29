@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from tools import evidence, history, leaderboard, tiers, timeline
+from tools import evidence, history, leaderboard, leaderboard_page, tiers, timeline
 
 
 class LeaderboardTests(unittest.TestCase):
@@ -107,6 +107,25 @@ class LeaderboardTests(unittest.TestCase):
         self.assertIn("Unranked", md)
         self.assertIn("11/12", md)
         self.assertIn("No eligible score", md)
+
+    def test_public_page_preserves_standings_without_private_history(self):
+        self.measure(self.revision("private-author"), .25)
+        self.measure(self.revision(), .5)
+        self.measure(self.revision(), .5)
+        self.measure(self.revision(), .75, failures=1)
+        self.measure(self.revision(), .9, image="b")
+        board = leaderboard.build(self.history)
+        page = leaderboard_page.render(board)
+        self.assertEqual(page.count('<th scope="row">#1</th>'), 3)
+        self.assertIn('<th scope="row">#3</th>', page)
+        self.assertIn('<th scope="row">Unranked</th>', page)
+        self.assertIn("11 / 12", page)
+        self.assertEqual(page.count("<table>"), 2)
+        self.assertIn("No results registered for the 100-case tier", page)
+        self.assertIn("Awaiting a valid result", page)
+        for private in ("private-author", "Fixture", "sha256:", "c" * 64, "f" * 64,
+                        "b" * 40, board["tip"], "#42", "history.html", "contributors.html"):
+            self.assertNotIn(private, page)
 
     def test_export_is_repeatable_and_protects_the_markdown_table(self):
         self.measure(self.revision("| @user <img> [link](a)"), .5)

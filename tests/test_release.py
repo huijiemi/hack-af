@@ -32,8 +32,7 @@ def block(source, key):
 
 
 class ReleaseTests(unittest.TestCase):
-    def check_workflow(self, name, permissions, artifacts, checkouts):
-        source = workflow(name)
+    def check_workflow(self, source, permissions, artifacts, checkouts, extra_actions=()):
         self.assertEqual(len(re.findall(r"(?m)^ *permissions:", source)), 1)
         self.assertCountEqual(block(source, "permissions:").splitlines(), permissions)
         self.assertNotRegex(source, r"(?m)^ *pull_request_target:")
@@ -45,7 +44,7 @@ class ReleaseTests(unittest.TestCase):
                 action, _, pin = match[1].partition("@")
                 self.assertRegex(pin, r"^[0-9a-f]{40}$")
                 actions.setdefault(action, []).append(step)
-        self.assertEqual(set(actions), {"actions/checkout", "actions/upload-artifact"})
+        self.assertEqual(set(actions), {"actions/checkout", "actions/upload-artifact", *extra_actions})
         self.assertEqual(len(actions["actions/checkout"]), checkouts)
         for step in actions["actions/checkout"]:
             self.assertRegex(step, r"(?m)^ *persist-credentials: +false *$")
@@ -63,16 +62,47 @@ class ReleaseTests(unittest.TestCase):
         reports = ["history.html", "history.json", "history.md", "leaderboard.json", "leaderboard.md",
                    "contributors.html", "contributors.json"]
         source, _, checkouts = self.check_workflow(
-            "history.yml", ["contents: read"], ["build/history/" + f for f in reports], 1)
+            workflow("history.yml").split("\n  deploy:")[0], ["contents: read"],
+            ["build/history/" + f for f in reports], 1, ["actions/upload-pages-artifact"])
         self.assertIn("bin/hack-af attempts check --branch origin/dev", source)
         self.assertRegex(block(source, "push:"), r"(?m)^branches: *\[dev\] *$")
         self.assertRegex(block(source, "history:"), r"(?m)^if: +github\.ref *== *'refs/heads/dev' *$")
         self.assertRegex(checkouts[0], r"(?m)^ *fetch-depth: +0 *$")
         self.assertNotRegex(checkouts[0], r"(?m)^ *ref:")
+        self.assertIn('mkdir "$RUNNER_TEMP/standings"', source)
+        self.assertIn('tools/leaderboard_page.py build/history/leaderboard.json > '
+                      '"$RUNNER_TEMP/standings/index.html"', source)
+        self.assertIn("path: ${{ runner.temp }}/standings", source)
+
+    def test_pages_deploys_only_the_current_protected_dev_without_checkout(self):
+        source = workflow("history.yml")
+        self.assertNotIn("pull_request", source)
+        deploy = block(source, "deploy:")
+        self.assertIn("needs: history", deploy)
+        self.assertIn("if: github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev' "
+                      "&& github.ref_protected", deploy)
+        self.assertCountEqual(block(deploy, "permissions:").splitlines(),
+                              ["contents: read", "pages: write", "id-token: write"])
+        self.assertIn("name: github-pages", block(deploy, "environment:"))
+        self.assertIn("group: github-pages", block(deploy, "concurrency:"))
+        action, = re.findall(r"uses: (\S+)", deploy)
+        self.assertRegex(action, r"^actions/deploy-pages@[a-f0-9]{40}$")
+        self.assertIn("if: steps.tip.outputs.current == 'true'", deploy)
+        self.assertIn("repos/$GITHUB_REPOSITORY/git/ref/heads/dev", deploy)
+        script = block(deploy, "run: |")
+        for tip in ("current", "superseded"):
+            with self.subTest(tip=tip), TemporaryDirectory() as tmp:
+                out = Path(tmp) / "out"
+                out.touch()
+                subprocess.run(["bash", "-e"], check=True, text=True,
+                               input='gh() { echo "$TIP"; }\n' + script,
+                               env={"TIP": tip, "GITHUB_SHA": "current", "GITHUB_OUTPUT": str(out),
+                                    "GITHUB_STEP_SUMMARY": str(Path(tmp) / "summary")})
+                self.assertEqual(out.read_text().strip(), "current=true" if tip == "current" else "")
 
     def test_milestone_freezes_only_the_requested_main_without_hub_access(self):
         source, _, checkouts = self.check_workflow(
-            "milestone.yml", ["contents: read"],
+            workflow("milestone.yml"), ["contents: read"],
             ["build/milestone/submission.zip", "build/milestone/receipt.json"], 1)
         self.assertEqual(block(source, "on:").strip(), "workflow_dispatch:")
         self.assertIn("if: github.ref == 'refs/heads/main'", block(source, "freeze:"))
@@ -83,7 +113,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_comparison_keeps_pr_separate_from_trusted_tools(self):
         source, steps, checkouts = self.check_workflow(
-            "compare.yml", ["contents: read", "pull-requests: read"],
+            workflow("compare.yml"), ["contents: read", "pull-requests: read"],
             ["trusted/build/pr/comparison.json", "trusted/build/pr/comparison.md"], 2)
         self.assertRegex(source, r"(?m)^ *BASE: +\$\{\{ *github\.event\.pull_request\.base\.sha"
                                  r" *\|\| *github\.sha *\}\} *$")

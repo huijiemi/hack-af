@@ -2,13 +2,13 @@
 
 **借助 AI，社区能否共同维护一个足够大的专家系统，让每一步推理都能被人读懂，同时逐渐接近神经网络的预测表现？**
 
-[English](README.md) · [第一次提交](docs/first-pr.zh-CN.md) · [规则目录](rules/catalog.json) · [开发榜](records/README.md) · [贡献规范](CONTRIBUTING.md)
+[English](README.md) · [第一次提交](docs/first-pr.zh-CN.md) · [规则目录](rules/catalog.json) · [开发榜](https://zhoubay.github.io/hack-af/) · [贡献规范](CONTRIBUTING.md)
 
 ## 从社区纪录出发
 
 | 入口 | 下一步 |
 | --- | --- |
-| **[完整开发榜](records/README.md)** | 首条完整基准为 **0.1908349**，1,000 条全部有效。版本 [`d85b106`](https://github.com/zhoubay/hack-af/commit/d85b1065d9dfb53b1c4c43c8c7380ede51db0224)，配置 `dev1000-c11379833b6d`。用下方命令查看同配置下的最新纪录。 |
+| **[完整开发榜](https://zhoubay.github.io/hack-af/)** | 首条完整基准为 **0.1908349**，1,000 条全部有效。版本 [`d85b106`](https://github.com/zhoubay/hack-af/commit/d85b1065d9dfb53b1c4c43c8c7380ede51db0224)。打开榜单即可查看配置 `dev1000-c11379833b6d` 下的最新纪录。 |
 | **[开放实验](https://github.com/zhoubay/hack-af/pulls?q=is%3Apr+is%3Aopen+base%3Adev)** | 试着比较 [#8](https://github.com/zhoubay/hack-af/pull/8) 和 [#28](https://github.com/zhoubay/hack-af/pull/28)。两者修改了同一个排序函数，应该保留哪一种行为？ |
 | **[研究归档](docs/experiment-archive.md#中文说明)** | 复现前人的观察，解释退步，或从一次未合入的实验继续。可以[追踪署名与后续采用](docs/credits.md#中文)。 |
 
@@ -130,7 +130,9 @@ Harbor 数据集版本为 `zhoubay/hack-af@1.0.0-rc.2`。代码仓库、练习�
 
 ## 查看演化历史
 
-在完整克隆的 `dev` 分支上运行 `make leaderboard`，打开 `build/history/history.html`。点击榜单上的提交号可查看贡献者和规则变动，也可以按贡献者、规则编号、PR 或提交搜索。各档按评测配置分别排名，只有已集成、有已验证凭证且全部有效的版本可以排名。未评分的贡献同样保留在时间线中。Markdown 和 JSON 在同一目录。
+[在线开发榜](https://zhoubay.github.io/hack-af/)随 `dev` 的每次推送自动更新。评测凭证经审核并合入后，新分数才会出现在榜单上。
+
+查看完整历史时，在完整克隆的 `dev` 分支上运行 `make leaderboard`，打开 `build/history/history.html`。点击榜单上的提交号可查看贡献者和规则变动，也可以按贡献者、规则编号、PR 或提交搜索。各档按评测配置分别排名，只有已集成、有已验证凭证且全部有效的版本可以排名。未评分的贡献同样保留在时间线中。Markdown 和 JSON 在同一目录。
 
 V0 原始导入提交在 12 条开发样例上均有效，均分 **0.180917**。同一镜像和评测配置下，首次全有效结果记为基线，后续全有效结果严格超过历史最佳才产生新纪录。不同配置分开统计。该规则只影响开发纪录，正式比赛计分不变。
 
