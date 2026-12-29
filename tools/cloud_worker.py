@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 if __name__ == "__main__":
@@ -108,10 +109,19 @@ def reply(api, env, run, cid, work):
     if launching and score.exists():
         pin = json.loads((work / "pin.json").read_text())
         try:
-            state, detail = flow.summary(json.loads(score.read_text()), pin["base_commit"],
-                                         pin["candidate_commit"], item.tier)
+            result = json.loads(score.read_text())
+            base, head = pin["base_commit"], pin["candidate_commit"]
+            state, detail = flow.summary(result, base, head, item.tier)
         except (KeyError, TypeError, ValueError, OverflowError):
             state, detail = unverified, UNVERIFIED
+        else:
+            if item.tier == "quick" and result["base_valid"] == result["candidate_valid"] == flow.tiers.SIZES["quick"]:
+                from tools import quick_experiments
+                try:
+                    detail += quick_experiments.marker(flow.ROOT, run, item.digest, base, head, result)
+                except (KeyError, TypeError, ValueError, OverflowError, OSError, subprocess.SubprocessError):
+                    # Release the queue with the verified score. The importer rejects a missing receipt.
+                    print("Quick attribution evidence unavailable for this run.", file=sys.stderr)
         queue.status(cid, state, detail)
         return
     outcome = work / "outcome"

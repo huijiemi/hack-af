@@ -135,6 +135,10 @@ def run(args):
                 data["promotion_passed"] = promotion_passes(result)
                 data["review_required"] = not data["promotion_passed"]
         report = summary(data)
+        if promotion:
+            # Only the Markdown review gets hints. Never change scores, receipts or the gate.
+            from tools import attribution_review
+            report += attribution_review.summary(args.repo, args.base, args.candidate, data["scores"])
         (args.out / "comparison.json").write_text(json.dumps(data, allow_nan=False, indent=2) + "\n")
         (args.out / "comparison.md").write_text(report)
         print(report, end="")

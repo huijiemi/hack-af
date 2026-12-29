@@ -25,6 +25,9 @@ a { color: #006957; font-weight: 600; text-underline-offset: .2em; text-decorati
 a:hover, a:focus-visible { text-decoration-thickness: 2px }
 .record > div { min-width: 0 }
 .credit { margin-top: .6rem; color: #b0cecc; overflow-wrap: anywhere }
+.credit > div { max-width: 30rem }
+.credit > div + div, .people > div + div { margin-top: .5rem }
+.credit b, .people b { display: block; font-size: .875em }
 .record a { color: #e2fffa }
 .record span a { color: #79efd0; white-space: nowrap }
 fieldset { margin: 2rem 0 1rem; padding: 0; min-width: 0; border: none }
@@ -108,7 +111,8 @@ $promotions
 <footer>
   Each configuration ranks integrated revisions by mean fixed-residue TM-score.
   Higher scores win. All predictions must be valid to rank.
-  Contributors and PRs refer to the evaluated revision. PR links require repository access.
+  Reviewed method sources link to the original Quick requests. Only the promoted implementation earns a Full score.
+  PR and request links may require repository access.
   The page refreshes after each update to <code>dev</code>. Scores change only when reviewed results are registered.
 </footer>
 </main>

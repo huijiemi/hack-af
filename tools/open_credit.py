@@ -1,4 +1,4 @@
-"""Maintainer-reviewed research lineage for exact PR versions and archived candidates."""
+"""Maintainer-reviewed lineage for exact PR versions, archives and sponsored Quick work."""
 from __future__ import annotations
 
 from hashlib import sha256
@@ -11,26 +11,51 @@ from tools.attempts import number, require
 ARCHIVE = Path(__file__).resolve().parents[1] / "records/credits/links"
 # Reviewers pin each decision independently of the submitter and score receipts.
 REVIEWED = {}
-RELATIONS = ("uses", "rewrites", "replicates", "challenges", "replaces", "compares")
+ADOPTION = ("uses", "rewrites", "improves")
+RELATIONS = (*ADOPTION, "replicates", "challenges", "replaces", "compares")
 ROLES = ("idea", "implementation", "integration", "replication", "counterexample")
 
 
 def _ref(data):
-    require(isinstance(data, dict) and set(data) in ({"pr", "head", "base"}, {"experiment"}),
-            "Provide a versioned PR or an archived measurement ID")
+    require(isinstance(data, dict) and set(data) in (
+        {"pr", "head", "base"}, {"pr", "head", "base", "merge"}, {"experiment"}, {"quick"}),
+        "Provide a versioned PR, archived measurement or Quick request ID")
     if "pr" in data:
         number(data["pr"])
-        require(all(improve_contract._oid(data[k]) for k in ("base", "head"))
+        require(all(improve_contract._oid(data[k]) for k in data if k != "pr")
                 and data["base"] != data["head"], "Select full PR base and head commits")
+    elif "quick" in data:
+        from tools import quick_experiments
+        require(quick_experiments.valid_id(data["quick"]), "Expected a Quick request ID")
     else:
         require(isinstance(data["experiment"], str) and re.fullmatch("[a-f0-9]{64}", data["experiment"]),
                 "Provide an exact experiment ID")
 
 
-def _identity(repo, client, ref, line):
+def _quick(ref, *, client=None, ledger=None, repo=None):
+    """Bind the credit to this exact reviewed receipt, including its consent evidence."""
+    from tools import quick_experiments
+    record = quick_experiments.get(ref["quick"])
+    require(record["public_credit"] is True, "Missing permission for public Quick attribution")
+    if client is not None:
+        from tools import improve_review
+        quick_experiments.recheck_consent(client, record, ledger=ledger)
+        if record["snapshot"] is None:
+            patch = improve_review.patch_bytes(repo, record["base_commit"], record["candidate_commit"])
+            require(sha256(patch).hexdigest() == record["patch_sha256"], "Verify the original Quick code")
+    fields = ("author_id", "contributor", "base_commit", "candidate_commit", "patch_sha256", "created_at")
+    return dict(ref=ref, quick_sha256=sha256(attempts.encode(record)).hexdigest(),
+                **{k: record[k] for k in fields})
+
+
+def _identity(repo, client, ref, line, *, ledger=None, submitted=None):
     """Recheck IDs on both preview and acceptance. Never trust names supplied in a draft."""
     from tools import experiment_archive, improve_review
     _ref(ref)
+    if "quick" in ref:
+        source = _quick(ref, client=client, ledger=ledger, repo=repo)
+        require(source["base_commit"] in line, "Unrecognized Quick baseline")
+        return source
     if "pr" in ref:
         n, base, candidate = ref["pr"], ref["base"], ref["head"]
         data = client.api(f"repos/{trial_links.PROJECT}/pulls/{n}")
@@ -46,6 +71,13 @@ def _identity(repo, client, ref, line):
             tip = line[line.index(merged) - 1]
             parents = improve_review._git(repo, "rev-list", "--parents", "-1", merged).decode().split()[1:]
             require(parents == [tip, candidate], "Verify the original PR merge parents")
+        if "merge" in ref:
+            require(data.get("merged") is True and data["merge_commit_sha"] == ref["merge"],
+                    "Review the final integrated PR revision")
+            require(not submitted or submitted < data["merged_at"], "Quick work must precede the downstream merge")
+            require(improve_review._git(repo, "diff", "--name-only", "--no-ext-diff", "--no-textconv",
+                                        tip, ref["merge"], "--", "submission/"),
+                    "No predictor change survived integration")
         require(base in line and improve_review._git(repo, "merge-base", "--all", tip, candidate)
                 .decode().split() == [base], "Fetch the exact PR head and use its unique dev merge base")
         require(improve_review._git(repo, "diff", "--name-only", "--no-ext-diff", "--no-textconv",
@@ -85,9 +117,13 @@ def _validate(row, *, resolved):
         if not resolved:
             _ref(item)
             continue
-        require(isinstance(item, dict) and set(item) == {"ref", "author_id", "contributor",
-                "base_commit", "candidate_commit", "patch_sha256"}, "Unexpected source fields")
+        require(isinstance(item, dict) and "ref" in item, "Unexpected source fields")
         _ref(item["ref"])
+        if "quick" in item["ref"]:
+            require(item == _quick(item["ref"]), "Quick evidence changed. Review attribution again.")
+        else:
+            require(set(item) == {"ref", "author_id", "contributor", "base_commit",
+                    "candidate_commit", "patch_sha256"}, "Unexpected source fields")
         number(item["author_id"])
         require(isinstance(item["contributor"], str)
                 and re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9-]{0,38}", item["contributor"])
@@ -100,13 +136,45 @@ def _validate(row, *, resolved):
                     "Mismatched PR revision")
         require(item["candidate_commit"] not in seen, "Duplicate or self-referencing candidate")
         seen.add(item["candidate_commit"])
+    target, *refs = [item["ref"] for item in items] if resolved else items
+    require("quick" not in target, "Quick requests are sources only")
+    if any("quick" in ref and s["kind"] in ADOPTION for ref, s in zip(refs, sources)):
+        require("merge" in target and "implementation" in roles,
+                "Confirm adoption on the final PR merge and describe its implementation")
+
+
+def _distinct(sources):
+    """A Quick submission may also have a PR and a separate archive for the same commit."""
+    unique = {}
+    for link in sorted(sources, key=lambda s: "quick" not in s["source"]["ref"]):
+        item = link["source"]
+        key = item["candidate_commit"]
+        if key in unique:
+            prior = unique[key]
+            other = prior["source"]
+            require("quick" in other["ref"], "Duplicate candidate")
+            require(prior["kind"] == link["kind"] and all(item[k] == other[k] for k in
+                    ("author_id", "base_commit", "patch_sha256")), "Reconcile conflicting credit for one candidate")
+            continue
+        unique[key] = link
+    return list(unique.values())
 
 
 def prepare(repo, client, decision, line):
     _validate(decision, resolved=False)
-    sources = [dict(s, source=_identity(repo, client, s["source"], line)) for s in decision["sources"]]
-    row = dict(decision, target=_identity(repo, client, decision["target"], line), sources=sources)
+    ledger = None
+    if any("quick" in s["source"] for s in decision["sources"]):
+        from tools import cloud_queue, cloud_quota
+        ledger = list(cloud_quota.comments(client, cloud_queue.PATH))
+    sources = [dict(s, source=_identity(repo, client, s["source"], line, ledger=ledger))
+               for s in decision["sources"]]
+    submitted = max((s["source"]["created_at"] for s in _adopted(sources)), default=None)
+    target = _identity(repo, client, decision["target"], line, submitted=submitted)
+    row = dict(decision, target=target, sources=_distinct(sources))
     _validate(row, resolved=True)
+    if merge := target["ref"].get("merge"):
+        require(all(s["source"]["base_commit"] in line[:line.index(merge)] for s in _adopted(sources)),
+                "Quick work must precede the downstream merge")
     require(len(attempts.encode(row)) <= attempts.LIMIT, "Credit file too large")
     return row
 
@@ -125,9 +193,44 @@ def reviewed(check=False):
         yield row
 
 
-def project(works, check=False):
+def _adopted(sources):
+    return [s for s in sources if s["kind"] in ADOPTION and "quick" in s["source"]["ref"]]
+
+
+def attributions(history):
+    """Join only reviewed adoptions to their existing paired Full registrations."""
+    versions = {v["commit"]: v for v in history["versions"]}
+    order = {oid: index for index, oid in enumerate(versions)}
+    promotions = {p["commit"]: p for p in history.get("promotions", [])}
+    result = {}
+    for row in reviewed():
+        target = row["target"]
+        ref = target["ref"]
+        merge = ref.get("merge")
+        if merge not in promotions or merge not in versions:
+            continue
+        promotion = promotions[merge]
+        if (promotion["prs"] != [ref["pr"]] or ref["base"] not in versions
+                or versions[merge]["parents"] != [promotion["base_commit"], ref["head"]]):
+            continue
+        methods = [dict(quick=s["source"]["ref"]["quick"], contributor=s["source"]["contributor"],
+                        reason=s["reason"]) for s in _adopted(row["sources"])
+                   if order.get(s["source"]["base_commit"], order[merge]) < order[merge]]
+        if methods:
+            require(merge not in result, "Use one attribution decision per merge")
+            result[merge] = dict(methods=methods, implementation=dict(
+                contributor=target["contributor"], reason=row["reason"]))
+    return result
+
+
+def project(works, check=False, commits=None):
     """Extend the existing graph. A citation is not a leaderboard result or an independent replication."""
     targets = set()
+    ideas = {}
+    if check:
+        from tools import quick_experiments
+        for record in quick_experiments.reviewed(check=True):
+            require(commits is None or record["base_commit"] in commits, "Unknown Quick baseline")
 
     def node(item):
         key = "C" + item["candidate_commit"]
@@ -142,11 +245,19 @@ def project(works, check=False):
                 "Reconcile conflicting credit identities")
         if item["ref"] not in work["sources"]:
             work["sources"].append(item["ref"])
+        if quick := item["ref"].get("quick"):
+            work["created_at"] = item["created_at"]
+            if not work["pr"]:
+                work.update(title=f"Quick {quick} · {key[1:13]}")
         if pr and not work["pr"]:
             work.update(pr=pr, title=f"{name} · {key[1:13]}")
         return key
 
     for row in reviewed(check):
+        merge = row["target"]["ref"].get("merge")
+        if merge and commits is not None and merge not in commits:
+            require(not check, "Credit merge lies outside the selected development history")
+            continue
         key = node(row["target"])
         require(key not in targets, "Use one credit decision per exact target")
         targets.add(key)
@@ -155,3 +266,8 @@ def project(works, check=False):
             references=[dict(attempt_id=node(s["source"]), kind=s["kind"], reason=s["reason"],
                              version=s["source"]["ref"])
                         for s in row["sources"]])
+        for src in _adopted(row["sources"]):
+            ideas.setdefault("C" + src["source"]["candidate_commit"], src["reason"])
+    for key, reason in ideas.items():
+        if not any(role["role"] == "idea" for role in works[key]["roles"]):
+            works[key]["roles"].append(dict(role="idea", reason=reason))
