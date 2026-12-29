@@ -32,7 +32,7 @@ To republish, run the history workflow on the current protected `dev` branch.
 Keep GitHub Pages set to GitHub Actions with the `github-pages` environment
 restricted to `dev`.
 
-The featured panel uses [pinned settings](full-panel.json) for all 1,000 cases,
+The initial reference panel uses [pinned settings](full-panel.json) for all 1,000 cases,
 ID `dev1000-c11379833b6d`. Its [baseline receipt](evidence/d85b1065d9dfb53b1c4c43c8c7380ede51db0224.1000.json)
 comes from the **base** side of [Actions run 52442875702](https://github.com/zhoubay/hack-af/actions/runs/52442875702).
 The score is 0.1908349. This registers only the integrated base. Candidate
@@ -137,6 +137,49 @@ its summary, but only a separate quick comparison can produce a quick receipt.
 The timeline shows the contribution once, with a separate chart for each
 panel. In `history.json`, read `versions[].evaluations` for all measurements.
 Legacy score fields on each version mirror the smallest available panel.
+
+## Register a Full promotion
+
+The headline shows the latest registered predictor promotion in the first-parent
+history of `dev`. Each row compares the two sides of a single Full run. Rebuilt
+runner and scorer images can have different IDs even on consecutive promotions.
+Keep each configuration's rankings separate. The original reference panel
+remains available under `record_board.best`. Read `record_board.latest_promotion`
+for the latest pair, or `promotions` in the leaderboard JSON for the whole sequence.
+
+After a predictor merge, the maintainer's scheduled client checks for missing
+receipts and opens a separate PR using the repository's dedicated GitHub App.
+It runs outside GitHub Actions and requires the maintainer's machine to be online.
+It never merges. The owner reviews the registration PR and its source run.
+The usual push to `dev` publishes the updated standings. Maintenance changes
+and existing registrations require no new measurements.
+
+For a manual import, verify the merged PR, the successful `pull_request`
+run of `compare.yml` and its promotion-full artifact. Use the most recent
+successful check before integration that matches both Git parents. Verify the
+artifact digest and the test merge named in the artifact. Download the original
+`comparison.json` within the 30-day retention period. A missing or mismatched
+report needs maintainer review. Never substitute a manual run or a rounded
+score from a PR description.
+
+From a trusted Linux checkout and a new topic branch based on current `dev`,
+run the importer with the integrated merge ID, PR number and verified run
+metadata. For example, the source for [#35](https://github.com/zhoubay/hack-af/pull/35)
+was [run 52479377128](https://github.com/zhoubay/hack-af/actions/runs/52479377128).
+
+```bash
+python3 -IB tools/promotions.py --revision 3a00dcc8b84d1a58895b96132cf5a8aaf2d9c195 \
+  --pr 35 --run 52479377128 --attempt 1 --report /path/to/comparison.json
+```
+
+The importer verifies both submissions, all 1,000 cases on each side,
+the promotion gate and a strict paired gain. It writes the candidate to
+`records/evidence/<merge>.1000.json` and the paired base and run metadata
+to `records/promotions/<merge>.json`. The latter preserves the exact base
+in this run even when the base already has a receipt on another configuration.
+The base is used only for the paired comparison. Both receipts must have
+the same report digest and identical settings. Rebuild with `make history`
+after committing the files and inspect the score and attribution before review.
 
 ## Record an integrated version
 

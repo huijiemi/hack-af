@@ -8,7 +8,7 @@
 
 | 入口 | 下一步 |
 | --- | --- |
-| **[完整开发榜](https://zhoubay.github.io/hack-af/)** | 首条完整基准为 **0.1908349**，1,000 条全部有效。版本 [`d85b106`](https://github.com/zhoubay/hack-af/commit/d85b1065d9dfb53b1c4c43c8c7380ede51db0224)。打开榜单即可查看配置 `dev1000-c11379833b6d` 下的最新纪录。 |
+| **[完整开发榜](https://zhoubay.github.io/hack-af/)** | 页首展示最新登记的版本和它在同一轮 1,000 条评测中相对基线的提升。各配置独立排名。最初的基准 [`d85b106`](https://github.com/zhoubay/hack-af/commit/d85b1065d9dfb53b1c4c43c8c7380ede51db0224) 为 **0.1908349**。 |
 | **[开放实验](https://github.com/zhoubay/hack-af/pulls?q=is%3Apr+is%3Aopen+base%3Adev)** | 试着比较 [#8](https://github.com/zhoubay/hack-af/pull/8) 和 [#28](https://github.com/zhoubay/hack-af/pull/28)。两者修改了同一个排序函数，应该保留哪一种行为？ |
 | **[研究归档](docs/experiment-archive.md#中文说明)** | 复现前人的观察，解释退步，或从一次未合入的实验继续。可以[追踪署名与后续采用](docs/credits.md#中文)。 |
 
@@ -152,7 +152,7 @@ Harbor 数据集版本为 `zhoubay/hack-af@1.0.0-rc.2`。代码仓库、练习�
 
 V0 原始导入提交在 12 条开发样例上均有效，均分 **0.180917**。同一镜像和评测配置下，首次全有效结果记为基线，后续全有效结果严格超过历史最佳才产生新纪录。不同配置分开统计。该规则只影响开发纪录，正式比赛计分不变。
 
-维护者复核 PR 报告和来源后，选取合入 `dev` 后的提交号，运行 `make record REVISION=<提交号> REPORT=<comparison.json路径>`，检查新增的 `records/evidence/` 文件，再单独向 `dev` 提交 PR。重建历史只读取已经提交的证据。详见[维护者指南](records/README.md)。
+预测器合入 `dev` 后，维护端的自动任务会核对 GitHub Actions 完整评测报告，单独发起成绩登记 PR。所有者审核合并后，榜单会自动更新。维护者可以用 `tools/promotions.py` 从已核验的原始报告补录。详见[维护者指南](records/README.md#register-a-full-promotion)。
 
 ## 第一次接手
 

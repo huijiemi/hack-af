@@ -4,7 +4,7 @@ import json
 import unittest
 
 import test_history
-from tools import evidence, history, leaderboard, promotions
+from tools import evidence, history, leaderboard, promotions, record_board
 
 
 class FullPromotionTests(unittest.TestCase):
@@ -55,6 +55,7 @@ class FullPromotionTests(unittest.TestCase):
         data = history.build(t.repo)
         self.assertEqual([p["commit"] for p in data["promotions"]], [first, second])
         self.assertEqual(leaderboard.build(data)["promotions"], data["promotions"])
+        self.assertEqual(record_board.summary(t.repo, "HEAD")["latest_promotion"], latest)
         self.assertEqual(len(data["panels"]), 2)
         path = t.repo / "records/promotions" / f"{second}.json"
         note = json.loads(path.read_text())

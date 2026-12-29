@@ -65,6 +65,7 @@ def build(history, configuration=None):
                 "paired_parent": paired_parent, "delta_vs_prior_best": result["delta"],
             })
     return {"panel": panel, "settings": config, "total_cases": FULL, "current": current,
+            "latest_promotion": history["promotions"][-1] if history.get("promotions") else None,
             "baseline": records[0] if records else None, "best": records[-1] if records else None,
             "record_count": max(0, len(records) - 1), "records": records}
 
@@ -75,7 +76,15 @@ def _summary_rows(repo, line):
     The portable view verifies the ledger, case evidence and source bytes. The Linux
     history build additionally audits and repackages every historical submission.
     """
-    from tools import experiment_archive, history
+    from tools import experiment_archive, history, promotions
+
+    def bind(row, receipt, files):
+        source = receipt.get("source") if isinstance(receipt, dict) else None
+        if (not isinstance(source, dict) or set(source) != set(evidence.DIGESTS)
+                or not paired._matches(evidence.HASH, source["archive_sha256"])):
+            raise ValueError("Missing full-panel source hashes")
+        experiment_archive._check_source(source, files)
+        row.update(source)
 
     positions = {oid: i for i, oid in enumerate(line)}
     ledger = {}
@@ -88,7 +97,7 @@ def _summary_rows(repo, line):
         if any(positions.get(commit, len(line)) >= positions[oid] for commit, _ in entries):
             raise ValueError("Evidence must reference an earlier first-parent revision")
         ledger = entries
-    rows, panels = [], {}
+    rows, panels, promoted = [], {}, []
     for oid in line:
         blob = ledger.get((oid, FULL))
         if not blob and oid != line[-1]:
@@ -98,17 +107,21 @@ def _summary_rows(repo, line):
         row["evaluations"] = []
         if blob:
             receipt = paired._json(revisions._git(repo, "cat-file", "blob", blob).decode())
-            source = receipt.get("source") if isinstance(receipt, dict) else None
-            if (not isinstance(source, dict) or set(source) != set(evidence.DIGESTS)
-                    or not paired._matches(evidence.HASH, source["archive_sha256"])):
-                raise ValueError("Missing full-panel source hashes")
-            experiment_archive._check_source(source, files)
-            row.update(source)
-            row["evaluations"].append(history._classify(row, receipt, FULL, panels))
+            bind(row, receipt, files)
+            result = history._classify(row, receipt, FULL, panels)
+            row["evaluations"].append(result)
+            if (oid, "promotion") in ledger:
+                raw = revisions._git(repo, "cat-file", "blob", ledger[oid, "promotion"])
+                note = paired._json(raw.decode("utf-8"))
+                if not row["parents"] or not isinstance(note, dict):
+                    raise ValueError("Invalid promotion")
+                parent = lineage.metadata(repo, row["parents"][0])
+                bind(parent, note.get("base"), experiment_archive._files(repo, parent["commit"]))
+                promoted.append(promotions.summarize(note, row, parent, result, receipt["settings"]))
         else:
             row["submission_sha256"] = experiment_archive.submission_digest(files)
         rows.append(row)
-    return {"versions": rows, "panels": panels}
+    return {"versions": rows, "panels": panels, "promotions": promoted}
 
 
 def summary(repo, tip):
@@ -137,7 +150,7 @@ def _delta(value):
 
 
 def markdown(board, escape_cell):
-    lines = ["## Full development record · 1,000 cases", "",
+    lines = ["## Reference configuration · 1,000 cases", "",
              f"Selected configuration `{board['panel']}` · [Configuration](leaderboard.json)", ""]
     tip = board["current"]
     if tip:
@@ -160,9 +173,13 @@ def markdown(board, escape_cell):
 def html(board):
     panel = escape(board["panel"])
     tip, best = board["current"], board["best"]
-    heading = ('<section class="board standings" id="full-record">'
-               '<h2>Full development record · 1,000 cases</h2>'
-               f'<p>Selected configuration <code>{panel}</code></p>')
+    heading = '<section class="board standings" id="full-record">'
+    if latest := board.get("latest_promotion"):
+        heading += (f'<h2>Latest registered Full promotion · #{latest["prs"][0]}</h2>'
+                    f'<p>Mean TM-score <strong>{latest["score"]:.7f}</strong> · '
+                    f'{latest["delta"]:+.7f} vs base in the same run · '
+                    f'<code>{escape(latest["panel"])}</code></p>')
+    heading += f'<h2>Reference configuration · 1,000 cases</h2><p><code>{panel}</code></p>'
     if tip:
         heading += (f'<h3>Snapshot <code>{escape(tip["commit"][:12])}</code></h3>'
                     f'<p>{escape(_status(board))}</p><details><summary>Predictor and panel</summary>'
