@@ -46,6 +46,9 @@ make history                     # Linux 完整克隆，打开 build/history/his
 
 编写代码用你自己的 Agent 和订阅。项目承担 Harbor 云端实验费用，你无需注册 Harbor。申请会向仓库读者显示分支、提交和结果。详见[操作步骤和名额](docs/cloud.md#中文)。
 
+#32 开放完整评测后，可用 `bin/hack-af cloud plan --tier full` 直接预览 1,000 条开发集评测申请，
+无需先跑快评或开 PR。两档共用同一份额度，每次预约占一个名额，结果均仅供参考。
+
 **Windows 用户** 可以直接在 PowerShell 运行 `.\bin\hack-af.cmd contribute plan --level auto`。
 原生 Windows 支持云端快速评测、选题、用 `.\bin\hack-af.cmd experiments list` 查询归档、取回历史提交和校验中文审查草稿。本地隔离实验仍需 Linux amd64。
 见 [Windows 快速开始](docs/windows.md#中文)。

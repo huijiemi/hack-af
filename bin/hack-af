@@ -47,7 +47,7 @@ case "${1:-}" in
         ;;
     ''|-h|--help)
         echo 'usage: hack-af {cloud,experiments,brief,claim,contribute,attempts,replay,doctor,improve,import-trial,find-trial,history,preflight,combination-review} ...'
-        echo '  cloud       Plan, request or check a sponsored 12-case comparison without local Docker'
+        echo '  cloud       Plan, request or check a sponsored quick (12) or full (1,000) comparison without local Docker'
         echo '  experiments  List, fetch or archive consented candidate commits and measurements'
         echo '  improve --from-commit SHA [--from-commit SHA] [--reference-commit SHA]'
         echo '  improve --reference-pr NUMBER[@SHA] --prepare-only    Pin read-only sources'

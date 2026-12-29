@@ -1,4 +1,4 @@
-"""Request a project-funded, 12-case comparison of a pushed commit via GitHub Issues."""
+"""Request a sponsored quick (12 cases) or full (1,000 cases) comparison via GitHub Issues."""
 from __future__ import annotations
 
 import argparse
@@ -25,22 +25,22 @@ ISSUES = f"repos/{PROJECT}/issues"
 SPONSOR_ISSUE = 32
 REPO = r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/hack-af"
 SHA = r"[0-9a-f]{40}"
-REQUEST = re.compile(rf"/hack-af quick ({REPO}) ([A-Za-z0-9][A-Za-z0-9._/-]{{0,127}}) ({SHA}) ({SHA})")
+REQUEST = re.compile(rf"/hack-af (quick|full) ({REPO}) ([A-Za-z0-9][A-Za-z0-9._/-]{{0,127}}) ({SHA}) ({SHA})")
 WAIT_TIMEOUT = "Timed out waiting for a result. The request may still be pending."
 
 
-def parse_request(body: str) -> tuple[str, str, str, str]:
+def parse_request(body: str) -> tuple[str, str, str, str, str]:
     """Shared, exact grammar for a single issue comment. Never strip user input."""
     match = REQUEST.fullmatch(body) if isinstance(body, str) else None
     if not match:
-        raise ValueError("Expected /hack-af quick OWNER/hack-af BRANCH BASE40 HEAD40 on one line.")
-    repo, branch, base, head = match.groups()
+        raise ValueError("Expected /hack-af quick|full OWNER/hack-af BRANCH BASE40 HEAD40 on one line.")
+    tier, repo, branch, base, head = match.groups()
     if (branch in ("dev", "main") or ".." in branch
             or any(not p or p.startswith(".") or p.endswith((".", ".lock")) for p in branch.split("/"))):
         raise ValueError("Use a valid topic branch, separate from dev and main.")
     if base == head or "0" * 40 in (base, head):
         raise ValueError("Use distinct, nonzero dev and candidate commits.")
-    return repo, branch, base, head
+    return repo, branch, base, head, tier
 
 
 def _git(*args):
@@ -78,7 +78,7 @@ def plan(args):
         raise ValueError("Set --repo OWNER/hack-af and --branch NAME for this checkout.")
     base = _baseline() if args.base is None else args.base
     head = _git("rev-parse", "--verify", "HEAD")
-    body = f"/hack-af quick {repo} {branch} {base} {head}"
+    body = f"/hack-af {args.tier} {repo} {branch} {base} {head}"
     parse_request(body)
     validate(ROOT, base, head)
     print(f"Target https://github.com/{PROJECT}/issues/{args.issue}")
@@ -87,6 +87,9 @@ def plan(args):
     print("Use your direct fork or an authorized upstream branch. The project must be able to read it.")
     print("Issue readers will see your GitHub identity, branch, commits and results.")
     print("Review submission/ for private data. The project sends that code to Harbor for evaluation.")
+    if args.tier == "full":
+        print("Full compares both commits on 1,000 development cases. No PR or previous run is required.")
+        print("Before posting, check #32 for full availability. Quick and full each use one shared slot.")
     print("The project may spend Actions minutes and Harbor credits to run this comparison.")
     print(body, flush=True)
     return body
@@ -166,8 +169,8 @@ def quota(client):
                             user_limit=policy["user_limit"], project_limit=policy["project_limit"],
                             intro_limit=policy["intro_limit"])
     return dict(**policy, **estimate, advisory=True, issue=SPONSOR_ISSUE,
-                note="Reservations show usage only. Actions rechecks access, limits and capacity "
-                     "before reserving. Pending requests are excluded.")
+                note="Each quick or full reservation uses one shared slot. Pending requests are excluded. "
+                     "Actions rechecks access and limits before reserving.")
 
 
 def estimate_quota():
@@ -199,7 +202,7 @@ def _check_comment(row, issue):
 def submit(client, issue, body):
     if issue != SPONSOR_ISSUE:
         raise ValueError(f"Only {PROJECT} issue #{SPONSOR_ISSUE} accepts sponsored requests.")
-    repo, branch, base, head = parse_request(body)
+    repo, branch, base, head, tier = parse_request(body)
     login = client.api("user")["login"]
     if repo.lower() != PROJECT:
         fork = client.api(f"repos/{repo}")
@@ -223,11 +226,12 @@ def submit(client, issue, body):
     except (OSError, http.client.HTTPException, KeyError, TypeError, ValueError):
         raise ValueError("Posting was not confirmed. Check the issue before retrying.") from None
     print(f"https://github.com/{PROJECT}/issues/{issue}#issuecomment-{reply['id']}")
-    print(f"hack-af cloud status --issue {issue} --request {reply['id']} --wait")
+    timeout = " --timeout 3000" if tier == "full" else ""
+    print(f"hack-af cloud status --issue {issue} --request {reply['id']} --wait{timeout}")
 
 
-def _result(client, issue, request, since):
-    marker = f"<!-- hack-af-quick:{request} -->"
+def _result(client, issue, request, since, tier="quick"):
+    marker = f"<!-- hack-af-{tier}:{request} -->"
     # GitHub sorts issue comments by ascending ID. Filter old discussion on the server.
     for page in range(1, 101):
         query = urlencode({"since": since, "per_page": 100, "page": page})
@@ -242,7 +246,8 @@ def _result(client, issue, request, since):
                 continue
             text = (row.get("body") or "").replace("\r\n", "\n")
             first, _, rest = text.partition("\n")
-            state = re.fullmatch(r"Hack-AF quick · (completed|declined|failed)", rest.partition("\n")[0])
+            state = re.fullmatch(rf"Hack-AF {tier} · (completed|incomplete|declined|failed)",
+                                 rest.partition("\n")[0])
             if first == marker and state and len(rest) <= 8192 and all(c.isprintable() or c == "\n" for c in rest):
                 print(rest)
                 print(f"https://github.com/{PROJECT}/issues/{issue}#issuecomment-{row['id']}")
@@ -258,11 +263,11 @@ def status(client, args):
     _check_comment(original, args.issue)
     if original["id"] != args.request or original["updated_at"] != original["created_at"]:
         raise ValueError("Use the original, unedited request comment ID.")
-    _, branch, _, head = parse_request(original["body"])
+    _, branch, _, head, tier = parse_request(original["body"])
     stamp = "%Y-%m-%dT%H:%M:%SZ"
     since = (datetime.strptime(original["created_at"], stamp) - timedelta(seconds=1)).strftime(stamp)
     while True:
-        result = _result(client, args.issue, args.request, since)
+        result = _result(client, args.issue, args.request, since, tier)
         if result:
             if result == "declined":
                 print(f"Keep {branch} at {head}. Check the reason and refresh dev before a later preview. "
@@ -300,6 +305,9 @@ def main(argv=None):
             sub.add_argument("--wait", action="store_true", help="Poll until the bot replies")
             sub.add_argument("--timeout", type=_number(5), default=600, help="Wait budget in seconds (default 600)")
         else:
+            sub.add_argument("--tier", choices=("quick", "full"), default="quick",
+                             help="Use 12 cases (quick, default) or 1,000 cases (full). "
+                                  "Neither requires a PR or prior run.")
             sub.add_argument("--repo", help="OWNER/hack-af (default origin)")
             sub.add_argument("--branch", help="Remote topic branch (default current branch)")
             sub.add_argument("--base", help="Full dev SHA (default official origin/dev or upstream/dev)")
@@ -318,7 +326,8 @@ def main(argv=None):
         if args.action == "submit":
             submit(GitHub(), args.issue, body)
         else:
-            print("Offline preview only. After checking the exact comment, use submit with --confirm.")
+            print(f"Offline preview only. Review the comment before using cloud submit --tier {args.tier} --confirm "
+                  "with the same repository, branch and base options.")
         return 0
     except ValueError as error:
         print(f"Cloud comparison failed. {error}", file=sys.stderr)

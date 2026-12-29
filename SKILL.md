@@ -22,7 +22,7 @@ out of research records and GitHub. Without a quota request, skip these steps.
 Use the current agent. No global installation or additional model is needed.
 First determine the requested work and time limit, before any local command.
 
-## Sponsored cloud quick check
+## Sponsored cloud comparisons
 
 For a `cloud_quick` plan or an explicit cloud check use [the sponsored workflow](docs/cloud.md) and
 [issue #32](https://github.com/zhoubay/hack-af/issues/32). This path also works on
@@ -30,6 +30,9 @@ native Windows. Keep the signed-in agent on the contributor's machine. Refresh
 official dev in a trusted clone. Read relevant prior work and choose one change.
 Commit it on a separate local branch after reviewing the entire diff and Git
 metadata. Never run untrusted code there. Preview with `bin/hack-af cloud plan`.
+The default is quick. When the user requests a full comparison, check that
+#32 lists full as available. Use `--tier full` on both
+`cloud plan` and `cloud submit`. No PR, prior run or score is required.
 For the public pool use the contributor's own direct fork as the target
 (`--repo LOGIN/hack-af` on both plan and submit if origin is upstream).
 
@@ -52,19 +55,23 @@ budget and current dev before resuming. After the introductory grant is spent,
 wait for reviewed credit or explicit maintainer access.
 
 With permission to share the branch and request one sponsored run, push that
-topic branch and use `cloud submit --issue 32 --confirm`
-once, or post the preview line once via a connected GitHub account. Record the
+topic branch and use `cloud submit --issue 32 --confirm` with the same tier
+as the preview, or post the preview line once via a connected GitHub account. Record the
 comment ID, then use `cloud status --issue 32 --request ID --wait` or read the
 matching Actions reply on GitHub. A timeout does not cancel the job. A declined
 request leaves the commit on its branch. Keep it and report why the run stopped.
 
 Report the signed score change, valid counts, wins, ties and losses. Respect
-any limit on iterations. Request each additional authorized run on a new
-commit. A quick result is advisory. If the user also authorized a PR, open
+any limit on iterations. Quick and full share personal, project and newcomer
+limits. Each reservation uses one slot. A separately authorized full run may
+reuse a quick candidate on the same UTC day if another slot remains. The two
+runs use two slots in total. For full, report cumulative
+12/100/1,000 results from the same run and flag incomplete evidence.
+Both tiers are advisory. If the user also authorized a PR, open
 it against dev and let GitHub Actions independently check all 1,000 cases.
 Do not require a local trial or claim a full gain based on the quick result.
 Never upload subscription credentials. End the cloud round here. Do not run
-`contribute start` or treat the quick score as a local trial report.
+`contribute start` or treat a sponsored score as a local trial report.
 
 ## Choose the outcome before starting
 

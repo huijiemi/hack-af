@@ -1,4 +1,4 @@
-# Sponsored quick experiments
+# Sponsored development comparisons
 
 [中文](#中文) · [Request thread #32](https://github.com/zhoubay/hack-af/issues/32)
 
@@ -6,6 +6,25 @@ Keep your signed-in coding agent on your machine. It edits the predictor and
 reads the result. Hack-AF pays for one private Harbor job using no model.
 Use a trusted clone, Git and Python 3.11+ on Windows, macOS or Linux. No Docker,
 Harbor account, Linux VM or model API key is required on your machine.
+
+## Choose a panel
+
+Check [#32](https://github.com/zhoubay/hack-af/issues/32) for **full availability**
+before posting. The owner must [enable the full trigger](cloud-rollout.md)
+separately. Both commands share access rules and limits. Neither requires a PR, a
+previous run or a positive score.
+
+| Choice | Preview | Cases reported from one paired run |
+| --- | --- | --- |
+| Debug quickly (default) | `bin/hack-af cloud plan` | First 12 |
+| Measure the whole panel | `bin/hack-af cloud plan --tier full` | First 12, first 100, all 1,000 |
+
+For full, the exact single-line form is `/hack-af full OWNER/hack-af BRANCH BASE40 HEAD40`.
+Use the preview to fill in both 40-character commit IDs. Choose `quick` in
+place of `full` for a short run. The two predictors use the same public
+development cases in ID order and seed 42. The three full rows overlap.
+Each reports mean fixed TM-scores, candidate minus dev, valid counts and
+wins/ties/losses. The sign can change as more cases are included.
 
 ## Check availability before sharing
 
@@ -57,26 +76,33 @@ for a daily limit. Refresh dev and preview again before a later request.
 4. Paste the single line printed by the preview in [#32](https://github.com/zhoubay/hack-af/issues/32)
    **once**. Alternatively, authenticate to GitHub.com using `gh` or a GitHub
    token (`GH_TOKEN` or `GITHUB_TOKEN`) and run the submit command below.
-   Use one submission method per candidate. An edited comment cannot start a run.
+   Use one submission method per candidate and tier. An edit cannot start a run.
+   Match the preview options on submit, including `--tier full` for a full run.
 
 ```sh
-bin/hack-af cloud plan
-bin/hack-af cloud submit --confirm
-bin/hack-af cloud status --request COMMENT_ID --wait
+bin/hack-af cloud plan --tier full
+bin/hack-af cloud submit --tier full --confirm
+bin/hack-af cloud status --request COMMENT_ID --wait --timeout 3000
 ```
 
 Use the number after `#issuecomment-` in the request link. If the wait expires,
-check #32 or run status again. The job can continue. Use `--timeout 1800`
-to wait up to 30 minutes. You can read the answer entirely on GitHub.
+check #32 or run status again. The job can continue. A full result marked
+`incomplete` has invalid predictions (scored zero) or lacks a verified report.
+Missing or unverified cases prevent publication of any scores. Check with a
+maintainer before resubmitting. A negative delta with all cases valid is a
+completed result.
 
-With [pause replies enabled](#enable-pause-replies), a new request during a
+With [pause replies enabled](#enable-pause-replies), a new Quick or Full request during a
 pause gets one `declined` reply. The wait exits with code 1. Nothing was queued
 or charged. Keep the commit. After reopening, check the quota, refresh dev and
 submit a fresh request. Old requests never restart automatically.
 
-The bot reports the means, signed difference, valid counts and wins/ties/losses
-on the first 12 development cases with seed 42. A negative result is useful.
-A second authorized attempt needs a new candidate commit. Keep the branch
+You may upgrade the same candidate from quick to full on the same UTC day
+with a **new request** if authorized and within quota. Quick and full share
+personal and project daily limits and the cumulative newcomer allowance.
+Each reservation uses one slot, even if the run fails. Quick followed by full
+uses two slots. With only one slot left, you can choose full directly.
+The bot rejects duplicate candidate/tier pairs for that day. Keep the branch
 unchanged until the bot has reserved its slot. If dev changes first, update
 your branch and preview again. A request shares your GitHub identity, branch,
 commit IDs and summary with repository readers. The pushed branch also exposes
@@ -93,10 +119,10 @@ and grades both predictors in a separate, offline verifier. Project credentials
 stay on the Actions runner. This workflow never calls a hosted model or needs
 access to your agent subscription.
 
-When authorized, open a regular predictor PR against dev. Link the quick result
+When authorized, open a regular predictor PR against dev. Link the sponsored result
 and explain the change. [GitHub Actions](../.github/workflows/compare.yml) tests
 the proposed merge against its base on 1,000 cases. Both must be fully valid
-and the candidate mean must improve. Cloud quick results do not count towards
+and the candidate mean must improve. Both sponsored tiers are advisory and do not count towards
 the leaderboard, archive, blind evaluation or automatic promotion. No local
 `improve --auto-pr` step is needed for this route.
 
@@ -112,7 +138,7 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
 - Set `HACK_AF_QUICK_PAUSED=true` to pause new requests. Close #32 to block
   pending requests at the live check. Check Hub separately before cancelling
   any previously submitted job. On a timeout, look up `hack-af-quick-COMMENT_ID`
-  in the project account before considering a new attempt.
+  or `hack-af-full-COMMENT_ID` in the project account before considering a new attempt.
 - Reuse the dev-only [harbor-private environment](hub-sync.md). Its
   `HARBOR_API_KEY` needs access to the project's private temporary packages,
   hosted jobs and trial downloads in `zhoubay`. Only the launch step receives
@@ -120,7 +146,7 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
 - Keep the bot's reservation comments intact, including old ones. They count
   even on failure. A positive newcomer cap requires the entire issue history.
   Incomplete scans stop the request (100 pages for history, 10 for a day).
-  The workflow serializes reservations and rejects duplicate candidate commits for the day.
+  The workflow serializes both tiers. Legacy reservations count as quick.
   Each accepted request authorizes one trial without retries. Time limits and
   counts limit use but do not guarantee a dollar ceiling. Monitor both the
   [Hub balance](https://hub.harborframework.com/pricing) and Actions minutes.
@@ -180,7 +206,7 @@ settings decline requests before reservation. New runs count all reservations
 since 00:00 UTC, including failures and reservations made while limits were off.
 The user cap includes the owner. When enabled, reviewed public contributors
 receive the smaller of that cap and one plus their reviewed credit count.
-Same-day duplicate checks apply even when all limits are off.
+Same-day duplicate checks apply even when both shared limits are off.
 
 ### Newcomer allowance
 
@@ -220,6 +246,14 @@ Conflicting values or malformed settings decline new requests before reservation
 用自己已登录的编程助手写规则，用项目的 Harbor 账号跑实验。你的电脑只需 Git、
 Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 账号或模型 API 密钥。
 
+两档使用相同的参与资格，均无需先开 PR、跑快评或取得正向结果。默认 `quick` 用开发集
+前 12 条排查问题。需要评估整体效果时，先看 [#32](https://github.com/zhoubay/hack-af/issues/32)
+是否已开放 `full`。所有者须另行[启用完整评测的工作流触发条件](cloud-rollout.md#中文)。
+完整请求格式为 `/hack-af full OWNER/hack-af BRANCH BASE40 HEAD40`，用预览生成两个
+40 位提交号。两版预测器按相同 ID 顺序、随机种子 42 各跑 1,000 条公开开发样本。
+机器人从这一次运行中分别汇总前 12 条、前 100 条和全部 1,000 条。每行给出双方
+固定对应 TM-score 均值、候选减基线的差值、有效数和胜平负。三行样本重叠，不能相加。
+
 在完整克隆中运行 `bin/hack-af contribute plan --level auto --budget 30m`。
 本地实验工具齐全时优先本地运行，缺少 Docker 等工具时返回 `cloud_quick`。
 加 `--online` 或单独运行 `bin/hack-af cloud quota` 可只读估算名额，Windows
@@ -239,33 +273,40 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
   排队请求不计入估算，机器人会在预约前复查。
 
 策略缺失、过期、被编辑或无法验证时，`cloud quota` 返回 `unknown` 和非零退出码。
-若计划为 `cloud_deferred`、快评暂停、名额未知或为零，请保留本地分支，记录基线和候选提交号，
+若计划为 `cloud_deferred`、评测暂停、名额未知或为零，请保留本地分支，记录基线和候选提交号，
 不要推送或发申请。可请维护者刷新策略。每日额度在 UTC 零点重置。恢复时需更新 dev 并重新预览。
 
 1. 从最新的官方 `dev` 新建工作分支。修改 `submission/`，在 `RULES.md` 说明依据。
    检查全部改动和 Git 署名，确认没有密钥或私人资料后提交。只评已提交的 HEAD。
 2. 在 Windows 运行 `.\bin\hack-af.cmd cloud plan`。在 macOS 或 Linux 上用
-   `bin/hack-af cloud plan`。这步只在本地预览。
+   `bin/hack-af cloud plan`。这步只在本地预览。完整评测加 `--tier full`。
 3. 核对名额和分享授权。公开体验及贡献额度只能使用本人直接创建的公开 fork。
    如果 origin 指向主仓库，预览和提交都加 `--repo 用户名/hack-af`。
    私库协作者、白名单账号和所有者也可推到有权限的项目分支。
    如果项目读取不到私有 fork，改用获准的主仓库工作分支，保持仓库私有。
-4. 把预览输出中以 `/hack-af quick` 开头的整行贴到 [#32](https://github.com/zhoubay/hack-af/issues/32)。
-   也可以登录 GitHub CLI 后运行 `cloud submit --confirm`。二选一，每次只发一条。
+4. 把预览输出中以 `/hack-af quick` 或 `/hack-af full` 开头的整行贴到 [#32](https://github.com/zhoubay/hack-af/issues/32)。
+   也可以登录 GitHub CLI 后运行 `cloud submit --confirm`，完整评测用
+   `cloud submit --tier full --confirm`。二选一，每次只发一条。
 5. 等待机器人回复。用 `cloud status --request 评论编号 --wait` 也能查询。
-   等待超时后可重复查询，切勿直接重复申请。
+   完整评测可加 `--timeout 3000` 等待 50 分钟。超时后可重复查询，切勿直接重复申请。
 
 启用暂停回复后，暂停期间的每条有效新申请会收到一次 `declined` 回复，
 等待命令以退出码 1 结束。申请未排队、未扣费。请保留提交，恢复开放后重新查名额、
 更新 dev、预览并发起新申请。旧申请不会自动执行。
 
 仓库读者可以看到你的 GitHub 身份、分支、提交号和分数。项目把候选预测器送到私有
-Harbor 任务，单独核验开发集前 12 条。你的 Agent 留在本机，使用原有订阅。
-个人和项目默认均不设每日上限。申请仍排队执行，相同请求或提交在同一 UTC 日内
-只接受一次预约。未经授权不要重复试验、开 PR 或归档。
+Harbor 任务中，由独立验证器评测。你的 Agent 留在本机，使用原有订阅。
+有无效预测时按零分计，并在完整评测中标记 `incomplete`。报告缺失或核验失败时不发布分数。
+双方全部有效且差值为负，仍是一次完成的评测。
+
+两档共用个人和项目的每日额度及新人累计额度。每次预约占一个名额，预约后失败也计数。
+同一 UTC 日内，同一个候选提交每档只能预约一次。获得授权且名额充足时，可以先跑快评，
+再用同一提交发一条新的完整评测申请，合计占两个名额。只剩一个名额时也可直接选完整评测。
+旧版预约按快评计入。
 
 想合入时向 `dev` 发普通 PR。GitHub Actions 独立比较最新基线和拟合并版本的
-1,000 条结果。双方必须全部有效，候选均分严格提高。快速评测只帮助判断下一步改什么。
+1,000 条结果。双方必须全部有效，候选均分严格提高。两档云端结果只供参考，
+均不计入排行榜、归档、盲评或自动晋级。
 
 ### 维护者刷新公开额度
 
