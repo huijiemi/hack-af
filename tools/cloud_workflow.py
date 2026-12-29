@@ -15,7 +15,8 @@ if __name__ == "__main__":
 
 from tools import cloud_policy, cloud_task, improve_publish as publish, tiers
 from tools.cloud_client import ISSUES, PROJECT, SPONSOR_ISSUE, parse_request
-from tools.cloud_quota import BOT_ID, FULL_MARKER, Declined, availability, can_reserve, parse_intro_limit
+from tools.cloud_quota import (BOT_ID, FULL_MARKER, Declined, actions_bot, availability,
+                               can_reserve, comments, parse_intro_limit)
 from tools.hub_sync import ORG
 
 
@@ -126,6 +127,46 @@ def live_request(api, event):
             "The issue or request changed. Use a new request.")
 
 
+def already_handled(api, comment, *, include_slot=True):
+    """Match the original comment, even across UTC days or a lost POST response."""
+    cid = comment["id"]
+    markers = (f"<!-- hack-af-quick:{cid} -->", f"<!-- hack-af-full:{cid} -->",
+               f"<!-- hack-af-policy:v1 {cid} -->")
+    path = f"{ISSUES}/{SPONSOR_ISSUE}/comments"
+    for row in comments(api, path, since=datetime.fromisoformat(comment["created_at"])):
+        if not actions_bot(row.get("user") or {}) or row["id"] <= cid:
+            continue
+        body = row.get("body") or ""
+        if body.startswith(markers) or (include_slot and body.startswith(f"<!-- hack-af-slot:v1 {cid} ")):
+            return True
+    return False
+
+
+def paused(event, env):
+    """A separate job can only reply to #32. It needs no fork, quota or Harbor access."""
+    cid, uid = request(event, env)
+    comment = event["comment"]
+    if env.get("QUICK_PAUSED", "").lower() != "true" or "HARBOR_API_KEY" in env:
+        raise ValueError("Unsafe pause context")
+    if comment["created_at"] != comment["updated_at"]:
+        return
+    if comment["body"] == cloud_policy.REFRESH:
+        if uid != event["repository"]["owner"]["id"]:
+            return
+        body = cloud_policy.paused_policy(cid, comment["created_at"])
+    else:
+        try:
+            _, _, _, _, tier = parse_request(comment["body"])
+        except ValueError:
+            return
+        body = cloud_policy.paused_reply(cid, tier)
+    api = publish.GitHub()
+    if already_handled(api, comment):
+        return
+    live_request(api, event)
+    api.api(f"{ISSUES}/{SPONSOR_ISSUE}/comments", {"body": body})
+
+
 def refresh_policy(mode, event, env, work):
     """The existing job only runs while open. Never set either ready output."""
     cid, uid = request(event, env)
@@ -141,6 +182,8 @@ def refresh_policy(mode, event, env, work):
     require(comment["created_at"] == comment["updated_at"] and "QUICK_USERS" in env,
             "Cannot verify the policy request or settings.")
     api = publish.GitHub()
+    if already_handled(api, comment):
+        return
     live_request(api, event)
     require(publish._tip(api, PROJECT, "dev") == env["GITHUB_SHA"], "Refresh policy on current dev.")
     body = cloud_policy.render(cid, comment["created_at"], sponsor_settings(env))
@@ -156,6 +199,7 @@ def refresh_policy(mode, event, env, work):
 def live(api, event, env):
     repo, branch, base, head, tier = authorize(event, env)
     live_request(api, event)
+    require(not already_handled(api, event["comment"]), "This request was already handled. Check the earlier reply.")
     if repo.lower() != PROJECT:
         fork = api.api("repos/" + repo, missing=True)
         require(fork is not None, "The project cannot read that fork. Use an authorized upstream topic branch.")
@@ -271,6 +315,8 @@ def summary(result, base, head, tier="quick"):
 
 def reply(api, event, env, work):
     cid, _ = request(event, env)
+    if already_handled(api, event["comment"], include_slot=False):
+        return
     # Even declined requests need a typed reply. Never echo the raw command.
     tier = "full" if event["comment"]["body"].startswith("/hack-af full ") else "quick"
     state = "failed"
@@ -292,8 +338,12 @@ def reply(api, event, env, work):
 
 def main(mode):
     env = os.environ
-    work = Path(env["RUNNER_TEMP"]) / "cloud-quick"
     event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
+    if mode == "paused":
+        return paused(event, env)
+    if env.get("QUICK_PAUSED", "").lower() == "true":
+        raise ValueError("Paid phases disabled while paused")
+    work = Path(env["RUNNER_TEMP"]) / "cloud-quick"
     if event["comment"]["body"] == cloud_policy.REFRESH:
         return refresh_policy(mode, event, env, work)
     request(event, env)

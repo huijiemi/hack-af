@@ -114,6 +114,99 @@ class WorkflowTests(unittest.TestCase):
         self.ledger.append(self.rows[COMMENT])
         Path(self.env["GITHUB_EVENT_PATH"]).write_text(json.dumps(self.event))
 
+    def test_paused_reply_ends_wait_without_candidate_access_reservation_or_trial(self):
+        self.env["QUICK_PAUSED"] = "true"
+        del self.env["QUICK_USERS"]
+        # The reply job can read only the thread, the live comment and its replies.
+        self.rows = {THREAD: self.rows[THREAD], COMMENT: self.rows[COMMENT]}
+        forged = dict(slot(cid=500), user=USER, body=flow.cloud_policy.paused_reply(500))
+        self.ledger = [forged] * 100
+        with patch.object(flow.publish, "_git", side_effect=AssertionError), \
+                patch.object(flow.cloud_task, "build", side_effect=AssertionError), \
+                patch.object(flow, "check_limit", side_effect=AssertionError), \
+                patch.object(cloud_hub, "run", side_effect=AssertionError):
+            self.phase("paused")
+            self.phase("paused")  # The genuine reply is on page two.
+            for mode in ("prepare", "reserve", "launch", "reply"):
+                with self.assertRaises(ValueError):
+                    self.phase(mode)
+        reply, = self.writes
+        self.assertTrue(reply["body"].startswith("<!-- hack-af-quick:500 -->\nHack-AF quick · declined\n"))
+        for text in ("paused", "Nothing was queued or charged", "fresh request"):
+            self.assertIn(text, reply["body"])
+        for text in (FORK, HEAD, BRANCH, "hack-af-slot", "fixture-gh"):
+            self.assertNotIn(text, reply["body"])
+        self.assertFalse(self.work.exists())
+        self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
+        args = Mock(request=500, issue=32, wait=True, timeout=10)
+        with patch.object(cloud_client.time, "sleep", side_effect=AssertionError), redirect_stdout(StringIO()):
+            self.assertEqual(cloud_client.status(self, args), 1)
+
+    def test_paused_full_declines_once_and_stops_the_shared_pool(self):
+        self.populate(BASE, HEAD, tier="full")
+        with patch.dict(self.env, QUICK_PAUSED="true"):
+            self.phase("paused")
+            self.phase("paused")
+        reply, = self.writes
+        self.assertEqual(reply["body"], flow.cloud_policy.paused_reply(500, "full"))
+        self.assertNotIn("hack-af-slot", reply["body"])
+        self.assertFalse(self.work.exists())
+        policy = flow.cloud_policy.read(self, THREAD, 8, datetime.fromisoformat(DATE))
+        self.assertEqual(policy["status"], "paused")
+        args = Mock(request=500, issue=32, wait=True, timeout=10)
+        with patch.object(cloud_client.time, "sleep", side_effect=AssertionError), redirect_stdout(StringIO()):
+            self.assertEqual(cloud_client.status(self, args), 1)
+        with patch.object(flow.publish, "_git", side_effect=AssertionError):
+            self.phase("prepare")
+            self.phase("reply")
+        self.assertEqual(self.writes, [reply])
+        self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
+
+    def test_reopening_requires_a_fresh_comment_even_for_the_same_commit(self):
+        with patch.dict(self.env, QUICK_PAUSED="true"):
+            self.phase("paused")
+        with patch.object(flow.publish, "_git", side_effect=AssertionError):
+            self.phase("prepare")  # Old event delivered again after reopening.
+            self.phase("reply")
+        self.assertEqual(len(self.writes), 1)
+        self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
+        self.event["comment"]["id"] = 502
+        self.rows[f"{flow.ISSUES}/comments/502"] = deepcopy(self.event["comment"])
+        self.assertEqual(flow.live(self, self.event, self.env)[:4], (FORK, BRANCH, BASE, HEAD))
+        self.assertEqual(flow.check_limit(self, self.event, self.env, HEAD), COMMENTS)
+
+    def test_paused_rejects_invalid_events_and_skips_handled_comments(self):
+        for settings in ({}, {"QUICK_PAUSED": "false"}, {"QUICK_PAUSED": "true", "HARBOR_API_KEY": "fixture"},
+                         {"QUICK_PAUSED": "true", "GITHUB_RUN_ATTEMPT": "2"}):
+            with self.subTest(settings=settings), self.assertRaises(ValueError):
+                flow.paused(self.event, dict(self.env, **settings))
+        self.env["QUICK_PAUSED"] = "true"
+        for changes in (dict(body="/hack-af quick malformed"), dict(body=flow.cloud_policy.REFRESH),
+                        dict(body=self.event["comment"]["body"] + "\nextra"), dict(updated_at="edited")):
+            with patch.dict(self.event["comment"], **changes), patch.object(flow.publish, "GitHub") as auth:
+                flow.paused(self.event, self.env)
+                auth.assert_not_called()
+        for path, changes in ((THREAD, dict(locked=True)), (COMMENT, dict(body="edited"))):
+            with patch.dict(self.rows[path], **changes), self.assertRaises(flow.Declined):
+                self.phase("paused")
+        for previous in (slot(cid=500), dict(slot(cid=500), body="<!-- hack-af-quick:500 -->\ncompleted")):
+            self.ledger = [previous]
+            self.phase("paused")
+        self.assertFalse(self.writes)
+
+    def test_paused_owner_probe_cannot_advertise_open(self):
+        self.policy_event()
+        with patch.dict(self.env, QUICK_PAUSED="true"):
+            self.phase("paused")
+            self.phase("paused")
+        self.phase("prepare")
+        self.phase("reply")
+        reply, = self.writes
+        self.assertNotIn("open", reply["body"])
+        self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
+        policy = flow.cloud_policy.read(self, THREAD, USER["id"], datetime.fromisoformat(DATE))
+        self.assertEqual(policy["status"], "paused")
+
     def test_owner_refresh_publishes_only_sanitized_limits_without_ready_or_trial(self):
         self.policy_event()
         self.env["QUICK_USERS"] = "1234567,9876543;user=20;project=1000;intro=5"
@@ -689,21 +782,27 @@ class WorkflowTests(unittest.TestCase):
         self.populate(BASE, HEAD, tier="full")
         self.work.mkdir()
         (self.work / "reserved").write_text("500")
-        self.phase("reply")
-        self.assertIn("Hack-AF full · incomplete", self.writes[-1]["body"])
+
+        def incomplete_reply():
+            # Each score fixture represents a separate first delivery.
+            self.ledger.clear()
+            self.writes.clear()
+            self.phase("reply")
+            self.phase("reply")
+            reply, = self.writes
+            self.assertIn("Hack-AF full · incomplete", reply["body"])
+            return reply["body"]
+
+        self.assertNotIn("+0.125", incomplete_reply())
         result = deepcopy(FULL_SCORE)
         result["panels"][-1]["candidate_valid"] = 999
         score = self.work / "score.json"
         score.write_text(json.dumps(result))
-        self.phase("reply")
-        self.assertIn("Hack-AF full · incomplete", self.writes[-1]["body"])
-        self.assertIn("999/1000", self.writes[-1]["body"])
+        self.assertIn("999/1000", incomplete_reply())
         for bad in (result["panels"][:-1], result["panels"][::-1],
                     [*result["panels"][:-1], dict(result["panels"][-1], win=True)]):
             score.write_text(json.dumps(dict(panels=bad)))
-            self.phase("reply")
-            self.assertIn("Hack-AF full · incomplete", self.writes[-1]["body"])
-            self.assertNotIn("+0.125", self.writes[-1]["body"])
+            self.assertNotIn("+0.125", incomplete_reply())
 
     def test_issue_workflow_only_exposes_the_project_secret_to_launch(self):
         source = (flow.ROOT / ".github/workflows/cloud-quick.yml").read_text(encoding="utf8")
@@ -726,3 +825,33 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("cloud_workflow.py launch", upload)
         self.assertNotIn("github.token", upload)
         self.assertNotIn("--auto-pr", source)
+
+    def test_owner_patch_is_an_isolated_pause_job_before_and_after_rollout(self):
+        path = Path(".github/workflows/cloud-quick.yml")
+        target = self.root / path
+        target.parent.mkdir(parents=True)
+        source = (flow.ROOT / path).read_text(encoding="utf-8")
+        target.write_bytes(source.encode())
+        if "\n  paused:\n" not in source:
+            env = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT", "TEMP", "TMP") if k in os.environ}
+            env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="")
+            subprocess.run(["git", "apply", "--whitespace=error-all", "-"], cwd=self.root, check=True,
+                           input=(flow.ROOT / "docs/cloud-paused.patch").read_bytes(), env=env)
+        patched = target.read_text(encoding="utf-8")
+        self.assertTrue(patched.startswith(source))
+        paid, paused = patched.split("\n  paused:\n")
+        self.assertIn("vars.HACK_AF_QUICK_PAUSED != 'true'", paid)
+        for tier in ("quick", "full"):
+            self.assertIn(f"startsWith(github.event.comment.body, '/hack-af {tier} ')", paused)
+        for check in ("vars.HACK_AF_QUICK_PAUSED == 'true'", "github.event.issue.number == 32",
+                      "github.repository == 'zhoubay/hack-af'", "github.ref == 'refs/heads/dev'",
+                      "github.ref_protected", "github.run_attempt == '1'", "!github.event.issue.pull_request",
+                      "github.event.sender.type == 'User'", "hack-af-paused-${{ github.event.comment.id }}",
+                      "ref: ${{ github.sha }}", "sparse-checkout: tools", "persist-credentials: false",
+                      "QUICK_PAUSED: ${{ vars.HACK_AF_QUICK_PAUSED }}", "issues: write", "contents: read"):
+            self.assertIn(check, paused)
+        for forbidden in ("environment:", "secrets.", "HARBOR", "QUICK_USERS", "contents: write",
+                          "${{ github.event.comment.body"):
+            self.assertNotIn(forbidden, paused)
+        self.assertEqual([s.strip() for s in paused.splitlines() if s.strip().startswith("run:")],
+                         ["run: python3 -IB tools/cloud_workflow.py paused"])
