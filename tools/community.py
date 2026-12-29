@@ -269,6 +269,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     read = commands.add_parser("brief", allow_abbrev=False)
     read.add_argument("--online", action="store_true", help="Read the current GitHub board on this host")
+    read.add_argument("--branch", default="origin/dev", help="Local dev ref for verified records, e.g. upstream/dev")
     post = commands.add_parser("claim", allow_abbrev=False)
     post.add_argument("task", help="Reviewed task ID, e.g. T001")
     post.add_argument("--issue", type=int, help="Require this issue number")
@@ -280,7 +281,11 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "brief":
-            result = brief(improve_publish.GitHub() if args.online else None)
+            from tools import experiment_board
+            client = improve_publish.GitHub() if args.online else None
+            tasks = brief(client)
+            overview = experiment_board.overview(ROOT, args.branch, tasks["open_prs"], client)
+            result = {**overview, **tasks}
         else:
             result = claim(args.task, issue=args.issue, action=args.action or "claim",
                            client=improve_publish.GitHub() if args.publish else None)

@@ -192,14 +192,19 @@ def _read(path, limit):
     return raw
 
 
-def _check_source(source, files):
+def submission_digest(files):
+    """Hash the bounded Git source bytes in the same order as freeze_submission."""
     digest = sha256()
     for name, content in sorted(files.items()):
         if name.startswith("submission/"):
             digest.update(name.removeprefix("submission/").encode() + b"\0"
                           + len(content).to_bytes(8, "big") + content)
+    return digest.hexdigest()
+
+
+def _check_source(source, files):
     catalog = files.get("rules/catalog.json")
-    require(source["submission_sha256"] == digest.hexdigest()
+    require(source["submission_sha256"] == submission_digest(files)
             and source["catalog_sha256"] == (None if catalog is None else sha256(catalog).hexdigest()),
             "Comparison fingerprints differ from the archived code")
 

@@ -8,6 +8,12 @@ related issues and PRs, authors and co-authors
 
 AI assistance (tool, known version, role, and decisions reviewed by a human)
 
+## Integration and credit
+
+- Name each source and author using a PR number with its exact head or a measurement ID. For an original change say so.
+- Which behavior was reused, rewritten, replicated, replaced or rejected? Which test distinguishes alternatives?
+- Separate the gain over current dev from comparisons with other candidates. Mark untested combinations explicitly. Skip this section for unrelated maintenance.
+
 ## What changed and why
 
 - Describe the candidate program and affected dependencies. Legacy IDs are optional.

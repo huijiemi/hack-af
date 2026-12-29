@@ -1,5 +1,20 @@
 # Development records and leaderboards
 
+The featured panel uses [pinned settings](full-panel.json) for all 1,000 cases,
+ID `dev1000-c11379833b6d`. Its [baseline receipt](evidence/d85b1065d9dfb53b1c4c43c8c7380ede51db0224.1000.json)
+comes from the **base** side of [Actions run 52442875702](https://github.com/zhoubay/hack-af/actions/runs/52442875702).
+The score is 0.1908349. This registers only the integrated base. Candidate
+measurements are available for research even before a promotion decision.
+
+`leaderboard.json.record_board` distinguishes the tip, a prior matching source,
+the baseline, the best score and later records. `delta_vs_parent` compares two
+registered scores when both exist. Only `paired_parent` confirms a shared
+report. `delta_vs_prior_best` is relative to the earlier record on this panel.
+The CLI reads a fetched local dev ref. Rebuild the Linux history for a full audit.
+If the exact runner or scorer images cannot be reused, keep the old series,
+register a fresh baseline on a new configuration and change the settings and
+their reviewed fingerprint in `tools/record_board.py` together. Never pool series.
+
 A contribution is an integrated Git revision. A performance record is a reviewed
 measurement that improves on every earlier eligible score in its own panel.
 Documentation, tests and maintenance stay visible even without measurements.

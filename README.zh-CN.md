@@ -4,6 +4,22 @@
 
 [English](README.md) · [第一次提交](docs/first-pr.zh-CN.md) · [规则目录](rules/catalog.json) · [开发榜](records/README.md) · [贡献规范](CONTRIBUTING.md)
 
+## 从社区纪录出发
+
+| 入口 | 下一步 |
+| --- | --- |
+| **[完整开发榜](records/README.md)** | 首条完整基准为 **0.1908349**，1,000 条全部有效。版本 [`d85b106`](https://github.com/zhoubay/hack-af/commit/d85b1065d9dfb53b1c4c43c8c7380ede51db0224)，配置 `dev1000-c11379833b6d`。用下方命令查看同配置下的最新纪录。 |
+| **[开放实验](https://github.com/zhoubay/hack-af/pulls?q=is%3Apr+is%3Aopen+base%3Adev)** | 试着比较 [#8](https://github.com/zhoubay/hack-af/pull/8) 和 [#28](https://github.com/zhoubay/hack-af/pull/28)。两者修改了同一个排序函数，应该保留哪一种行为？ |
+| **[研究归档](docs/experiment-archive.md#中文说明)** | 复现前人的观察，解释退步，或从一次未合入的实验继续。可以[追踪署名与后续采用](docs/credits.md#中文)。 |
+
+从最新 `dev` 出发，可以直接参考尚未合并的 PR。允许沿用、改写、组合或替代已有方法。整合者解释保留了哪些行为，留下能区分不同方案的测试，再测量整套程序相对最新基线的增益。历史署名独立保留。详见[协作指南与真实案例](docs/collaboration.md#中文)，借鉴了 [modded-nanogpt 的开放 PR 协作规则](https://github.com/KellerJordan/modded-nanogpt#rules)。
+
+```sh
+bin/hack-af brief                # 本地完整开发榜和固定版本的候选证据
+bin/hack-af brief --online       # 查看开放 PR、版本号与共同改动的文件
+make history                     # Linux 完整克隆，打开 build/history/history.html
+```
+
 项目自编的预测器、评测套件、工具和文档采用 [MIT 许可证](LICENSE.md)。数据、派生表、TM-align 等第三方材料见[授权与署名说明](NOTICE.md)。发现凭据或私有数据时，按[安全报告指南](SECURITY.md)私下反馈。
 
 ## 分支与投稿
@@ -18,7 +34,11 @@
 原生 Windows 支持选题、用 `.\bin\hack-af.cmd experiments list` 查询归档、取回历史提交和校验中文审查草稿，完整实验仍需 Linux amd64。
 见 [Windows 快速开始](docs/windows.md#中文)。
 
-**推荐 · 一句话接力实验**
+**推荐 · 一句话开始研究**
+
+> 请按 zhoubay/hack-af 的 SKILL.md，用当前会话从最新 dev 出发，先读相关的开放 PR 和历史实验。用 30 分钟复现、整合或反驳一个假设，注明继承的版本与取舍，用相同输入对照，保留退步结果，只生成本地报告。
+
+**分享完整实验**
 
 > 请按 zhoubay/hack-af 的 SKILL.md，用当前会话在 30 分钟内自选一个或多个已归档提交开展可解释预测实验，没有历史就从 dev 开始，检查隐私后把候选代码、署名和测量结果一起提交归档，负结果也保留，不开 PR。
 

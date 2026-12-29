@@ -52,7 +52,8 @@ def options():
                         help="Recheck a historical trial on its original dev ancestor for archival only")
     remote.set_defaults(agent=None, rounds=1, budget=None, model=None,
                         proposal=None, prepare_only=False, dry_run=False, importing=True,
-                        research_task=None, references=None, confirm_references=None, starts=[], references_only=[])
+                        research_task=None, references=None, confirm_references=None, starts=[], references_only=[],
+                        reference_prs=[])
     p = sub.add_parser("improve", parents=[p], description=__doc__)
     p.set_defaults(importing=False, trial_id=None, local_dir=None, archive_base=None)
     experiment_inputs.options(p)
@@ -70,10 +71,12 @@ def options():
 
 
 def validate(args):
-    dev_branch.ref(args.branch, for_pr=args.auto_pr or args.importing)
-    experiment_inputs.validate(args.starts, args.references_only)
-    if (args.starts or args.references_only) and (args.proposal or args.rounds != 1):
-        raise ValueError("Choose archived inputs for a new single-round experiment")
+    dev_branch.ref(args.branch, for_pr=args.auto_pr or args.importing or bool(args.reference_prs))
+    experiment_inputs.validate(args.starts, args.references_only, args.reference_prs)
+    if (args.starts or args.references_only or args.reference_prs) and (args.proposal or args.rounds != 1):
+        raise ValueError("Choose sources for a new single-round experiment")
+    if args.reference_prs and args.research_task == "T003":
+        raise ValueError("Read-only independent audits cannot include PR references")
     if args.starts and args.research_task == "T003":
         raise ValueError("A read-only audit cannot start from an alternate predictor")
     if args.archive_base and (args.auto_pr or not re.fullmatch("[a-f0-9]{40}", args.archive_base)):
@@ -251,8 +254,8 @@ def run(args, *, supervised=False):
             raise ValueError("Read-only audit. Omit --auto-pr.")
     if supervised and args.references is not None:
         raise ValueError("Add supervised references with contribute finish")
-    # Check for a host credential before a paid run. No GitHub request until
-    # the independent comparison qualifies. The session never sees this client.
+    # Check for a host credential before a paid run. Only explicitly selected
+    # sources are fetched before evaluation. The session never sees the client.
     preview_only = args.references is not None and args.confirm_references is None
     publisher = improve_publish.GitHub() if args.auto_pr and not preview_only else None
     repo, branch = args.repo.resolve(strict=True), args.branch
@@ -267,9 +270,9 @@ def run(args, *, supervised=False):
         if preview_only:
             return approval
         references = approval["references"]
-    lineage = experiment_inputs.resolve(repo, base, args.starts, args.references_only)
+    lineage = experiment_inputs.resolve(repo, base, args.starts, args.references_only, prs=args.reference_prs)
     if __name__ == "__main__" and (args.agent == "session" or lineage):
-        # Archive reads are finished. Only the host publisher retains a credential.
+        # Source reads are finished. Only the host publisher retains a credential.
         for key in ("GH_TOKEN", "GITHUB_TOKEN"):
             os.environ.pop(key, None)
     out = (args.out or ROOT / "build" / ("i-" + uuid.uuid4().hex[:10])).absolute()
@@ -296,6 +299,8 @@ def run(args, *, supervised=False):
             row = {"base_commit": base}
             if lineage:
                 row.update(start_commit=lineage["start_commit"], parents=lineage["parents"])
+                if lineage.get("reference_prs"):
+                    row["reference_prs"] = lineage["reference_prs"]
             if args.research_task:
                 row["research_task"] = args.research_task
             records.append(row)

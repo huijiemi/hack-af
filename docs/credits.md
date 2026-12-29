@@ -125,6 +125,9 @@ original source intact. Rebuild to recalculate counts.
 
 ## 中文
 
+对未限定课题的开放 PR 和已归档实验，使用[跨实验署名审核](collaboration.md#review-credit)。
+阅读材料本身不会获得署名。采用、改写、复现、比较和替代的依据各自保留，贡献历史与成绩分开。
+
 在可信完整克隆的 dev 分支运行 `make history`，打开
 `build/history/contributors.html`。按 GitHub 用户名搜索后，可以从贡献者主页
 查看某份研究的上游依据和后续用途。用 `bin/hack-af history --contributors`

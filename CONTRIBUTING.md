@@ -35,6 +35,17 @@ A fork's branch named `dev` cannot serve as the release source. See the
 
 ## Coordinate before writing code
 
+Start with `bin/hack-af brief --online` for the full record and open dev PRs.
+Use `--branch upstream/dev` in a fork. Reuse of open work is encouraged.
+You can submit an integrated solution while its inputs are still under review.
+Preserve author and version links even when replacing an implementation.
+For overlapping decisions, state whether changes are independent, complementary,
+alternatives, replacements or replications. Show one test that can distinguish
+the behaviors. A clean text merge cannot establish compatibility.
+
+See [collaboration and credit](docs/collaboration.md) for selecting read-only
+sources, checking earlier work and reviewing competing proposals.
+
 - Search open PRs and `bin/hack-af experiments list`. The optional
   [proposal form](.github/ISSUE_TEMPLATE/rule.md) records your starting
   commit, other inputs, hypothesis and a way to disprove the idea.

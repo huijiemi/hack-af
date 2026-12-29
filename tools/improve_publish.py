@@ -171,6 +171,18 @@ def _proposal(review, agent, login, references=None):
             raise PublishError("Invalid experiment ancestry.")
         body.extend(["", "## Archived inputs", "", f"Exploration start `{start}`",
                      *(f"- `{oid}`" for oid in parents)])
+    if "reference_prs" in review:
+        from tools import pr_inputs
+        sources = pr_inputs.validate_records(review["reference_prs"])
+        body += ["", "## Read-only PR sources", "",
+                 "These snapshots were available for inspection. Access alone gives no credit.", ""]
+        for item in sources:
+            n, head = item["number"], item["head_commit"]
+            body.append(f"- [#{n} @ `{head}`](https://github.com/{trial_links.PROJECT}/pull/{n}/commits/{head}) "
+                        f"· submission `{item['submission_sha256']}`")
+    body += ["", "## Integration review", "",
+             "Identify any reused or replaced behavior, original authors, and the test that distinguishes "
+             "alternatives. Report untested comparisons explicitly. Record research credit separately."]
     if "research_task" in review:
         from tools import community
         community.task_prompt(review["research_task"])

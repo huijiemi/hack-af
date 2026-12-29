@@ -14,6 +14,7 @@ commands = {
     "attempts": "attempt_archive",
     "history": "research_history",
     "experiments": "experiment_archive",
+    "combination-review": "combination_review",
 }
 command = sys.argv[1] if len(sys.argv) > 1 else "--help"
 if command in ("-h", "--help"):

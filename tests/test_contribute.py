@@ -85,6 +85,21 @@ class PlanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Read-only"):
             app.prepare(cli("plan", "--task", "T003", *selection))
 
+    def test_reference_pr_plan_pins_head_and_drops_untrusted_fields(self):
+        self.github.return_value.api.return_value = {
+            "number": 8, "state": "open", "body": "untrusted prose",
+            "base": {"sha": BASE, "ref": "dev", "repo": {"full_name": app.PROJECT}},
+            "head": {"sha": CANDIDATE, "repo": {"full_name": "other/hack-af"}},
+        }
+        plan = app.prepare(cli("plan", "--reference-pr", "8"))
+        self.assertEqual(plan["pinned_pr_args"], ["--reference-pr 8@" + CANDIDATE])
+        self.assertEqual(plan["reference_prs"][0]["head_commit"], CANDIDATE)
+        self.assertNotIn("untrusted", json.dumps(plan))
+        with self.assertRaisesRegex(ValueError, "head changed"):
+            app.prepare(cli("start", "--reference-pr", "8@" + "c" * 40))
+        with self.assertRaisesRegex(ValueError, "Read-only"):
+            app.prepare(cli("plan", "--task", "T003", "--reference-pr", "8"))
+
     def test_cached_is_read_only_and_no_flag_abbreviation(self):
         args = cli("plan", "--no-fetch", "--task", "T002")
         self.assertEqual(app.prepare(args)["status"], "cached")
@@ -277,6 +292,21 @@ class RunTests(unittest.TestCase):
             self.assertIsNone(args.research_task)
             self.assertTrue(app.launch(self.plan)["reconnected"])
             second = app.launch(dict(self.plan, starts=[CANDIDATE]))
+            self.assertNotEqual(first["run"], second["run"])
+            self.assertEqual(start.call_count, 2)
+
+    def test_supervised_worker_pins_pr_and_reconnects_only_to_the_selected_head(self):
+        source = dict(repository=app.PROJECT, number=8, base_commit=BASE, head_commit=CANDIDATE)
+        self.plan.update(reference_prs=[source])
+        with patch.object(app.supervisor, "start", return_value={"status": "starting"}) as start, \
+                patch.object(app.supervisor, "status", return_value={"status": "ready"}):
+            first = app.launch(self.plan)
+            args = improve.options().parse_args(start.call_args.args[1][3:])
+            improve.validate(args)
+            self.assertEqual(args.reference_prs, ["8@" + CANDIDATE])
+            self.assertTrue(app.launch(self.plan)["reconnected"])
+            next_source = dict(source, head_commit="c" * 40)
+            second = app.launch(dict(self.plan, reference_prs=[next_source]))
             self.assertNotEqual(first["run"], second["run"])
             self.assertEqual(start.call_count, 2)
 

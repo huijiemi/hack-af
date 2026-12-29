@@ -12,6 +12,13 @@ chosen destination. Keep credentials out of the Harbor task, logs, patches and a
 
 ## Choose a starting point
 
+An open PR may be useful before it has an experiment tag. Use
+[`--reference-pr N@HEAD`](collaboration.md#inspect-without-applying) to read
+it on top of current dev. These references appear separately in the local
+review and automated PR. They never become v1 archive parents without an
+independent archived measurement. See [reviewed links](collaboration.md#review-credit)
+for preserving how an input was used.
+
 ```sh
 bin/hack-af experiments list
 bin/hack-af experiments fetch "$ID"

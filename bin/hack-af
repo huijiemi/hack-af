@@ -2,6 +2,10 @@
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 case "${1:-}" in
+    combination-review)
+        shift
+        exec "${PYTHON:-python3}" -IB "$root/tools/combination_review.py" "$@"
+        ;;
     experiments)
         shift
         exec "${PYTHON:-python3}" -IB "$root/tools/experiment_archive.py" "$@"
@@ -38,10 +42,12 @@ case "${1:-}" in
         exec "${PYTHON:-python3}" -IB "$root/tools/publish_preflight.py" "$@"
         ;;
     ''|-h|--help)
-        echo 'usage: hack-af {experiments,brief,claim,contribute,attempts,replay,doctor,improve,import-trial,find-trial,history,preflight} ...'
+        echo 'usage: hack-af {experiments,brief,claim,contribute,attempts,replay,doctor,improve,import-trial,find-trial,history,preflight,combination-review} ...'
         echo '  experiments  List, fetch or archive consented candidate commits and measurements'
         echo '  improve --from-commit SHA [--from-commit SHA] [--reference-commit SHA]'
-        echo '  brief       Read the research queue and suggested work'
+        echo '  improve --reference-pr NUMBER[@SHA] --prepare-only    Pin read-only sources'
+        echo '  combination-review  Compare two local versions before integrating them'
+        echo '  brief       Show the full record, research queue and optional online candidates'
     echo '  claim       Preview or post a temporary non-exclusive research claim'
     echo '  contribute  Try plan --level auto for a browser review or a local experiment'
         echo '              Try contribute quota to list optional host quota sources'

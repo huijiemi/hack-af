@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import defaultdict
 from graphlib import TopologicalSorter
 
-from tools import attempts, credit_review, pr_credit
+from tools import attempts, credit_review, open_credit, pr_credit
 from tools.attempts import require
 
 
@@ -110,7 +110,8 @@ def _summarize(works):
                  audit_findings=len(s["audit_finding"]),
                  external_citations=len(s["external"]), citing_authors=len(s["authors"]),
                  self_citations=len(s["self"]), linked_prs=sorted(s["linked_prs"]),
-                 descendant_prs=sorted(s["descendant_prs"] - s["linked_prs"]))
+                 descendant_prs=sorted(s["descendant_prs"] - s["linked_prs"]),
+                 open_roles={role: len(s[role]) for role in sorted(open_credit.ROLES) if s[role]})
             for author, s in sorted(stats.items())]
 
 
@@ -120,6 +121,7 @@ def build(commits=None, *, rows=None, check=False):
         rows = attempts.reviewed()
     reviews = credit_review.reviewed(rows, check_files=check)
     works = _works(rows, reviews, pr_credit.reviewed(rows, check_files=check))
+    open_credit.project(works, check)
     edges = {key: [r["attempt_id"] for r in w["references"]] for key, w in works.items()}
     visible = {}
     line = set(commits) if commits is not None else None

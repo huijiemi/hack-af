@@ -16,6 +16,12 @@ for this shell, set `$env:PYTHON` to its full executable path.
 .\bin\hack-af.cmd history --experiments 8
 ```
 
+Run `.\bin\hack-af.cmd brief --online` with GitHub read access to see live
+predictor heads. For two already fetched full SHAs in `$A` and `$B`, use
+`.\bin\hack-af.cmd combination-review --left $A --right $B`. This checks
+text and shared functions without executing either candidate. See the
+[integration guide](collaboration.md) for interpreting the review.
+
 Pin one trusted commit, use the [browser template](browser.md) and save
 the draft as UTF-8. Validate it locally with the following command.
 
