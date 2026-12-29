@@ -1,5 +1,6 @@
-"""Exercise a complete automatic refresh against an in-memory GitHub ledger."""
+"""Verify the scheduled workflow and exercise automatic refresh against an in-memory ledger."""
 from datetime import datetime, timedelta
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -169,3 +170,33 @@ class AutomaticRefreshTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.refresh()
         self.assertEqual(self.ledger, [])
+
+
+class PolicyWorkflowTests(unittest.TestCase):
+    def test_refresh_workflow_limits_triggers_permissions_and_steps(self):
+        source = (Path(__file__).resolve().parents[1] / job.WORKFLOW).read_text(encoding="utf-8")
+        header, refresh_job = source.split("\njobs:\n  refresh:\n")
+        self.assertIn("  push:\n    branches: [dev]\n", header)
+        self.assertIn("  schedule:\n    - cron: '17 */6 * * *'\n", header)
+        self.assertIn("  workflow_dispatch:\n", header)
+        self.assertEqual(header.split("\npermissions:\n")[1].splitlines(),
+                         ["  actions: read", "  contents: read", "  issues: write"])
+        self.assertEqual(source.count("permissions:"), 1)
+        self.assertNotRegex(source, r"pull_request|issue_comment|environment:|secrets\b|HARBOR")
+        for check in ("github.repository == 'zhoubay/hack-af'", "github.ref == 'refs/heads/dev'",
+                      "github.event.repository.default_branch == 'dev'", "github.ref_protected",
+                      "github.run_attempt == '1'", "group: hack-af-sponsor-policy", "cancel-in-progress: false"):
+            self.assertIn(check, refresh_job)
+
+        before, checkout, refresh = refresh_job.split("\n      - name: ")
+        self.assertEqual(source.count("uses:"), 1)
+        self.assertRegex(checkout, r"uses: actions/checkout@[0-9a-f]{40}\s")
+        for check in ("ref: ${{ github.sha }}", "sparse-checkout: tools", "persist-credentials: false"):
+            self.assertIn(check, checkout)
+        self.assertNotIn("env:", header + before + checkout)
+        for binding in ("QUICK_USERS: ${{ vars.HACK_AF_QUICK_USERS }}",
+                        "QUICK_PAUSED: ${{ vars.HACK_AF_QUICK_PAUSED }}", "GH_TOKEN: ${{ github.token }}"):
+            self.assertIn(binding, refresh)
+        self.assertEqual(source.count("github.token"), 1)
+        self.assertEqual([line.strip() for line in source.splitlines() if line.strip().startswith("run:")],
+                         ["run: python3 -IB tools/cloud_policy_refresh.py"])

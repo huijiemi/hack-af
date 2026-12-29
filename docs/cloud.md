@@ -128,21 +128,10 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
 
 ### Refresh the public policy
 
-**One-time installation by the repository owner.** If the workflow is absent,
-apply [cloud-policy.patch](cloud-policy.patch) from the repository root on the
-maintenance branch containing these tools. Review and commit the new file
-through a PR to `dev`. Keeping the patch in `docs/` alone does not enable it.
-
-```sh
-git apply --check docs/cloud-policy.patch
-git apply docs/cloud-policy.patch
-git add .github/workflows/cloud-policy.yml
-```
-
-The push to `dev` runs the first check. Verify **Actions → hack-af · Refresh
-sponsor policy** and look for the bot's **Sponsor policy** comment in #32.
-Check its link with `bin/hack-af cloud quota` from updated dev. Old clients
-only recognize manual replies. Keep the comments intact.
+The [refresh workflow](../.github/workflows/cloud-policy.yml) runs automatically
+on `dev`. Check **Actions → hack-af · Refresh sponsor policy** and verify that
+`bin/hack-af cloud quota` links to the bot's **Sponsor policy** comment in #32.
+Use current dev. Older clients only recognize manual replies.
 
 - The job checks on pushes to `dev` and at 00:17, 06:17, 12:17 and 18:17 UTC.
   A policy change is published on the next check. Unchanged announcements
@@ -224,8 +213,8 @@ After the first reviewed credit, only the reviewed policy applies.
 **Optional separate variable.** The existing workflow forwards only
 `HACK_AF_QUICK_USERS` for these limits. To use a standalone repository variable,
 the owner must first add this line next to `QUICK_USERS` in **both**
-[cloud-quick.yml](../.github/workflows/cloud-quick.yml) and the installed
-`cloud-policy.yml` on `dev`. Keep their variable bindings in sync.
+[cloud-quick.yml](../.github/workflows/cloud-quick.yml) and
+[cloud-policy.yml](../.github/workflows/cloud-policy.yml) on `dev`.
 
 ```yaml
 HACK_AF_QUICK_INTRO_LIMIT: ${{ vars.HACK_AF_QUICK_INTRO_LIMIT }}
@@ -289,12 +278,10 @@ Harbor 任务，单独核验开发集前 12 条。你的 Agent 留在本机，�
 
 ### 维护者刷新公开额度
 
-**仓库所有者只需安装一次。** 若尚未安装，请在包含本工具的维护分支上按
-[上方步骤](#refresh-the-public-policy)应用补丁，将新增的
-`.github/workflows/cloud-policy.yml` 随 PR 合入 `dev`。仅提交补丁不会启用定时任务。
-合入时会首次检查。请查看 **Actions → hack-af · Refresh sponsor policy**、
-#32 的 **Sponsor policy** 机器人公告和最新 dev 上的 `cloud quota` 输出。
-旧版客户端只认识手动刷新回复。
+[刷新工作流](../.github/workflows/cloud-policy.yml)合入 `dev` 后自动运行。
+在 **Actions → hack-af · Refresh sponsor policy** 查看运行结果。用最新 `dev` 的
+`cloud quota` 核对公告链接是否指向 #32 的 **Sponsor policy** 机器人评论。
+旧版客户端只识别手动刷新回复。
 
 - 合入 dev 以及每天北京时间 02:17、08:17、14:17、20:17 自动检查。配置变化后在下次
   检查时发布，未变化的公告满 11 小时才续发，通常每天两条。需要立即检查可选
