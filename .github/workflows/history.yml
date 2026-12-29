@@ -7,24 +7,64 @@ on:
 permissions:
   contents: read
 
+# Serialize the read / append / deploy sequence, even across manual reruns.
+concurrency:
+  group: hack-af-history-${{ github.ref }}
+  queue: max
+
 jobs:
+  current:
+    if: github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      tip: ${{ steps.check.outputs.tip }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)"
+          echo "tip=$tip" >> "$GITHUB_OUTPUT"
+
   history:
-    if: github.ref == 'refs/heads/dev'
+    needs: current
+    if: needs.current.outputs.tip == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      bundle: hack-af-pairs-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Rebuild committed history
+      - name: Verify development kit and research records
         run: |
           bin/hack-af attempts check --branch origin/dev
-          make history
+          make kit
+      - name: Verify missing Full results and rebuild history
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -IB tools/actions_history.py --bundle "$RUNNER_TEMP/pairs.json"
+      - name: Transfer only validated new receipt pairs to the archive job
+        if: steps.build.outputs.digest != ''
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: hack-af-pairs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pairs.json
+          retention-days: 1
+          if-no-files-found: error
       - name: Save leaderboard, timeline and data
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: hack-af-development-history-${{ github.sha }}
+          name: hack-af-development-history-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             build/history/history.html
             build/history/history.json
@@ -49,9 +89,39 @@ jobs:
         with:
           path: ${{ runner.temp }}/standings
 
-  deploy:
+  archive:
     needs: history
-    if: github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev' && github.ref_protected
+    if: >-
+      github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev' &&
+      github.ref_protected && needs.history.outputs.digest != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Append audited pairs to leaderboard-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_DIGEST: ${{ needs.history.outputs.digest }}
+          BUNDLE: ${{ needs.history.outputs.bundle }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" \
+            -n "$BUNDLE" -D "$RUNNER_TEMP/archive"
+          python3 -IB tools/publish_promotions.py "$RUNNER_TEMP/archive/pairs.json"
+
+  deploy:
+    needs: [history, archive]
+    if: >-
+      !cancelled() && github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev' &&
+      github.ref_protected && needs.history.result == 'success' &&
+      (needs.archive.result == 'success' ||
+       (needs.archive.result == 'skipped' && needs.history.outputs.digest == ''))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
