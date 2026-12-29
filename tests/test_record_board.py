@@ -114,6 +114,19 @@ class RecordBoardTests(unittest.TestCase):
             with patch.object(record_board, "PIN", pin), self.assertRaisesRegex(ValueError, "Unreviewed"):
                 record_board.settings()
 
+    def test_public_credit_links_follow_the_record_and_not_the_tip(self):
+        base = self.commit()
+        base.update(commit="d85b1065d9dfb53b1c4c43c8c7380ede51db0224", prs=[27])
+        self.measure(base, .1908349)
+        self.commit(same=True)
+        with patch("tools.leaderboard_profiles.improve_publish.GitHub") as github:
+            page = leaderboard_page.render(leaderboard.build(self.data), github=True)
+        github.assert_not_called()
+        for area in (page.split("<fieldset>")[0], page.split("<tbody>")[1]):
+            self.assertIn('href="https://github.com/zhoubay" title="@zhoubay">Bayes Zhou</a>', area)
+            self.assertIn('href="https://github.com/zhoubay/hack-af/pull/27">#27</a>', area)
+            self.assertNotIn("/pull/14", area)
+
     def test_candidate_snapshot_needs_known_base_and_never_ranks(self):
         self.commit()
         future = f"{2:040x}"

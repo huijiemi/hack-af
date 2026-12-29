@@ -38,9 +38,11 @@ jobs:
       # The history artifact includes private metadata. Stage only the public view.
       - name: Render public standings
         if: github.repository == 'zhoubay/hack-af'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir "$RUNNER_TEMP/standings"
-          python3 -IB tools/leaderboard_page.py build/history/leaderboard.json > "$RUNNER_TEMP/standings/index.html"
+          python3 -IB tools/leaderboard_page.py build/history/leaderboard.json --github > "$RUNNER_TEMP/standings/index.html"
       - name: Upload the standalone page
         if: github.repository == 'zhoubay/hack-af'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

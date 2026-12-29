@@ -5,11 +5,29 @@ extended and quick panels. Each push to `dev` runs the
 [history workflow](https://github.com/zhoubay/hack-af/actions/workflows/history.yml).
 It verifies the committed measurements and publishes a standalone page from
 `leaderboard.json`. The seven detailed reports stay in the Actions artifact.
-Only short revision IDs, panel IDs and standings appear on Pages. A new push
-refreshes the snapshot without running new predictions or registering scores.
+The record card and each row link contributors to their GitHub profiles and
+PR numbers to the corresponding pull requests. A PR link requires repository
+access. These credits identify the evaluated revision. They do not imply
+that a particular change improved the score. A new push refreshes the
+snapshot without running new predictions or registering scores.
 
-To preview the same page locally, run `make history` and then
+Pages resolves public GitHub accounts for authors and co-authors of the
+commits introduced by a merge, excluding the merge itself. For a direct
+commit it uses that commit's authors. Each account appears once per revision.
+The public profile name falls back to the login. Unmatched Git names, email
+addresses and commit messages stay off the page. If a lookup fails, existing
+credits and PR links remain available. A dash means no public credit or PR.
+
+For a correction or a historical import, use [leaderboard-profiles.json](leaderboard-profiles.json).
+Key the complete list of public names and logins by the full integrated
+revision ID. Verify the accounts against the original work before merging.
+A null login gives a plain label such as the original bootstrap credit.
+These entries replace automatic lookup only for the specified revision.
+
+To preview locally with the checked-in credits, run `make history` and then
 `python3 -IB tools/leaderboard_page.py build/history/leaderboard.json > build/index.html`.
+For automatic lookups, add `--github` before the redirection in a trusted
+checkout with a read-only `GH_TOKEN`. The page itself makes no API calls.
 To republish, run the history workflow on the current protected `dev` branch.
 Keep GitHub Pages set to GitHub Actions with the `github-pages` environment
 restricted to `dev`.
