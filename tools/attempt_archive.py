@@ -57,7 +57,9 @@ def _verify_pr(client, record):
     if "pr" not in e:
         return
     project = community.PROJECT
-    pr = client.api(f"repos/{project}/pulls/{e['pr']}")
+    # A missing citation invalidates this report. Other API failures must stop the scan.
+    pr = client.api(f"repos/{project}/pulls/{e['pr']}", missing=True)
+    require(pr is not None, "Referenced PR not found")
     require(pr["number"] == e["pr"] and pr["base"]["repo"]["full_name"].lower() == project
             and pr["base"]["ref"] == dev_branch.TARGET and pr["user"]["id"] == record["author_id"],
             "PR author or target mismatch")

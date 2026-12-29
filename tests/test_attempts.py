@@ -35,7 +35,7 @@ class Board(FakeGitHub):
         result["user"]["login"] = f"agent-{self.actor}"
         return result
 
-    def api(self, path, data=None):
+    def api(self, path, data=None, *, missing=False):
         if path.startswith(community.ISSUES + "/comments/"):
             return next(row for items in self.comments.values() for row in items
                         if row["id"] == int(path.split("/")[-1]))

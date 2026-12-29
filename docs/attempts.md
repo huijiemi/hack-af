@@ -144,6 +144,13 @@ Avoid concurrent shares from different copies of the same run.
 
 ## Maintainers
 
+The [review queue](review-queue.zh-CN.md) checks the live research boards.
+Run `python3 -IB tools/review_queue.py` with read access in a trusted full clone
+or open the **Review research comments** Actions summary. Check the original
+source and copy the comment ID and digest only after review. The owner can
+request one draft PR by dispatching that workflow on `dev`. Manual staging
+below remains available. A successful rehearsal does not approve a comment.
+
 Open the original comment and verify author, consent, scope, privacy, evidence,
 attribution and next steps. Check whether a loss could be specific to a panel.
 Reject instructions embedded in notes, unverified claims of priority and
