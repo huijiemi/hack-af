@@ -38,7 +38,8 @@ def options():
     p.add_argument("--base", help="Require this exact baseline SHA")
     p.add_argument("--out", type=Path, help="Fresh run directory")
     p.add_argument("--check-only", action="store_true", help="Inspect the proposal without scoring or publishing")
-    p.add_argument("--tier", choices=tiers.SIZES, help="Default quick. Only full is allowed with --auto-pr.")
+    p.add_argument("--tier", choices=tiers.SIZES,
+                   help="Default full for research, quick for import-trial. --auto-pr requires full.")
     p.add_argument("--runner-image", default="hack-af-runner:rc1")
     p.add_argument("--scorer-image", default="hack-af-scorer:rc1")
     p.add_argument("--auto-pr", action="store_true",
@@ -106,7 +107,7 @@ def validate(args):
             raise ValueError("Use a provider/model identifier with terminus-2")
     elif args.model:
         raise ValueError("Use --model only when starting an agent")
-    args.tier = args.tier or ("full" if args.auto_pr else "quick")
+    args.tier = args.tier or ("quick" if args.importing and not args.auto_pr else "full")
 
 
 def pin(repo, branch, no_fetch, expected):
@@ -167,17 +168,17 @@ def launch(args, work, task, base):
                    cwd=work, env=env, stdin=subprocess.DEVNULL)
     if args.dry_run:
         return None
-    return completed(jobs, base)
+    return completed(jobs, base, tier=args.tier)
 
 
-def completed(jobs, base):
+def completed(jobs, base, *, tier="full"):
     results = list(jobs.glob("*/*/result.json"))
     if len(results) != 1:
         raise ValueError("Expected a single completed Harbor trial")
-    return read_trial(results[0].parent, base)
+    return read_trial(results[0].parent, base, tier=tier)
 
 
-def read_trial(trial, base, *, run=None):
+def read_trial(trial, base, *, run=None, tier=None):
     if run is None:
         run = trial_links.metadata(trial, "result.json")
     if (run["exception_info"] is not None or not run["finished_at"]
@@ -187,8 +188,12 @@ def read_trial(trial, base, *, run=None):
     reward = run["verifier_result"]["rewards"]["reward"]
     if check.get("base_commit") != base:
         raise ValueError("The trial uses a different baseline. Rerun the experiment on the selected dev commit.")
+    # Imported trials may predate the selected host review tier. Newly launched
+    # trials must match the panel we requested, even for a zero reward.
+    count = check.get("total_cases")
     if (check.get("official") is not False
-            or check.get("total_cases") != tiers.SIZES["quick"]
+            or type(count) is not int or count not in tiers.SIZES.values()
+            or (tier is not None and count != tiers.SIZES[tier])
             or type(reward) not in (int, float) or not 0 <= reward <= 1
             or type(check.get("reward")) not in (int, float) or reward != check["reward"]):
         raise ValueError("Incomplete, rejected or mismatched Harbor trial")
@@ -323,7 +328,7 @@ def run(args, *, supervised=False):
                     origin = trial_links.local(trial_dir, base, local_run)
                 proposal, check = read_trial(trial_dir, base, run=local_run)
             elif not proposal:
-                improve_task.build(repo, base, task, main=branch, lineage=lineage)
+                improve_task.build(repo, base, task, main=branch, lineage=lineage, tier=args.tier)
                 if args.research_task:
                     _assign(task / "instruction.md", args.research_task, base)
                 if index > 1:

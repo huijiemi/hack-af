@@ -1,6 +1,7 @@
 """Exercise the supervised CLI over a real private socket without Harbor or Docker."""
 import asyncio
 import importlib.util
+import io
 import json
 from pathlib import Path
 import stat
@@ -10,6 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from tools import session_client
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 
@@ -20,6 +22,27 @@ def agent_type():
     with patch.dict(sys.modules, {"harbor.agents.base": SimpleNamespace(BaseAgent=object)}):
         spec.loader.exec_module(module)
     return module.LocalSessionAgent
+
+
+class ClientTimeoutTests(unittest.TestCase):
+    def test_feedback_only_with_thirty_second_socket_margin(self):
+        for command, expected in (
+            ("python -B /opt/af/feedback.py > /tmp/comparison.json\n", 1230),
+            ("python /opt/af/feedback.py", 1230),
+            ("python3 /opt/af/feedback.py --limit 1000 >/tmp/run.json", 1230),
+            ("cat /opt/af/feedback.py", 270),
+            ("python /opt/af/feedback.py.bak", 270),
+            ("python /opt/af/feedback.py && sleep 999", 270),
+            ("python /opt/af/finish.py", 270),
+            (None, 270),
+        ):
+            with (self.subTest(command=command), patch.object(session_client, "endpoint") as endpoint,
+                  patch.object(session_client, "socket") as socket):
+                endpoint.return_value.__enter__.return_value.lstat.return_value.st_mode = stat.S_IFSOCK
+                channel = socket.socket.return_value.__enter__.return_value
+                channel.makefile.return_value = io.BytesIO(b'{"code":0}\n')
+                session_client.exchange(Path("session"), "exec" if command else "pack", command)
+                channel.settimeout.assert_called_once_with(expected)
 
 
 class SessionTests(unittest.IsolatedAsyncioTestCase):
@@ -90,6 +113,15 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError):
             await running
         self.assertFalse((self.path / "agent.sock").exists())
+
+    async def test_full_feedback_extends_only_its_own_command(self):
+        running = await self.start()
+        for command, timeout in (("python -B /opt/af/feedback.py > /tmp/comparison.json\n", 1200),
+                                 ("cat /tmp/comparison.json", 240)):
+            self.assertEqual(await self.client("exec", command), (7, "ok", "warning"))
+            self.environment.exec.assert_awaited_with(command=command, cwd="/app", timeout_sec=timeout)
+        self.assertEqual((await self.client("finish"))[0], 0)
+        await asyncio.wait_for(running, 2)
 
     async def test_never_reuse_session_directory(self):
         self.path.mkdir(mode=0o700)

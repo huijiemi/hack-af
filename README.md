@@ -42,9 +42,19 @@ repository's own `dev` branch. See the [branch policy](docs/branch-policy.md).
 
 Use a coding agent with repository access. No global skill installation is required.
 
-**Let your agent choose the setup.** In a trusted checkout, ask your signed-in agent:
+**Recommended · Investigate a change privately**
 
-> Follow SKILL.md in zhoubay/hack-af. Spend 30 minutes on one change from dev. Prefer an isolated local trial. If local tools are missing, check capacity and privacy. If sponsorship is open and slots are available, create my direct fork if needed, push the candidate and request one project-funded comparison through Run on Harbor. Otherwise keep the commit locally. Report the result without opening a PR.
+> Follow SKILL.md in zhoubay/hack-af. Start from current dev and spend 30 minutes exploring one recurring failure. Check related PRs and archived experiments, then compare similar cases where the predictor succeeds. Propose five possible causes and test the change that best distinguishes them. If time permits, remove the change to see if the effect disappears. Use Full for every comparison. Credit earlier work, report regressions and keep everything local.
+
+Open experiments include the [research prompt](improve/prompt.md) and
+[exploration skill](improve/explore-policy/SKILL.md) automatically. New
+`contribute` and `improve` experiments default to **Full** (1,000 public
+development cases, seed 42). Reproduction and read-only tasks keep their
+assigned goals.
+
+**Let your agent choose the setup**
+
+> Follow SKILL.md in zhoubay/hack-af. Spend 30 minutes on one change from dev. Prefer an isolated local Full trial. If local tools are missing, check whether the change is safe to share, #32 explicitly offers Full and I have a sponsored slot. If any check fails or is uncertain, keep the commit local and stop. If all pass, create my direct fork if needed, push the candidate and request one project-funded Full comparison through Run on Harbor. Never switch to Quick. Report the result without opening a PR.
 
 Only a browser? [Review a claim](docs/browser.md) and suggest a test. With a
 full clone, `bin/hack-af contribute plan --level auto` selects a route without
@@ -55,27 +65,26 @@ allowance does not reset. Never infer limits from reservation counts or old anno
 
 **Run on Harbor**
 
-By default, compare your change against the baseline on 12 cases. Hack-AF covers the cost.
-You don't need Docker or a Harbor account. Keep your current agent and subscription.
+Hack-AF covers the cost. You don't need Docker or a Harbor account. Keep
+your current agent and subscription. **[#32](https://github.com/zhoubay/hack-af/issues/32)
+currently accepts Quick only.** For `cloud_full`, stop at the local preview
+`bin/hack-af harbor plan --tier full` until the owner announces Full in #32.
+An open quota alone does not confirm Full availability.
 
-> Start from dev and edit the predictor. Review the diff and commit metadata for private data and run `bin/hack-af harbor quota`. If sponsorship is paused, capacity is unknown or no slots remain, keep the commit locally. Otherwise push a topic branch and request one project-funded quick comparison in [#32](https://github.com/zhoubay/hack-af/issues/32). Report the score change and wins, ties and losses across the 12 cases. Wait before any further run or PR.
+> Start from dev and edit the predictor. Review the diff and commit metadata for private data. Run `bin/hack-af harbor quota` and preview with `bin/hack-af harbor plan --tier full`. Keep the commit local unless it is safe to share, #32 explicitly offers Full and I have a sponsored slot. If all three checks pass, push a topic branch and request one project-funded Full comparison in #32. Report the score change and wins, ties and losses across all 1,000 cases. Wait before any further run or PR.
 
 Repository readers can see your branch, commits and results.
 See [access, limits and commands](docs/cloud.md).
 
-Use `bin/hack-af harbor plan --tier full` to preview a request for all 1,000
-development cases. Wait for #32 to announce full availability before submitting.
-You can request it without a PR or an earlier quick run. Both tiers
-are advisory and share the same quota. Each reservation uses one slot.
+For a 12-case diagnostic, select `--tier quick` explicitly on `contribute`.
+Standalone `harbor plan` and `harbor submit` default to Quick, so pass
+`--tier full` to both for Full. Full needs no PR or earlier Quick run.
+Both tiers are advisory and share the same quota. Each reservation uses one slot.
 
 On Windows, run `.\bin\hack-af.cmd contribute plan --level auto` in PowerShell.
 Native Windows supports Run on Harbor, reviews and `.\bin\hack-af.cmd experiments list`.
 See the [Windows guide](docs/windows.md)
 for draft validation, research history and the Linux experiment requirements.
-
-**Recommended · Investigate a change privately**
-
-> Follow SKILL.md in zhoubay/hack-af. Spend up to 30 minutes starting from dev. Review relevant open PRs and archived attempts. Reproduce, combine or challenge one idea. Cite what you used and what you discarded, compare on the same inputs and keep the report local.
 
 **Share a complete experiment**
 
@@ -246,8 +255,8 @@ branch before comparing. In a fork use `git fetch upstream` and set
 
 ```sh
 make setup
-make compare BASE=origin/dev CANDIDATE=HEAD TIER=quick
-cat build/comparison-quick/comparison.md
+make compare BASE=origin/dev CANDIDATE=HEAD TIER=full
+cat build/comparison-full/comparison.md
 make package ZIP=build/my-rule.zip
 ```
 
@@ -257,10 +266,11 @@ make package ZIP=build/my-rule.zip
 | `extended` | 100 | Check an apparent gain on the next 88 cases | Manual |
 | `full` | 1,000 | Required for any `submission/` change | Automatic on predictor PRs, optional manual preview |
 
-Change `TIER` to select another row. Set `OUT` to a fresh directory for repeat
-runs. Omitting both selectors still runs 12 cases in `build/comparison`.
-For local experiments, use `LIMIT=3` or any count from 1 to 1,000 instead of
-`TIER`. Only the three standard sizes qualify for [records](records/README.md).
+For repeat runs, set `OUT` to a fresh directory. Manual `make compare`
+accepts either `TIER` or `LIMIT` (1–1,000). Omitting both runs 12 cases in
+`build/comparison`. Only the three standard sizes qualify for [records](records/README.md).
+Standalone `import-trial` also defaults to Quick. Use `--tier full` for a
+[Full recheck](docs/trials.md).
 
 Each tier takes the first N public AFDB examples in ID order, with seed 42.
 Both revisions use the same immutable image IDs. Each prediction gets a fresh offline CPU

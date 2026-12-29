@@ -30,9 +30,17 @@ make history                     # Linux 完整克隆，打开 build/history/his
 
 在有仓库访问权限的 Codex 等编程助手中发送一句即可。可从空目录开始，也可使用已有的可信完整克隆。无需全局安装技能。
 
+**推荐 · 一句话开始研究**
+
+> 请按 zhoubay/hack-af 的 SKILL.md，从最新 dev 出发，用 30 分钟研究一类反复出现的预测失败。先查相关 PR 和历史实验，再找条件相近但预测成功的样本作对照。提出五种可能的原因，挑一项最能区分它们的改动来测试。时间允许时再撤掉改动，看效果是否消失。每次对比都用 Full，注明借鉴的工作和退步的样本，所有结果只留在本地。
+
+开放式实验会自动加载[研究提示词](improve/prompt.md)和[探索技能](improve/explore-policy/SKILL.md)。
+通过 `contribute` 和 `improve` 新建实验时，默认使用 **Full**（1,000 条公开开发样本，种子 42）。
+复现和只读审查仍按原任务目标执行。
+
 **让 Agent 自动选择实验方式**
 
-> 请按 zhoubay/hack-af 的 SKILL.md，从 dev 出发用 30 分钟尝试一个改进，优先在本地隔离实验。缺少本地工具时，先查名额和隐私。确认 Run on Harbor 开放且有名额后，必要时创建我的直接 fork，推送候选分支并申请一次由项目付费的评测。否则保留本地提交。告诉我结果，先不开 PR。
+> 请按 zhoubay/hack-af 的 SKILL.md，从 dev 出发用 30 分钟尝试一个改进，优先在本地隔离环境跑 Full。缺少本地工具时，先确认可以分享、#32 明确开放 Full 且我有项目资助名额。任何一项不满足或不确定，就保留本地提交并停止。三项都通过后，必要时创建我的直接 fork，推送候选分支并通过 Run on Harbor 申请一次由项目付费的 Full 评测。不改跑 Quick。告诉我结果，先不开 PR。
 
 只有浏览器时，可以[核对一项研究结论](docs/browser.md#中文)并提出验证方法。
 在完整克隆里运行 `bin/hack-af contribute plan --level auto` 可预览实验方式，
@@ -42,22 +50,22 @@ make history                     # Linux 完整克隆，打开 build/history/his
 
 **Run on Harbor**
 
-在 Harbor 上默认用 12 个样本对比你的改动和基线。费用由项目承担，你无需安装 Docker 或注册 Harbor 账号。写代码仍用你自己的 Agent 和订阅。
+费用由项目承担，你无需安装 Docker 或注册 Harbor 账号。写代码仍用你自己的 Agent 和订阅。
+**[#32](https://github.com/zhoubay/hack-af/issues/32) 目前只接收 Quick。**
+自动规划返回 `cloud_full` 时，在 #32 明确宣布开放 Full 前，只用 `bin/hack-af harbor plan --tier full` 在本地预览。
+有名额不代表 Full 已开放。
 
-> 从最新 dev 出发改进预测器。检查改动和提交信息，确认没有私有数据，再运行 `bin/hack-af harbor quota`。若评测暂停、名额未知或已用完，保留本地提交。否则推送工作分支，在 [#32](https://github.com/zhoubay/hack-af/issues/32) 申请一次由项目付费的评测。告诉我 12 个样本的分数变化和胜平负，先不重复运行，也不开 PR。
+> 从最新 dev 出发改进预测器。检查改动和提交信息是否包含私有数据，运行 `bin/hack-af harbor quota`，再用 `bin/hack-af harbor plan --tier full` 预览。只有确认可以分享、#32 明确开放 Full 且我有项目资助名额时，才推送工作分支并在 #32 申请一次由项目付费的 Full 评测。否则保留本地提交并停止。告诉我全部 1,000 条的分数变化和胜平负，先不重复运行，也不开 PR。
 
 仓库读者可以看到你的分支、提交和结果。详见[操作步骤和名额](docs/cloud.md#中文)。
 
-用 `bin/hack-af harbor plan --tier full` 可在本地预览 1,000 条开发集评测申请，等 #32 公布开放后再提交。
-无需先跑快评或开 PR。两档共用同一份额度，每次预约占一个名额，结果均仅供参考。
+如需用 12 条样本做诊断，在 `contribute` 中显式指定 `--tier quick`。
+单独使用 `harbor plan` 和 `harbor submit` 时仍默认 Quick，申请 Full 时两步都要指定 `--tier full`。
+Full 无需先跑快评或开 PR。两档共用同一份额度，每次预约占一个名额，结果均仅供参考。
 
 **Windows 用户** 可以直接在 PowerShell 运行 `.\bin\hack-af.cmd contribute plan --level auto`。
 原生 Windows 支持 Run on Harbor、选题、用 `.\bin\hack-af.cmd experiments list` 查询归档、取回历史提交和校验中文审查草稿。本地隔离实验仍需 Linux amd64。
 见 [Windows 快速开始](docs/windows.md#中文)。
-
-**推荐 · 一句话开始研究**
-
-> 请按 zhoubay/hack-af 的 SKILL.md，用当前会话从最新 dev 出发，先读相关的开放 PR 和历史实验。用 30 分钟复现、整合或反驳一个假设，注明继承的版本与取舍，用相同输入对照，保留退步结果，只生成本地报告。
 
 **分享完整实验**
 
@@ -175,8 +183,8 @@ make start
 
 ```bash
 make setup
-make compare BASE=origin/dev CANDIDATE=HEAD TIER=quick
-cat build/comparison-quick/comparison.md
+make compare BASE=origin/dev CANDIDATE=HEAD TIER=full
+cat build/comparison-full/comparison.md
 make package ZIP=build/my-rule.zip
 ```
 
@@ -188,7 +196,7 @@ make package ZIP=build/my-rule.zip
 | `extended` | 100 | 合并前检查后续 88 条能否复现提分 | 手动 |
 | `full` | 1,000 | 预测器 PR 的晋级门槛 | 自动，也可手动参考 |
 
-本机可将 `TIER` 改为 `extended` 或 `full`，默认输出到 `build/comparison-extended` 或 `build/comparison-full`。重跑时用 `OUT` 指定新的目录。不传档位仍按 12 条评测，写到 `build/comparison`。也可单独使用 `LIMIT` 选择 1 至 1,000 条样本，不能与 `TIER` 同时指定。只有三个标准规模可登记成绩，各档独立计算纪录。
+重跑时用 `OUT` 指定新的目录。手动运行 `make compare` 时，`TIER` 和 `LIMIT`（1 至 1,000 条）只能选一个。两者都不传时仍按 12 条评测，写到 `build/comparison`。只有三个标准规模可登记成绩，各档独立计算纪录。单独运行 `import-trial` 时也默认 Quick，[完整复评](docs/trials.md#中文)需指定 `--tier full`。
 
 三档使用同一公开索引，按样本 ID 升序取前 N 条，种子固定为 42。完整评测只需在两个版本上各跑 1,000 次。报告同时列出前 12、前 100、全部 1,000 条的累计结果，以及第 13–100、101–1,000 条的单独表现。累计结果包含前档样本，不能相加。不同区段的分差方向相反时，报告会提示复核。晋级时，任一侧出现一条无效样本、平分、退步或中途未完成都会阻止合并。首次演练中的 0.1878 来自另一批 20 条开发留出样本，不能直接比较。
 

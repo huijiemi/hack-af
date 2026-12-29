@@ -36,7 +36,7 @@ class ImprovementTaskTests(unittest.TestCase):
             "limits": "test", "depends_on": [], "code": {"predict.py": ["X"]}}]}))
         for name in (".env", ".github/workflows/attack.yml", "private/reference.pdb",
                      "tests/test_unsafe.py", "rules/other.md", "benchmark/install_dev.py",
-                     "improve/tests/verify.py"):
+                     "improve/tests/verify.py", "improve/prompt.md", "improve/explore-policy/SKILL.md"):
             path = self.repo / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("never include this fixture")
@@ -60,6 +60,17 @@ class ImprovementTaskTests(unittest.TestCase):
                                            p.stat().st_mode & 0o777)
                 for p in root.rglob("*") if p.is_file()}
 
+    def test_explicit_diagnostic_uses_one_panel(self):
+        for tier, limit in (("quick", 12), ("extended", 100)):
+            task = self.root / tier
+            pin = improve_task.build(self.repo, self.base, task, tier=tier)
+            self.assertEqual((pin["tier"], pin["limit"]), (tier, limit))
+            instructions = (task / "instruction.md").read_text()
+            self.assertIn(f"`{tier}` panel of {limit} public cases", instructions)
+            self.assertIn(f"first {limit} public cases by ID", instructions)
+        with self.assertRaisesRegex(ValueError, "tier"):
+            improve_task.build(self.repo, self.base, self.task, tier="custom")
+
     def test_build_from_objects_with_only_public_inputs(self):
         original = self.source.read_bytes()
         self.source.write_text("import socket\n")
@@ -68,7 +79,17 @@ class ImprovementTaskTests(unittest.TestCase):
         self.assertEqual(receipt, json.loads((self.env / "base.json").read_text()))
         self.assertEqual(receipt["base_commit"], self.base)
         self.assertEqual(receipt["reserved_tests"], ["tests/test_unsafe.py"])
-        self.assertEqual(receipt["limit"], 12)
+        self.assertEqual((receipt["tier"], receipt["limit"], receipt["seed"]), ("full", 1000, 42))
+        instructions = (self.task / "instruction.md").read_text()
+        trusted = improve_task.ROOT / "improve"
+        self.assertIn((trusted / "prompt.md").read_text().strip(), instructions)
+        self.assertIn((trusted / "explore-policy/SKILL.md").read_text().split("\n---\n", 1)[1].strip(),
+                      instructions)
+        self.assertIn("`full` panel of 1000 public cases", instructions)
+        self.assertNotIn("--limit", instructions)
+        self.assertNotIn("name: hack-af-explore-policy", instructions)
+        self.assertNotRegex(instructions, r"@[A-Z]+@")
+        self.assertLess(len(instructions.encode()), 40000)
         history = self.env / "history.json"
         self.assertEqual(receipt["history_sha256"], hashlib.sha256(history.read_bytes()).hexdigest())
         self.assertEqual(json.loads(history.read_text())["base_commit"], self.base)
@@ -141,6 +162,20 @@ class ImprovementTaskTests(unittest.TestCase):
             improve_task.build(self.repo, self.save(), self.task, main="main")
         self.assertFalse(self.task.exists())
 
+    def test_feedback_cannot_shorten_the_pinned_panel(self):
+        improve_task.build(self.repo, self.base, self.task)
+        with patch.object(sys, "path", [str(self.env), *sys.path]), patch.dict(sys.modules):
+            import feedback
+
+            with patch.object(feedback, "MANIFEST", self.env / "base.json"), \
+                    patch.object(feedback, "compare", return_value={}) as compare, \
+                    patch("sys.stderr"), patch("sys.stdout"):
+                with self.assertRaises(SystemExit):
+                    feedback.main(["--limit", "3"])
+                compare.assert_not_called()
+                feedback.main([])
+                self.assertEqual(compare.call_args.args[-1], 1000)
+
     def test_handoff_and_separate_verifier_ignore_agent_metrics(self):
         pin = improve_task.build(self.repo, self.base, self.task)
         repo, artifact = self.root / "repo", self.root / "proposal"
@@ -191,11 +226,11 @@ class ImprovementTaskTests(unittest.TestCase):
                 self.assertEqual(result["delta"], 0.125)
                 self.assertEqual(float((logs / "reward.txt").read_text()), 0.125)
                 self.assertEqual([call.args[-1] for call in predict.call_args_list],
-                                 list(range(61000, 61024)))
+                                 list(range(61000, 61000 + 2 * pin["limit"])))
                 (artifact / "base_commit.txt").write_text("0" * 40)
                 verify.verify(artifact, logs)
                 self.assertEqual(float((logs / "reward.txt").read_text()), 0)
-                self.assertEqual(predict.call_count, 24)
+                self.assertEqual(predict.call_count, 2 * pin["limit"])
 
     def test_handoff_with_outdated_or_missing_catalog_preserves_full_submission(self):
         pin = improve_task.build(self.repo, self.base, self.task)

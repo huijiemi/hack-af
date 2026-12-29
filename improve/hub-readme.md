@@ -7,6 +7,12 @@ and choose your own hypothesis. You can alter a single decision, combine
 methods or rewrite the entire predictor. Keep the CLI and explain the logic,
 sources and limitations in `submission/RULES.md`. Rule IDs are optional.
 
+The instructions include the
+[research prompt](https://github.com/zhoubay/hack-af/blob/@BASE@/improve/prompt.md)
+and [exploration skill](https://github.com/zhoubay/hack-af/blob/@BASE@/improve/explore-policy/SKILL.md).
+Compare recurring failures with similar successes, test different decisions
+and retain evidence for regressions as well as gains.
+
 This published task contains a **fixed snapshot** of the predictor and
 selected history. It cannot browse GitHub, fetch new tags or publish results.
 To explore other starting points, use the
@@ -38,7 +44,7 @@ harbor run --task "$task" --agent oracle --dry-run --skip-credential-checks
 ```
 
 Remove `--dry-run --skip-credential-checks` for the unchanged baseline control.
-The expected result is 12 valid ties and zero reward. For a model trial, set
+The expected result is 1,000 valid ties and zero reward. For a model trial, set
 `MODEL` to your provider/model identifier and configure credentials on the
 host. The following command can incur model charges. Use a fresh job directory.
 
@@ -49,10 +55,12 @@ harbor run --task "$task" --agent terminus-2 --model "${MODEL:?Set MODEL}" --job
 
 ## Read the evidence
 
-The agent edits `/app/repo` and runs `python /opt/af/finish.py` inside the
-workspace. Harbor collects `/app/proposal` with the code, optional catalog, explanation,
-experiments and ablation. The verifier compares the proposal and the pinned
-baseline on the first 12 public AFDB development cases in ID order, seed 42.
+The agent edits `/app/repo`. Run `python -B /opt/af/feedback.py > /tmp/comparison.json`
+inside the workspace for the Full panel pinned in `/opt/af/base.json`.
+Finish with `python /opt/af/finish.py`. Harbor collects `/app/proposal` with
+the code, optional catalog, explanation, experiments and ablation.
+The verifier compares the proposal and the pinned
+baseline on all 1,000 public AFDB development cases in ID order, seed 42.
 Reward is the positive part of the change in mean fixed-residue TM-score
 when both sides are fully valid. Rejections and invalid cases earn zero reward.
 Check `verifier/improvement.json` in the trial directory for the signed change.
@@ -68,7 +76,9 @@ from the job page. Use `--branch upstream/dev` in a fork.
 bin/hack-af import-trial --trial-id "${TRIAL_ID:?Set a trial UUID}" --check-only
 ```
 
-Review the patch before scoring or submitting. The trusted host can preserve
+Review the patch before scoring or submitting. For an independent host
+comparison, replace `--check-only` with `--tier full`. A standalone import
+defaults to Quick. The trusted host can preserve
 a candidate, including a negative result, in the
 [commit archive](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/experiment-archive.md).
 Preview with `bin/hack-af experiments publish --review "$REVIEW_DIR" --author "$LOGIN" --via-fork --show-patch`
@@ -129,13 +139,17 @@ Never edit `base_commit.txt` to reuse an old proposal.
 可信宿主机可另建本地任务，用多个 `--from-commit` 组合提交，或用 `--reference-commit` 只读参考。
 希望按社区课题参与时，在 `contribute plan` 和 `contribute start` 上加 `--guided` 或 `--task T001`。
 
-先用 Oracle 核对原样提交，再开展模型实验。任务使用 12 对开发样本初筛，只导出提案。
+开放实验自动包含研究提示词和探索技能。先比较反复失败与相似成功的案例，再检验不同决策，保留改善和退步的证据。
+先用 Oracle 核对原样提交，预期 1,000 对全部有效、持平且奖励为零。容器中运行
+`python -B /opt/af/feedback.py > /tmp/comparison.json`，按 `/opt/af/base.json` 的档位反馈。
+本任务与独立验证器均按 ID 顺序使用全部 1,000 条公开开发样本，种子为 42。任务只导出提案。
 即使未提分，也能在宿主机预览并授权[归档提交](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/experiment-archive.md#中文说明)。
 要自动提 PR，必须使用当前 `dev` 作为对照，独立复测全部 1,000 条开发样本，
 双方全部有效，且候选的平均固定残基 TM-score 严格提高。合并仍需审核。
 `dev` 前移后，原 Trial 可指定 `--archive-base` 在旧版上复测归档。要晋级请用最新基线重跑。
 已有托管 Trial 时可用 `bin/hack-af import-trial --trial-id "$TRIAL_ID" --check-only`，
-再按[中文试验指南](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/trials.md#中文)独立复测。
+审阅后把 `--check-only` 换成 `--tier full`，按[中文试验指南](https://github.com/zhoubay/hack-af/blob/@BASE@/docs/trials.md#中文)
+独立复测。单独导入仍默认使用 Quick。
 在任务内使用 `python -IB /opt/af/history.py --experiments` 查阅未计榜的实验记录。
 用 `--task T001` 查询审核过的研究、负向结果和后续引用。请把 T001 换成所选题号。
 静态审查次数 `static_reviews` 与研究会话次数 `attempts` 分开统计。后续实验可以引用启发它的审查记录。
