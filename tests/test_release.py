@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 from tempfile import TemporaryDirectory
 from textwrap import dedent
@@ -101,6 +102,73 @@ class ReleaseTests(unittest.TestCase):
                 self.assertNotRegex(step, r"\b(?:cd|source|bash|sh|make +-C) +(?:\.\./)?proposed\b")
         self.assertIn("make images", source)
         self.assertIn("tools/compare.py --repo ../proposed", source)
+
+    def test_required_comparison_rejects_failed_or_skipped_merge_tests(self):
+        source = workflow("compare.yml")
+        self.assertEqual(block(source, "merge_tests:").splitlines(), [
+            "if: github.event_name == 'pull_request'",
+            "uses: ./.github/workflows/merge-tests.yml",
+        ])
+        job = block(source, "compare:")
+        self.assertIn("needs: merge_tests", job)
+        self.assertIn("!cancelled()", job)
+        guard = "if: github.event_name == 'pull_request' && needs.merge_tests.result != 'success'"
+        self.assertLess(job.index(guard), job.index("mode=maintenance"))
+        self.assertIn("exit 1", job.split(guard)[1].split("- name:")[0])
+
+    def test_isolated_merge_uses_base_runner_and_propagates_both_failures(self):
+        source = workflow("merge-tests.yml")
+        self.assertEqual(block(source, "permissions:"), "contents: read")
+        self.assertIn("on: workflow_call", source)
+        self.assertIn("ref: ${{ github.sha }}", source)
+        self.assertIn("persist-credentials: false", source)
+        self.assertIn('git -C proposed archive "$BASE:benchmark/runner"', source)
+        self.assertNotRegex(source, r"secrets\.|github\.token|docker\.sock|continue-on-error")
+        build, run = (dedent(part.split("\n      - name:")[0])
+                      for part in source.split("        run: |\n")[1:])
+        subprocess.run(["bash", "-n"], input=build, text=True, check=True)
+        # Exercise the actual shell with a stand-in for the Docker CLI.
+        for failure, count in (("none", 2), ("offline", 1), ("predictor", 2)):
+            with self.subTest(failure=failure):
+                fake = '''
+docker() {
+    echo "docker $*"
+    if [[ "$*" == *"make kit check test"* ]]; then
+        [[ $FAIL != offline ]]
+    else
+        [[ $FAIL != predictor ]]
+    fi
+}
+'''
+                result = subprocess.run(["bash"], input=fake + run, text=True, capture_output=True,
+                                        env={"GITHUB_WORKSPACE": "/work", "FAIL": failure})
+                self.assertEqual(result.returncode == 0, failure == "none", result.stderr)
+                calls = [line for line in result.stdout.splitlines() if line.startswith("docker ")]
+                self.assertEqual(len(calls), count)
+                for call in calls:
+                    for option in ("--network none", "--read-only", "--cap-drop ALL",
+                                   "no-new-privileges", "--user 65534:65534",
+                                   "src=/work/proposed,dst=/repo,readonly"):
+                        self.assertIn(option, call)
+                self.assertIn("make kit check test", calls[0])
+                if count == 2:
+                    self.assertIn("--entrypoint python hack-af-runner:merge-tests", calls[1])
+                    self.assertIn("tools/predictor_tests.py", calls[1])
+
+    def test_predictor_suite_rejects_empty_skipped_and_failing_runs(self):
+        with TemporaryDirectory() as tmp:
+            tests = Path(tmp) / "tests"
+            tests.mkdir()
+            (tests / "test_offline.py").write_text("raise RuntimeError('wrong suite')")
+            for body in (None, "self.skipTest('missing')", "self.fail()", "pass"):
+                with self.subTest(body=body):
+                    if body:
+                        (tests / "test_predictor_fixture.py").write_text(
+                            "import unittest\nclass Check(unittest.TestCase):\n"
+                            f"    def test_it(self): {body}\n")
+                    result = subprocess.run([sys.executable, "-IB", ROOT / "tools/predictor_tests.py"],
+                                            cwd=tmp, capture_output=True, text=True)
+                    self.assertEqual(result.returncode == 0, body == "pass", result.stderr)
 
     def test_runner_context_excludes_unrelated_files(self):
         # Exercise the actual make recipe with inert file contents. Only the

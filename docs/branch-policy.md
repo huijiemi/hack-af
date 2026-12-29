@@ -30,19 +30,28 @@ It checks the two merge parents, builds the evaluator from the base and
 runs the candidate in the isolated runner. A timeout, missing score or stale
 ref blocks promotion. Update the PR against current `dev` and rerun.
 
+Every PR must first pass [isolated merge tests](../.github/workflows/merge-tests.yml),
+including maintenance PRs. A separate read-only job checks the merge parents
+and mounts the proposed checkout read-only in two containers without network
+access. One runs `make kit check test` on Python 3.12 without NumPy, matching
+the checks before Harbor sync. The other runs [predictor regressions](../CONTRIBUTING.md#test-a-predictor)
+with the NumPy runner built from the base. The required comparison fails
+if these tests fail or the prerequisite is skipped. Manual evaluations
+remain advisory and use only the trusted comparison path.
+
 Git tree identity determines whether the PR changes the predictor. Any
 change inside `submission/`, including data, file modes and `RULES.md`,
 requires the full comparison because the program can read those files.
-An unchanged tree takes the static maintenance path. This allows a tooling
-upgrade to land while the base still uses the earlier evaluator.
+An unchanged tree takes the maintenance path. After the isolated tests,
+the trusted job performs static review and skips the full evaluation and
+the old base's unit tests. This lets a maintenance PR repair broken base tests.
 
 Keep workflow and evaluator changes separate from predictor changes. The independent
 [integrity workflow](../.github/workflows/promotion-integrity.yml) uses
 [pull_request_target](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target)
 on the trusted default branch. It reads GitHub metadata, verifies the
 test merge and compares Git entries for `submission/`, `.github/workflows/`,
-`tools/`, `benchmark/`, `benchmark.sha256` and `Makefile`. Maintenance PRs still
-require static checks. Review the proposed tests separately on an isolated host.
+`tools/`, `benchmark/`, `benchmark.sha256` and `Makefile`.
 Its only write is the `Trusted promotion workflow` commit status on the PR head.
 Never add a checkout, artifact download, cache or candidate execution to this job.
 The separate comparison workflow remains on `pull_request` with read permissions.

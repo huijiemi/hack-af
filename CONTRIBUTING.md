@@ -98,6 +98,26 @@ Document the program and data sources in `submission/RULES.md`.
 The [legacy catalog](rules/README.md) is optional. Maintainers review
 white-box eligibility, provenance and evidence after static checks.
 
+## Test a predictor
+
+Keep `make test` offline and independent of NumPy and Docker. For tests
+that import the predictor, use a standalone `tests/test_predictor_*.py`
+file. Follow the [R005 example](tests/test_predictor_r005_first_block_compactness.py)
+and put its discovery guard before importing NumPy or submission code.
+The isolated suite requires at least one test and rejects skips.
+
+For a trusted checkout, build the runner with `make images` and run
+
+```sh
+docker run --rm --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --user 65534:65534 \
+  --mount "type=bind,src=$PWD,dst=/repo,readonly" --workdir /repo \
+  --entrypoint python hack-af-runner:rc1 -IB tools/predictor_tests.py
+```
+
+For a PR, use the [isolated merge tests](.github/workflows/merge-tests.yml).
+Never build an image from an unreviewed contribution or run its tests on the host.
+
 ## Review a change
 
 Use a trusted checkout of the evaluator. Compare Git commits with
