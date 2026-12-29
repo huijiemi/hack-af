@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from tools import cloud_task, improve_publish as publish
+from tools import cloud_policy, cloud_task, improve_publish as publish
 from tools.cloud_client import ISSUES, PROJECT, SPONSOR_ISSUE, parse_request
 from tools.cloud_quota import BOT_ID, Declined, availability, can_reserve, parse_intro_limit
 from tools.hub_sync import ORG
@@ -111,23 +111,55 @@ def authorize(event, env):
     return repo, branch, base, head
 
 
-def live(api, event, env):
-    repo, branch, base, head = authorize(event, env)
+def live_request(api, event):
     issue, comment = event["issue"], event["comment"]
     thread = f"{ISSUES}/{issue['number']}"
     info = api.api(thread)
     current = api.api(f"{ISSUES}/comments/{comment['id']}")
     require(info["state"] == "open" and not info["locked"] and "pull_request" not in info
-            and current["issue_url"] == "https://api.github.com/" + thread
+            and info["url"] == current["issue_url"] == "https://api.github.com/" + thread
             and current["id"] == comment["id"] and current["user"]["id"] == comment["user"]["id"]
+            and current["user"]["type"] == "User" and current["created_at"] == comment["created_at"]
             and current["body"] == comment["body"] and current["updated_at"] == comment["updated_at"],
             "The issue or request changed. Use a new request.")
+
+
+def refresh_policy(mode, event, env, work):
+    """The existing job only runs while open. Never set either ready output."""
+    cid, uid = request(event, env)
+    if uid != event["repository"]["owner"]["id"]:
+        return
+    if mode not in ("prepare", "reply"):
+        raise ValueError("Invalid policy phase")
+    marker = work / "policy"
+    # The reply step can run even if make kit or prepare failed.
+    if mode == "reply" and not marker.exists():
+        return
+    comment = event["comment"]
+    require(comment["created_at"] == comment["updated_at"] and "QUICK_USERS" in env,
+            "Cannot verify the policy request or settings.")
+    api = publish.GitHub()
+    live_request(api, event)
+    require(publish._tip(api, PROJECT, "dev") == env["GITHUB_SHA"], "Refresh policy on current dev.")
+    body = cloud_policy.render(cid, comment["created_at"], sponsor_settings(env))
+    if mode == "prepare":
+        work.mkdir(mode=0o700)
+        marker.write_text(body, encoding="utf-8")
+        return
+    require(marker.read_text(encoding="utf-8") == body, "The policy changed. Request a new refresh.")
+    marker.unlink()  # A lost response must not cause a second publication for this request.
+    api.api(f"{ISSUES}/{SPONSOR_ISSUE}/comments", {"body": body})
+
+
+def live(api, event, env):
+    repo, branch, base, head = authorize(event, env)
+    live_request(api, event)
     if repo.lower() != PROJECT:
         fork = api.api("repos/" + repo, missing=True)
         require(fork is not None, "The project cannot read that fork. Use an authorized upstream topic branch.")
         publish._validate_fork(fork, repo, PROJECT)
         require(fork["private"] is event["repository"]["private"], "The fork visibility changed.")
-        require(fork["owner"]["id"] == comment["user"]["id"], "Unexpected fork owner.")
+        require(fork["owner"]["id"] == event["comment"]["user"]["id"], "Unexpected fork owner.")
     require(publish._tip(api, PROJECT, "dev") == base and publish._tip(api, repo, branch) == head,
             "The candidate or dev moved. Refresh both branches and submit a new request.")
     return repo, branch, base, head
@@ -234,6 +266,8 @@ def main(mode):
     env = os.environ
     work = Path(env["RUNNER_TEMP"]) / "cloud-quick"
     event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
+    if event["comment"]["body"] == cloud_policy.REFRESH:
+        return refresh_policy(mode, event, env, work)
     request(event, env)
     if mode == "launch":
         launch(event, env, work)
