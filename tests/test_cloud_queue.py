@@ -115,9 +115,9 @@ class QueueTests(unittest.TestCase):
             fake["user"] = {**BOT, **changes}
         self.assertEqual(Queue(self).active.total(), 1)
 
-    def test_future_tiers_spend_the_same_project_and_contributor_capacity(self):
+    def test_full_and_quick_spend_the_same_project_and_contributor_capacity(self):
         other = self.submit(11, tier="full")
-        item = self.queue.next(2, 1, tier="full")
+        item = self.queue.next(2, 1)
         self.queue.reserve(item, "a" * 40, run=888)
         self.queue.status(other, "running", "Hosted.")
         own, peer = self.submit(11), self.submit(22)

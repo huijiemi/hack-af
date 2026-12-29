@@ -8,10 +8,10 @@ from tools.cloud_quota import actions_bot, comments, parse_intro_limit
 
 REFRESH = "/hack-af quick policy"
 PAUSE = "/hack-af policy paused"
-PAUSED_DETAIL = ("Sponsored quick runs are paused. Nothing was queued or charged. "
+PAUSED_DETAIL = ("Sponsored {tier} runs are paused. Nothing was queued or charged. "
                  "After reopening, check availability and submit a fresh request. "
                  "This request will not run automatically.")
-QUICK_MARKER = re.compile(r"<!-- hack-af-quick:([1-9][0-9]{0,19}) -->")
+RUN_MARKER = re.compile(r"<!-- hack-af-(quick|full):([1-9][0-9]{0,19}) -->")
 MAX_AGE = timedelta(hours=24)
 STAMP = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"
 DAILY = r"([1-9][0-9]*|unlimited)"
@@ -33,8 +33,11 @@ def render(request_id, created_at, settings):
             f"Hack-AF quick · open · {created_at}\n{limits}")
 
 
-def paused_reply(request_id):
-    return f"<!-- hack-af-quick:{request_id} -->\nHack-AF quick · declined\n\n{PAUSED_DETAIL}"
+def paused_reply(request_id, tier="quick"):
+    if tier not in ("quick", "full"):
+        raise ValueError("Invalid sponsored tier")
+    return (f"<!-- hack-af-{tier}:{request_id} -->\nHack-AF {tier} · declined\n\n"
+            f"{PAUSED_DETAIL.format(tier=tier)}")
 
 
 def paused_policy(request_id, created_at):
@@ -64,9 +67,9 @@ def read(api, thread, owner_id, now):
             directive, reply = row, None
         elif actions_bot(author):
             body = body.replace("\r\n", "\n")
-            marker = QUICK_MARKER.fullmatch(body.partition("\n")[0])
-            if marker and body == paused_reply(marker[1]) and int(marker[1]) > paused_request:
-                paused_request, notice = int(marker[1]), row
+            marker = RUN_MARKER.fullmatch(body.partition("\n")[0])
+            if marker and body == paused_reply(marker[2], marker[1]) and int(marker[2]) > paused_request:
+                paused_request, notice = int(marker[2]), row
             elif directive and body.startswith(f"<!-- hack-af-policy:v1 {directive['id']} -->"):
                 if reply is not None:
                     raise ValueError("Ambiguous sponsor policy")

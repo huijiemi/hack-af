@@ -11,7 +11,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import cloud_workflow as flow
-from tools.cloud_queue import ID, Queue, fingerprint, limits
+from tools.cloud_queue import ID, SPONSORED, Queue, fingerprint, limits
 from tools.cloud_quota import Declined
 
 MAX_MATRIX = 256  # GitHub's expansion limit for one matrix, independent of pool capacity.
@@ -63,12 +63,13 @@ def enqueue(api, event, env, run):
     try:
         enabled(env)
         flow.require(comment["created_at"] == comment["updated_at"], STALE)
-        flow.authorize(event, env)
+        *_, tier = flow.authorize(event, env)
         flow.live_request(api, event)
     except Declined as exc:
-        queue.status(cid, "declined", str(exc))
+        tier = "full" if comment["body"].startswith("/hack-af full ") else "quick"
+        queue.status(cid, "declined", str(exc), tier=tier)
         return
-    queue.enqueue(comment, run)
+    queue.enqueue(comment, run, tier=tier)
     output(env, screen="true")
 
 
@@ -84,7 +85,7 @@ def screen(api, event, env):
         flow.require(item and item.source == int(env["GITHUB_RUN_ID"]) and item.uid == uid
                      and not item.ready and not item.run, "No pending preflight for this event.")
         _, revisions = candidate(api, event, env, item)
-        flow.check_limit(api, event, env, revisions[-1])
+        flow.check_limit(api, event, env, revisions[3], item.tier)
         flow.stage(env, work, *revisions)
     except Declined as exc:
         output(env, reason=str(exc))
@@ -99,12 +100,14 @@ def candidate(api, event, env, item):
                  and comment["user"]["type"] == "User" and comment["created_at"] == comment["updated_at"]
                  and fingerprint(comment) == item.digest, STALE)
     source = dict(comment=comment, repository=event["repository"], issue={"number": flow.SPONSOR_ISSUE})
-    return source, flow.live_candidate(api, source, env, item.uid)
+    revisions = flow.live_candidate(api, source, env, item.uid)
+    flow.require(revisions[4] == item.tier, STALE)
+    return source, revisions
 
 
 def interrupted(api, queue, run):
     """Only a completed Actions run can have orphaned work. Never expire a slot by age."""
-    ids = {t.run or t.source for t in queue.tickets.values() if t.tier == "quick" and (t.run or not t.ready)}
+    ids = {t.run or t.source for t in queue.tickets.values() if t.tier in SPONSORED and (t.run or not t.ready)}
     ended = set()
     for rid in sorted(ids - {run}):
         record = api.api(f"repos/{flow.PROJECT}/actions/runs/{rid}")
@@ -118,7 +121,7 @@ def interrupted(api, queue, run):
     queue = Queue(api)
     recover = []
     for item in list(queue.tickets.values()):
-        if item.tier != "quick" or (item.run or item.source) not in ended or (item.ready and not item.run):
+        if item.tier not in SPONSORED or (item.run or item.source) not in ended or (item.ready and not item.run):
             continue
         if item.running:
             recover.append(item.cid)
@@ -156,9 +159,9 @@ def schedule(api, event, env, run):
         return jobs
     while len(jobs) < MAX_MATRIX and (item := queue.next(project, user)):
         try:
-            source, (_, _, _, head) = candidate(api, event, env, item)
+            source, (_, _, _, head, tier) = candidate(api, event, env, item)
             # Read our own receipts even before the list endpoint catches up.
-            flow.check_budget(api, source, env, item.cid, item.uid, head, ledger=queue.rows)
+            flow.check_budget(api, source, env, item.cid, item.uid, head, tier, ledger=queue.rows)
         except Declined as exc:
             queue.status(item.cid, "declined", str(exc))
             continue

@@ -12,6 +12,7 @@ from tools.cloud_quota import Declined, SLOT, actions_bot, comments
 THREAD = f"{ISSUES}/{SPONSOR_ISSUE}"
 PATH = THREAD + "/comments"
 ID = r"([1-9][0-9]{0,19})"
+SPONSORED = ("quick", "full")
 TIER = r"[a-z][a-z0-9-]{0,31}"
 STATUS = re.compile(rf"<!-- hack-af-({TIER}):{ID} -->")
 ENTRY = re.compile(rf"<!-- hack-af-queue:v1 {ID} {ID} ([0-9a-f]{{64}}) -->")
@@ -72,7 +73,7 @@ class Queue:
             return
         status, slot = STATUS.fullmatch(lines[0]), SLOT.fullmatch(lines[0])
         if not (status or slot):
-            _check(not lines[0].startswith(("<!-- hack-af-quick:", "<!-- hack-af-slot:")))
+            _check(not lines[0].startswith(("<!-- hack-af-quick:", "<!-- hack-af-full:", "<!-- hack-af-slot:")))
             return
         _check(row["issue_url"] == "https://api.github.com/" + THREAD
                and row["created_at"] == row["updated_at"])
@@ -98,7 +99,7 @@ class Queue:
             self.last_served = item.uid
             return
         tier = status[1]
-        if tier != "quick" and not item and (len(lines) < 2 or not ENTRY.fullmatch(lines[-1])):
+        if tier not in SPONSORED and not item and (len(lines) < 2 or not ENTRY.fullmatch(lines[-1])):
             return  # Older, unrelated bot messages do not participate in this queue.
         _check(not item or item.tier == tier)
         state = status_state(lines[1], tier) if len(lines) > 1 else None
@@ -146,7 +147,7 @@ class Queue:
                   f"{marker}<!-- hack-af-dispatch:v1 {run} -->\n"
                   f"Reserved one sponsored {item.tier} run for request {item.cid}.")
 
-    def next(self, project, user, *, tier="quick"):
+    def next(self, project, user):
         if self.active.total() >= project:
             return None
         first = {}
@@ -154,6 +155,6 @@ class Queue:
             if item.run is None:
                 first.setdefault(item.uid, item)
         for uid in self.rotation:
-            if uid in first and first[uid].tier == tier and first[uid].ready and self.active[uid] < user:
+            if uid in first and first[uid].tier in SPONSORED and first[uid].ready and self.active[uid] < user:
                 return first[uid]
         return None

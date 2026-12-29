@@ -28,13 +28,13 @@ class WorkerTests(unittest.TestCase):
                         GITHUB_RUN_ID=str(RUN), REQUEST_ID=str(CID), WORK_MODE="launch", QUICK_ISSUE="32",
                         QUICK_USERS="", HACK_AF_PROJECT_CONCURRENCY="7", HACK_AF_USER_CONCURRENCY="2")
         self.runner("first")
-        self.item = SimpleNamespace(run=RUN, running=False)
+        self.item = SimpleNamespace(run=RUN, running=False, tier="quick")
         self.queue = Mock(tickets={CID: self.item})
         self.queue.status.side_effect = self.record
         self.enterContext(patch.object(worker, "Queue", return_value=self.queue))
         self.github = self.enterContext(patch.object(flow.publish, "GitHub"))
         self.candidate = self.enterContext(patch.object(worker.dispatch, "candidate",
-                                            return_value=({}, (flow.PROJECT, "topic", BASE, HEAD))))
+                                            return_value=({}, (flow.PROJECT, "topic", BASE, HEAD, "quick"))))
         self.stage = self.enterContext(patch.object(flow, "stage", side_effect=self.build))
         self.submit = self.enterContext(patch.object(cloud_hub, "run", return_value=SCORE))
         self.lookup = self.enterContext(patch.object(cloud_hub, "reconcile", return_value="unknown"))
@@ -56,7 +56,7 @@ class WorkerTests(unittest.TestCase):
             del self.queue.tickets[cid]
 
     def build(self, env, work, *revisions):
-        self.assertEqual(revisions, (flow.PROJECT, "topic", BASE, HEAD))
+        self.assertEqual(revisions, (flow.PROJECT, "topic", BASE, HEAD, "quick"))
         (work / "pin.json").write_text(json.dumps(PIN))
         return PIN
 
@@ -74,13 +74,23 @@ class WorkerTests(unittest.TestCase):
         self.phase("evaluate")
         with self.assertRaises(OSError):
             self.phase("evaluate")
-        self.submit.assert_called_once_with(self.work / flow.TASK, organization=flow.ORG, request_id=str(CID),
+        self.submit.assert_called_once_with(self.work / "hack-af-quick", tier="quick", organization=flow.ORG, request_id=str(CID),
                                             base=BASE, candidate=HEAD, submission_sha256=PIN["submission_sha256"])
         self.lookup.assert_not_called()
         self.phase("reply")
         self.phase("reply")
         self.assertEqual(self.queue.status.call_count, 2)
-        self.queue.status.assert_called_with(CID, "completed", flow.summary(SCORE, BASE, HEAD))
+        self.queue.status.assert_called_with(CID, *flow.summary(SCORE, BASE, HEAD))
+
+    def test_grant_cannot_change_tier_before_launch(self):
+        self.phase("prepare")
+        (self.work / "pin.json").write_text(json.dumps(dict(PIN, tier="full", limit=1000)))
+        with self.assertRaisesRegex(flow.Declined, "Prepared inputs"):
+            self.phase("evaluate")
+        self.submit.assert_not_called()
+        self.lookup.assert_not_called()
+        self.phase("reply")
+        self.assertEqual(self.queue.status.call_args.args[1], "failed")
 
     def test_stale_after_staging_declines_before_grant(self):
         self.candidate.side_effect = [self.candidate.return_value, flow.Declined("The candidate or dev moved.")]
@@ -141,7 +151,7 @@ class WorkerTests(unittest.TestCase):
         self.phase("prepare")
         self.submit.side_effect = cloud_hub.QuickHubError("sensitive", job_id=JOB)
         self.phase("evaluate")
-        self.lookup.assert_called_once_with(organization=flow.ORG, request_id=str(CID), job_id=JOB)
+        self.lookup.assert_called_once_with(organization=flow.ORG, request_id=str(CID), job_id=JOB, tier="quick")
         self.phase("reply")
         self.queue.status.assert_called_with(CID, "running", worker.UNRESOLVED)
         self.env.update(WORK_MODE="recover", QUICK_PAUSED="true", HACK_AF_PROJECT_CONCURRENCY="")
@@ -153,7 +163,7 @@ class WorkerTests(unittest.TestCase):
             self.phase("prepare")
             self.assertFalse((self.work / "reserved").exists())
             self.phase("evaluate")
-            self.lookup.assert_called_with(organization=flow.ORG, request_id=str(CID), job_id=None)
+            self.lookup.assert_called_with(organization=flow.ORG, request_id=str(CID), job_id=None, tier="quick")
             self.phase("reply")
         self.assertNotIn(CID, self.queue.tickets)
         self.assertEqual(self.queue.status.call_count, 3)
@@ -168,7 +178,7 @@ class WorkerTests(unittest.TestCase):
         self.lookup.return_value = "finished"
         self.phase("evaluate")
         self.phase("reply")
-        self.lookup.assert_called_once_with(organization=flow.ORG, request_id=str(CID), job_id=None)
+        self.lookup.assert_called_once_with(organization=flow.ORG, request_id=str(CID), job_id=None, tier="quick")
         self.queue.status.assert_called_with(CID, "failed", worker.UNVERIFIED)
 
     def test_wrong_run_or_duplicate_worker_cannot_get_launch_grant(self):

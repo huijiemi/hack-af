@@ -39,9 +39,9 @@ class DispatchTests(unittest.TestCase):
             candidate_valid=11, win=7, tie=3, loss=2)))
         self.lookup = self.enterContext(patch.object(cloud_hub, "reconcile", return_value="unknown"))
 
-    def build(self, env, work, repo, branch, base, head):
+    def build(self, env, work, repo, branch, base, head, tier):
         pin = dict(base_commit=base, candidate_commit=head, submission_sha256="c" * 64,
-                   tier="quick", limit=12, seed=42)
+                   tier=tier, limit={"quick": 12, "full": 1000}[tier], seed=42)
         (work / "pin.json").write_text(json.dumps(pin))
         return pin
 
@@ -89,11 +89,11 @@ class DispatchTests(unittest.TestCase):
             (cloud_worker if matrix else cloud_dispatch).main(mode)
         return dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
 
-    def submit(self, uid, run, *, head=None, hold=False):
+    def submit(self, uid, run, *, head=None, hold=False, tier="quick"):
         user = dict(type="User", id=uid, login=f"user{uid}")
         head = head or f"{run:040x}"
         self.tips[f"work{run}"] = head
-        row = self.api(PATH, dict(body=f"/hack-af quick {flow.PROJECT} work{run} {BASE} {head}"))
+        row = self.api(PATH, dict(body=f"/hack-af {tier} {flow.PROJECT} work{run} {BASE} {head}"))
         row["user"] = user
         event = deepcopy(dict(action="created", issue=ISSUE, repository=REPO, sender=user, comment=row))
         self.assertEqual(self.phase("enqueue", run, event), {"screen": "true"})
@@ -109,9 +109,51 @@ class DispatchTests(unittest.TestCase):
     def wake(self, run):
         return json.loads(self.phase("schedule", run)["jobs"])
 
-    def result(self, cid):
+    def result(self, cid, tier="quick"):
         with redirect_stdout(StringIO()):
-            return cloud_client._result(self, 32, cid, "2025-12-31T23:59:59Z")
+            return cloud_client._result(self, 32, cid, "2025-12-31T23:59:59Z", tier)
+
+    def test_quick_and_full_share_the_queue_and_daily_limit_but_not_candidate_deduplication(self):
+        self.env.update(QUICK_USERS="11,22;user=2;project=2", HACK_AF_PROJECT_CONCURRENCY="1")
+        quick, = self.submit(11, 601)
+        head = self.tips["work601"]
+        request = self.submit(11, 602, tier="full", head=head, hold=True)
+        full_id = request["comment"]["id"]
+        self.assertEqual(self.validate(602, request), [])
+        self.assertEqual(self.result(full_id, "full"), "queued")
+        for phase in ("prepare", "evaluate", "reply"):
+            self.phase(phase, 601, matrix=quick)
+        full, = self.wake(603)
+        self.assertEqual(full["cid"], str(full_id))
+        self.assertIn("<!-- hack-af-tier:full -->\n<!-- hack-af-dispatch:v1 603 -->", self.rows[-1]["body"])
+        self.launch.return_value = dict(panels=[
+            dict(limit=n, base_mean=.25, candidate_mean=.25, delta=0, base_valid=n,
+                 candidate_valid=n, win=0, tie=n, loss=0) for n in (12, 100, 1000)])
+        for phase in ("prepare", "evaluate", "reply"):
+            self.phase(phase, 603, matrix=full)
+        self.assertEqual(self.launch.call_args.args[0].name, "hack-af-full")
+        self.assertEqual(self.launch.call_args.kwargs["tier"], "full")
+        self.assertEqual(self.result(full_id, "full"), "completed")
+        self.assertIn("1000/1000", self.rows[-1]["body"])
+        self.assertEqual(Queue(self).active.total(), 0)
+        self.assertEqual(self.submit(11, 604, tier="full", head=head), [])
+        self.assertIn("already has a reservation", self.rows[-1]["body"])
+        self.assertEqual(self.submit(22, 605), [])
+        self.assertIn("project daily limit", self.rows[-1]["body"])
+        self.assertEqual(self.launch.call_count, 2)
+
+    def test_interrupted_full_uses_its_own_recovery_and_releases_on_incomplete(self):
+        job, = self.submit(11, 611, tier="full")
+        self.phase("prepare", 611, matrix=job)
+        self.ended.add(611)
+        recovery, = self.wake(612)
+        self.lookup.return_value = "finished"
+        for phase in ("prepare", "evaluate", "reply"):
+            self.phase(phase, 612, matrix=recovery)
+        self.lookup.assert_called_once_with(organization=flow.ORG, request_id="100", tier="full", job_id=None)
+        self.launch.assert_not_called()
+        self.assertEqual(self.result(100, "full"), "incomplete")
+        self.assertFalse(Queue(self).tickets)
 
     def test_duplicate_webhook_does_not_end_running_worker_or_charge_again(self):
         event = self.submit(11, 701, hold=True)

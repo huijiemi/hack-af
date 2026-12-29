@@ -59,6 +59,9 @@ allowance does not reset. Never infer limits from reservation counts or old anno
 
 Hack-AF pays for the private Harbor sandbox. You keep your current agent and
 subscription. No Harbor account is needed. See [access, limits and commands](docs/cloud.md).
+When #32 enables full, use `bin/hack-af cloud plan --tier full` for all
+1,000 development cases without a PR or an earlier quick run. Both tiers
+are advisory and share the same quota. Each reservation uses one slot.
 
 On Windows, run `.\bin\hack-af.cmd contribute plan --level auto` in PowerShell.
 Native Windows supports sponsored quick comparisons, reviews and `.\bin\hack-af.cmd experiments list`.
