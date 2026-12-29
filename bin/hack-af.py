@@ -7,6 +7,7 @@ if sys.version_info < (3, 11):
     sys.exit("Use Python 3.11+ and set PYTHON to its executable path.")
 
 commands = {
+    "cloud": "cloud_client",
     "brief": "community",
     "claim": "community",
     "doctor": "doctor",
@@ -20,6 +21,7 @@ command = sys.argv[1] if len(sys.argv) > 1 else "--help"
 if command in ("-h", "--help"):
     print("usage: hack-af.cmd {" + ",".join(commands) + "} ...")
     print("Start with: hack-af.cmd contribute plan --level auto")
+    print("Use cloud plan --issue N for a sponsored 12-case comparison without local Docker.")
     print("Use experiments list or experiments fetch SHA for archived commits.")
     print("Run Harbor trials inside Linux amd64 (WSL2).")
     sys.exit(0)
