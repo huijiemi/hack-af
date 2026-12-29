@@ -1,7 +1,12 @@
 """Regression checks for the separate R005 compactness and tip centers."""
 import importlib.util
+import os
 from pathlib import Path
 import unittest
+
+# Offline discovery must never import submission code, even on a host with NumPy.
+if __name__ != "__main__" and os.environ.get("HACK_AF_PREDICTOR_TESTS") != "1":
+    raise unittest.SkipTest("Run predictor regressions in the isolated NumPy runner")
 
 import numpy as np
 

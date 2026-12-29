@@ -106,6 +106,18 @@ Create these UTF-8 reports in `/app/repo`. Keep each under 64 KiB.
 Each JSON report must be a nonempty object or an array of nonempty objects.
 Optionally add up to 32 new standalone `tests/test_*.py` files up to 64 KiB
 each, using letters, digits and underscores in names. Run those tests yourself.
+Ordinary tests must work without NumPy and must not import the predictor.
+For predictor regressions, use `tests/test_predictor_*.py` with this guard
+before any NumPy or predictor imports. Run the file directly in the task.
+
+```python
+import os
+import unittest
+
+if __name__ != "__main__" and os.environ.get("HACK_AF_PREDICTOR_TESTS") != "1":
+    raise unittest.SkipTest("Run predictor regressions in the isolated NumPy runner")
+```
+
 Existing tests cannot be replaced. Their paths are listed under
 `reserved_tests` in `/opt/af/base.json`.
 

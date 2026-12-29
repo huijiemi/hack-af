@@ -29,8 +29,15 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  merge_tests:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/merge-tests.yml
+
   compare:
-    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev')
+    needs: merge_tests
+    # A skipped required check can allow merging. Report a failed prerequisite
+    # explicitly, while keeping advisory manual runs independent of PR tests.
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev')) }}
     # Manual runs on any ref must not satisfy the required PR check.
     name: ${{ github.event_name == 'pull_request' && 'Public paired evaluation' || format('Manual paired evaluation ({0})', inputs.tier) }}
     runs-on: ubuntu-24.04
@@ -46,6 +53,12 @@ jobs:
           ref: ${{ env.BASE }}
           path: trusted
           persist-credentials: false
+      - name: Require the proposed merge to pass isolated tests
+        if: github.event_name == 'pull_request' && needs.merge_tests.result != 'success'
+        working-directory: trusted
+        run: |
+          echo "::error::Isolated merge tests did not pass. Check the merge_tests job."
+          exit 1
       - name: Resolve the requested PR using the dispatched dev revision
         if: github.event_name == 'workflow_dispatch'
         id: manual
@@ -79,7 +92,7 @@ jobs:
             mode=promotion
             if [[ "$old" == "$new" ]]; then
               mode=maintenance
-              echo "Unchanged submission tree $old. Static maintenance review only."
+              echo "Unchanged submission tree $old. Skip the paired prediction run."
             fi
           fi
           printf 'HEAD_SHA=%s\nMERGE_SHA=%s\nMODE=%s\n' "$HEAD_SHA" "$MERGE_SHA" "$mode" >> "$GITHUB_ENV"
