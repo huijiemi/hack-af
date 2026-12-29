@@ -137,9 +137,10 @@ access to your agent subscription.
 
 When authorized, open a regular predictor PR against dev. Link the Harbor result
 and explain the change. [GitHub Actions](../.github/workflows/compare.yml) tests
-the proposed merge against its base on 1,000 cases. Both must be fully valid
-and the candidate mean must improve. Harbor results are advisory. They supply
-no leaderboard score, blind result, automatic promotion or experiment tag.
+the proposed merge against its base on 1,000 cases. Both must be fully valid.
+A lower mean blocks merging and an exact tie requires [owner confirmation](branch-policy.md#confirm-a-tie).
+Harbor results are advisory. They supply no leaderboard score, blind result,
+automatic promotion or experiment tag.
 A [reviewed Quick source](collaboration.md#quick-attribution) can receive
 method credit on a later Full promotion without its own PR. No local
 `improve --auto-pr` step is needed for this route.
@@ -348,8 +349,9 @@ Harbor 任务中，由独立验证器评测。你的 Agent 留在本机，使用
 旧版预约按快评计入。
 
 想合入时向 `dev` 发普通 PR。GitHub Actions 独立比较最新基线和拟合并版本的
-1,000 条结果。双方必须全部有效，候选均分严格提高。两档 Harbor 结果只供参考，
-均不产生榜单成绩、实验标签、盲评分数或自动晋级。若后续版本采用了快评方法，
+1,000 条结果。双方必须全部有效，均分下降禁止合并，平分须由[仓库所有者确认](first-pr.zh-CN.md)。
+两档 Harbor 结果只供参考，均不产生榜单成绩、实验标签、盲评分数或自动晋级。
+若后续版本采用了快评方法，
 原作者经[审核](collaboration.md#中文)后可在该版本的 Full 成绩下署名，无需另提 PR。
 
 ### 维护者刷新公开额度

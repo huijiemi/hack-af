@@ -124,23 +124,29 @@ class WorkflowTierTests(unittest.TestCase):
 
     def test_prs_including_retargeted_ones_and_manual_evaluations_use_dev(self):
         workflow = Path(__file__).resolve().parents[1] / ".github/workflows/compare.yml"
-        source = workflow.read_text()
+        source = workflow.read_text(encoding="utf-8")
         self.assertIn("branches: [dev]", source)
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, edited]", source)
         self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'", source)
-        self.assertIn("github.event_name == 'pull_request' && 'Public paired evaluation'", source)
-        self.assertIn("Manual paired evaluation", source)
+        compare, gate = source.split("\n  gate:")
+        self.assertIn("github.event_name == 'pull_request' && 'Measure public predictions'", compare)
+        self.assertIn("Manual paired evaluation", compare)
+        self.assertEqual(source.count("Public paired evaluation"), 1)
+        self.assertIn("github.event_name == 'pull_request' && 'Public paired evaluation' || "
+                      "'Manual comparison summary'", gate)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", compare)
         self.assertNotIn("refs/heads/main", source)
 
     def test_promotion_uses_the_whole_program_tree_and_full_panel(self):
         workflow = Path(__file__).resolve().parents[1] / ".github/workflows/compare.yml"
-        source = workflow.read_text()
+        source = workflow.read_text(encoding="utf-8")
         self.assertIn("if: github.event_name == 'workflow_dispatch'\n        id: manual", source)
         self.assertIn("github.event_name == 'pull_request' && 'full' || inputs.tier", source)
         self.assertIn('rev-parse --verify "$BASE:submission"', source)
         self.assertIn('rev-parse --verify "$MERGE_SHA:submission"', source)
         self.assertIn('if [[ "$old" == "$new" ]]', source)
-        self.assertIn('pull_request/promotion) flags=(--promotion --tier full --score-output "$GITHUB_OUTPUT")', source)
+        self.assertIn('pull_request/promotion) flags=(--pr-measurement --tier full '
+                      '--score-output "$GITHUB_OUTPUT")', source)
         self.assertEqual(source.count("--score-output"), 1)
         self.assertIn('workflow_dispatch/manual) flags=(--tier "$TIER")', source)
         self.assertIn('pull_request/maintenance) mv build/review build/pr', source)
@@ -148,11 +154,10 @@ class WorkflowTierTests(unittest.TestCase):
         self.assertIn('test "$actual" = "$expected"', source)
         self.assertIn('test "$tip" = "$BASE"', source)
         self.assertIn('.head.sha, .merge_commit_sha', source)
-        self.assertTrue(source.split("\n  score:")[0].strip().endswith("run: *verify_live"))
         self.assertEqual(source.count('--candidate "$MERGE_SHA" --require-head "$HEAD_SHA"'), 2)
         self.assertIn('test "$(git -C ../proposed rev-parse HEAD)" = "$MERGE_SHA"', source)
         self.assertNotIn("working-directory: proposed", source)
         self.assertNotIn("pull_request_target", source)
         self.assertNotIn(": write", source)
-        self.assertEqual(source.count("persist-credentials: false"), 2)
+        self.assertEqual(source.count("persist-credentials: false"), 3)
         self.assertIn("env.TIER }}-${{ env.MERGE_SHA }}", source)

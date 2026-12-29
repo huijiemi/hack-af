@@ -112,11 +112,12 @@ When A lands first, refresh B and measure only the remaining change against
 the new dev. If C incorporates both open proposals, reviewers can evaluate C
 directly. Do not require A and B to land first. For ties between overlapping
 proposals, review behavior, clarity, cost and tests. Keep the evidence for
-both. Once one lands, an exact tie against dev fails the promotion gate.
+both. Once one lands, an exact tie against dev requires
+[owner confirmation](branch-policy.md#confirm-a-tie) of that new comparison.
 
-The owner reviews one final merge at a time. Require the current paired
-full check, both sides fully valid, strictly increased mean fixed TM-score
-and a white-box review. Recheck any moved base or head. Integrate through
+The owner reviews one final merge at a time. Require a current Full check
+and a white-box review. Both sides must be fully valid, with a higher mean
+fixed TM-score or a confirmed tie. Recheck any moved base or head. Integrate through
 `dev`. [Register the receipt](../records/README.md#record-an-integrated-version)
 separately after integration. Never add two gains against the same base.
 The organizer handles blind evaluation separately.
