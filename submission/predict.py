@@ -94,8 +94,8 @@ def extend(origin, axes, codes):
     return out, origin, axes
 
 
-def candidates(s, labels, rng, retry):
-    """Include short helical turns among the independent coil draws."""
+def candidates(s, labels, rng, retry, next_aa=''):
+    """Draw local states, conditioning ordinary coils on a following Pro."""
     count = 48
     ids = np.empty((count,len(s)), dtype=int)
     for i, (aa, label) in enumerate(zip(s, labels)):
@@ -107,6 +107,10 @@ def candidates(s, labels, rng, retry):
             choices = [0,6,7,8,9,9,10,10,3]
         elif aa == 'P':
             choices = [0,6,6,7]
+        elif not retry and (s[i+1] if i+1 < len(s) else next_aa) == 'P':
+            # Move three duplicate slots to extended states, keeping all
+            # seven choices and the same random draw as an ordinary coil.
+            choices = [0,4,6,3,4,6,6,7,6,8,9]
         else:
             choices = [0,0,0,3,4,6,6,7,7,8,9]
         ids[:,i] = np.array(choices)[rng.integers(len(choices), size=count)]
@@ -195,7 +199,8 @@ def build(sequence, labels, rng):
     while j < len(spans) and failures < 9:
         a,b = spans[j]
         for retry in range(2):
-            codes = candidates(sequence[a:b],labels[a:b],rng,retry)
+            codes = candidates(sequence[a:b], labels[a:b], rng, retry,
+                               next_aa=sequence[b:b+1])
             options, end, frame = extend(*history[-1],codes)
             order = rank(coords[:a], options, weight[a:b])
             choice = next((i for i in order[:12] if clear(coords[:a],options[i])),None)
