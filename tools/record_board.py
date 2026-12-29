@@ -80,7 +80,7 @@ def _summary_rows(repo, line):
     positions = {oid: i for i, oid in enumerate(line)}
     ledger = {}
     changed = revisions._git(repo, "rev-list", "--first-parent", "--reverse", line[-1],
-                             "--", history.LEDGER.as_posix()).decode().splitlines()
+                             "--", *history.LEDGERS).decode().splitlines()
     for oid in changed:
         entries = history._entries(repo, oid)
         if any(entries.get(key) != obj for key, obj in ledger.items()):

@@ -55,13 +55,24 @@ def build(history):
     return {"format": 1, "tip": versions[-1]["commit"] if versions else None,
             "revision_count": len(versions),
             "measured_count": sum(bool(row["evaluations"]) for row in versions),
-            "tiers": list(boards.values()), "record_board": record_board.build(history)}
+            "tiers": list(boards.values()), "record_board": record_board.build(history),
+            "promotions": history.get("promotions", [])}
 
 
 def markdown(board, escape_cell):
     """Render a portable table with links into the accompanying timeline."""
-    lines = [
-        "# hack-af · Public development leaderboard", "",
+    lines = ["# hack-af · Public development leaderboard", ""]
+    if board.get("promotions"):
+        lines += ["## Full promotions · newest first", "",
+                  "Each gain compares two fully valid sets of predictions from one 1,000-case run. "
+                  "Rankings remain separate for each configuration.", "",
+                  "| PR | Revision | Base | Candidate | Paired gain | Run |",
+                  "| --- | --- | ---: | ---: | ---: | --- |"]
+        for row in reversed(board["promotions"]):
+            lines.append(f"| #{row['prs'][0]} | {row['commit'][:12]} | {row['base_score']:.7f} | "
+                         f"{row['score']:.7f} | {row['delta']:+.7f} | {row['run']} |")
+        lines.append("")
+    lines += [
         record_board.markdown(board["record_board"], escape_cell), "",
         "## All panels", "",
         f"Revisions with committed measurements · {board['measured_count']} of {board['revision_count']}",
