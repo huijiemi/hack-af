@@ -132,6 +132,21 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(sum("hack-af-slot:" in r["body"] for r in self.rows), 1)
         self.launch.assert_called_once()
 
+    def test_pause_reply_and_queued_request_cannot_replace_each_other(self):
+        event = self.submit(11, 721, hold=True)
+        env = dict(self.env, QUICK_PAUSED="true", GITHUB_EVENT_NAME="issue_comment",
+                   GITHUB_ACTOR_ID="11", GITHUB_ACTOR="user11")
+        flow.paused(event, env)
+        self.assertEqual(self.result(100), "queued")
+        other = deepcopy(event)
+        other["comment"] = self.api(PATH, {"body": event["comment"]["body"]})
+        other["comment"]["user"] = event["sender"]
+        flow.paused(other, env)
+        self.assertEqual(self.result(other["comment"]["id"]), "declined")
+        self.assertFalse(self.phase("enqueue", 722, other))
+        self.assertEqual(self.validate(721, event), [dict(cid="100", mode="launch")])
+        self.launch.assert_not_called()
+
     def test_slow_head_of_line_and_atomic_batch_budget(self):
         self.env.update(QUICK_USERS="11,22,33;user=5;project=2", HACK_AF_USER_CONCURRENCY="3")
         first = self.submit(11, 801, hold=True)

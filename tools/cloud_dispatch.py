@@ -79,7 +79,13 @@ def screen(api, event, env):
         enabled(env)
         work = Path(env["RUNNER_TEMP"]) / "screen"
         work.mkdir(mode=0o700)
-        flow.prepare(api, event, env, work)
+        cid, uid = flow.request(event, env)
+        item = Queue(api).tickets.get(cid)
+        flow.require(item and item.source == int(env["GITHUB_RUN_ID"]) and item.uid == uid
+                     and not item.ready and not item.run, "No pending preflight for this event.")
+        _, revisions = candidate(api, event, env, item)
+        flow.check_limit(api, event, env, revisions[-1])
+        flow.stage(env, work, *revisions)
     except Declined as exc:
         output(env, reason=str(exc))
         return

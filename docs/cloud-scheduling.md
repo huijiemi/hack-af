@@ -26,7 +26,8 @@ then, the existing serial workflow and its reservation history remain usable.
    Daily and introductory quotas remain independent.
 3. Review [the workflow template](cloud-quick.yml.example). In a separate
    owner PR replace `.github/workflows/cloud-quick.yml` with the template.
-   Keep a single entry point. Preserve any later approved policy changes.
+   Keep a single entry point. The template includes the separate pause reply
+   job from #38. Preserve any later approved policy changes.
    Run `make kit check test` offline against the proposed workflow.
 4. Keep the dev-only `harbor-private` environment. Only the worker evaluation
    step receives its key. The isolated refill job has [Actions write
