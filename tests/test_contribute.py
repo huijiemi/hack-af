@@ -212,6 +212,9 @@ class PlanTests(unittest.TestCase):
             plan = app.dispatch(cli("plan", "--level", "auto", "--budget", "901s"))
             self.assertEqual((plan["level"], plan["status"], plan["reason"]), (2, "cloud_quick", "Docker unavailable."))
             self.assertEqual((plan["base_commit"], plan["branch"], plan["sponsor_issue"]), (BASE, "upstream/dev", 32))
+            self.assertIn("Run on Harbor", plan["next"])
+            self.assertIn("hack-af harbor plan", plan["next"])
+            self.assertIn("hack-af harbor quota", plan["next"])
             self.assertFalse(plan["auto_pr"])
             self.assertIsNone(plan["sponsor_quota"])
             self.assertEqual(app.launch(plan), plan)
@@ -235,6 +238,7 @@ class PlanTests(unittest.TestCase):
             quota.assert_called_once_with(auth.return_value)
             self.assertEqual((plan["status"], plan["reason"]), ("cloud_deferred", "Daily limit."))
             self.assertIn("local topic branch", plan["next"])
+            self.assertIn("hack-af harbor quota", plan["next"])
             self.assertEqual(app.launch(plan), plan)
             quota.return_value = {"available": 1}
             self.assertEqual(app.dispatch(cli("plan", "--level", "auto", "--online"))["status"], "cloud_quick")

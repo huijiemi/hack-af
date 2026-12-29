@@ -1,4 +1,4 @@
-"""Offline Git and synthetic GitHub checks for the sponsored comparison client."""
+"""Offline Git and synthetic GitHub checks for Run on Harbor."""
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime
 from io import StringIO
@@ -88,11 +88,13 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(code, 0, output)
             self.assertIn("https://github.com/zhoubay/hack-af/issues/32", output)
             self.assertIn(f"/hack-af quick alex/hack-af rules/turn {base} {head}", output.splitlines())
+            self.assertIn("hack-af harbor quota", output)
+            self.assertIn("hack-af harbor submit --confirm", output)
             self.assertIn("Harbor credits", output)
             code, output = self.run_cli("plan", "--tier", "full")
             self.assertEqual(code, 0, output)
             self.assertIn(f"/hack-af full alex/hack-af rules/turn {base} {head}", output.splitlines())
-            self.assertIn("cloud submit --tier full --confirm", output)
+            self.assertIn("hack-af harbor submit --tier full --confirm", output)
             self.assertIn("check #32 for full availability", output)
             self.assertIn("each use one shared slot", output)
             git("remote", "set-url", "upstream", "https://github.com.example/zhoubay/hack-af")
@@ -149,6 +151,14 @@ class ClientTests(unittest.TestCase):
             self.assertNotIn(HEAD, output)
             self.assertTrue(all(len(c.args) == 1 for c in auth.return_value.api.call_args_list))
         return budget
+
+    def test_rename_preserves_existing_policy_replies_and_rejects_unknown_headings(self):
+        request, reply = self.policy()
+        self.assertIn("Run on Harbor · open", reply["body"])
+        old = dict(reply, body=reply["body"].replace("Run on Harbor", "Hack-AF quick"))
+        self.assertEqual(self.check_quota([request, old]), self.check_quota([request, reply]))
+        other = dict(reply, body=reply["body"].replace("Run on Harbor", "Other"))
+        self.assertEqual(self.check_quota([request, other])["status"], "unknown")
 
     def test_six_reservations_show_usage_only_and_limits_come_from_current_policy(self):
         slots = [comment(i + 200, f"<!-- hack-af-slot:v1 {i} 99 {i:040x} -->", BOT) for i in range(1, 7)]
@@ -351,7 +361,7 @@ class ClientTests(unittest.TestCase):
                 code, output = self.run_cli(*(SUBMIT if upstream else ["submit", "--confirm"]))
             self.assertEqual(code, 0, output)
             self.assertEqual(calls, [(ISSUE + "/comments", {"body": body})])
-            self.assertIn("--request 500", output)
+            self.assertIn("hack-af harbor status --issue 32 --request 500 --wait", output.splitlines())
 
     def test_submit_full_directly_without_a_pr_or_an_earlier_run(self):
         responses = self.responses()
@@ -371,7 +381,7 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(code, 0, output)
         validate.assert_called_once_with(cloud.ROOT, BASE, HEAD)
         self.assertEqual(posts, [(ISSUE + "/comments", {"body": FULL})])
-        self.assertIn("--request 500 --wait --timeout 3000", output)
+        self.assertIn("hack-af harbor status --issue 32 --request 500 --wait --timeout 3000", output.splitlines())
 
     def test_wrong_owner_fork_issue_or_moving_refs_never_post(self):
         for path, changes in (("user", {"login": "other"}),
@@ -401,10 +411,20 @@ class ClientTests(unittest.TestCase):
             client.api.side_effect = [comment(), page, [result()]]
             code, output = self.run_cli("status", "--request", "500")
             self.assertEqual(code, 0, output)
-            self.assertIn("12 pairs", output)
+            self.assertIn("Run on Harbor · completed\n12 pairs", output)
             self.assertNotIn("forged", output)
             self.assertIn("page=2", client.api.call_args.args[0])
             self.assertIn("since=2025-12-31", client.api.call_args.args[0])
+
+    def test_harbor_heading_without_a_tier_is_quick_only(self):
+        reply = result()
+        reply["body"] = reply["body"].replace("Hack-AF quick", "Run on Harbor")
+        with patch.object(cloud, "GitHub") as github:
+            github.return_value.api.side_effect = [comment(), [reply]]
+            code, output = self.run_cli(*STATUS)
+            self.assertEqual(code, 0, output)
+            self.assertIn("Run on Harbor · completed", output)
+        self.assertIsNone(cloud.status_state("Run on Harbor · completed", "full"))
 
     def test_status_rejects_an_unrelated_request_or_wrong_issue(self):
         for row in (comment(499), comment(body="other"), {**comment(), "issue_url": URL + "9"},
@@ -426,8 +446,8 @@ class ClientTests(unittest.TestCase):
                 github.return_value.api.side_effect = [comment(), page, tail]
                 code, output = self.run_cli(*STATUS)
                 self.assertEqual(code, 0, output)
-                self.assertIn(f"Hack-AF quick · {state}", output)
-                self.assertEqual(output.count("Hack-AF quick ·"), 1)
+                self.assertIn(f"Run on Harbor · {state}", output)
+                self.assertEqual(output.count("Run on Harbor ·"), 1)
                 self.assertIn(f"#issuecomment-{number}", output)
                 self.assertNotIn("No matching result", output)
 
@@ -440,8 +460,8 @@ class ClientTests(unittest.TestCase):
             code, output = self.run_cli(*STATUS, "--wait")
         self.assertEqual(code, 0, output)
         self.assertEqual(sleep.call_count, 4)
-        self.assertEqual([line for line in output.splitlines() if line.startswith("Hack-AF quick · ")],
-                         ["Hack-AF quick · queued", "Hack-AF quick · running", "Hack-AF quick · completed"])
+        self.assertEqual([line for line in output.splitlines() if line.startswith("Run on Harbor · ")],
+                         ["Run on Harbor · queued", "Run on Harbor · running", "Run on Harbor · completed"])
 
     def test_full_wait_follows_the_queue_across_pages_until_incomplete(self):
         page = [result("queued", 501, tier="full"), result("completed", 502)]
@@ -454,8 +474,8 @@ class ClientTests(unittest.TestCase):
             code, output = self.run_cli(*STATUS, "--wait")
         self.assertEqual(code, 1, output)
         self.assertEqual(sleep.call_count, 2)
-        self.assertEqual([line for line in output.splitlines() if line.startswith("Hack-AF ")],
-                         ["Hack-AF full · queued", "Hack-AF full · running", "Hack-AF full · incomplete"])
+        self.assertEqual([line for line in output.splitlines() if line.startswith("Run on Harbor ")],
+                         ["Run on Harbor · Full · queued", "Run on Harbor · Full · running", "Run on Harbor · Full · incomplete"])
         self.assertIn("#issuecomment-602", output)
 
     def test_status_uses_original_tier_for_both_marker_and_heading(self):
@@ -469,7 +489,7 @@ class ClientTests(unittest.TestCase):
                     comment(body=FULL), [result(), wrong_heading, wrong_marker, result(state, tier="full")]]
                 code, output = self.run_cli(*STATUS)
                 self.assertEqual(code, int(state != "completed"), output)
-                self.assertIn(f"Hack-AF full · {state}", output)
+                self.assertIn(f"Run on Harbor · Full · {state}", output)
                 self.assertNotIn("12 pairs", output)
 
     def test_wait_and_terminal_failures(self):
@@ -479,7 +499,7 @@ class ClientTests(unittest.TestCase):
                 client.api.side_effect = [comment(), [], [result(state)]]
                 code, output = self.run_cli(*STATUS, "--wait")
                 self.assertEqual(code, int(state != "completed"), output)
-                self.assertIn(state, output)
+                self.assertIn(f"Run on Harbor · {state}", output)
                 if state == "declined":
                     self.assertIn(f"Keep rules/turn at {HEAD}", output)
             self.assertEqual(sleep.call_count, 4)
@@ -512,11 +532,22 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(gh.call_args.args[0], ["gh", "auth", "token", "--hostname", "github.com"])
             self.assertEqual(connection.call_args.args, ("api.github.com",))
 
-    def test_launchers_offer_cloud_without_docker(self):
+    def test_launchers_offer_harbor_and_keep_cloud_as_an_unlisted_alias(self):
         windows = [sys.executable, "-IB", str(cloud.ROOT / "bin/hack-af.py")]
         native = str(cloud.ROOT / ("bin/hack-af.cmd" if os.name == "nt" else "bin/hack-af"))
-        for cmd in (windows, [native]):
-            result = subprocess.run([*cmd, "cloud", "--help"], env={**os.environ, "PYTHON": sys.executable},
-                                    capture_output=True, timeout=15)
+        env = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT", "TEMP", "TMP") if k in os.environ}
+        env["PYTHON"] = sys.executable
+
+        def help_text(cmd, *args):
+            result = subprocess.run([*cmd, *args, "--help"], env=env, capture_output=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(b"hack-af cloud", result.stdout)
+            return result.stdout
+
+        for cmd in (windows, [native]):
+            top = help_text(cmd)
+            self.assertIn(b"Run on Harbor", top)
+            self.assertNotIn(b"cloud", top)
+            self.assertEqual(help_text(cmd, "cloud"), help_text(cmd, "harbor"))
+            for action in ("quota", "plan", "submit", "status"):
+                with self.subTest(launcher=cmd, action=action):
+                    self.assertIn(f"hack-af harbor {action}".encode(), help_text(cmd, "harbor", action))

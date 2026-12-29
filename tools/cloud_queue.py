@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import re
 
-from tools.cloud_client import FINAL, ISSUES, SPONSOR_ISSUE, status_state
+from tools.cloud_client import FINAL, ISSUES, SPONSOR_ISSUE, status_command, status_state
 from tools.cloud_quota import Declined, SLOT, actions_bot, comments
 
 THREAD = f"{ISSUES}/{SPONSOR_ISSUE}"
@@ -133,6 +133,7 @@ class Queue:
         if cid in self.tickets:
             tier = self.tickets[cid].tier
         _check(re.fullmatch(TIER, tier))
+        # In-flight workers replay these exact headings, including the tier.
         self.post(f"<!-- hack-af-{tier}:{cid} -->\nHack-AF {tier} · {state}\n\n{detail}")
 
     def enqueue(self, comment, run, *, tier="quick"):
@@ -145,7 +146,8 @@ class Queue:
         marker = "" if item.tier == "quick" else f"<!-- hack-af-tier:{item.tier} -->\n"
         self.post(f"<!-- hack-af-slot:v1 {item.cid} {item.uid} {head} -->\n"
                   f"{marker}<!-- hack-af-dispatch:v1 {run} -->\n"
-                  f"Reserved one sponsored {item.tier} run for request {item.cid}.")
+                  f"Run on Harbor · Reserved one sponsored {item.tier} run for request {item.cid}.\n\n"
+                  f"Track it with `{status_command(item.cid, item.tier)}`.")
 
     def next(self, project, user):
         if self.active.total() >= project:

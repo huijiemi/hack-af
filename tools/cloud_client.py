@@ -1,4 +1,4 @@
-"""Request a sponsored quick (12 cases) or full (1,000 cases) comparison via GitHub Issues."""
+"""Run on Harbor. Hack-AF pays for a quick (12 cases) or full (1,000 cases) comparison with dev."""
 from __future__ import annotations
 
 import argparse
@@ -32,9 +32,9 @@ FINAL = {"completed", "incomplete", "declined", "failed", "cancelled"}
 
 
 def status_state(line, tier="quick"):
-    prefix = f"Hack-AF {tier} · "
-    if line.startswith(prefix):
-        state = line[len(prefix):]
+    # Keep the tier-specific queue protocol and recognize pre-scheduler Harbor replies.
+    name, _, state = line.partition(" · ")
+    if name == f"Hack-AF {tier}" or (tier == "quick" and name == "Run on Harbor"):
         if state in PENDING or state in FINAL:
             return state
     return None
@@ -92,8 +92,8 @@ def plan(args):
     body = f"/hack-af {args.tier} {repo} {branch} {base} {head}"
     parse_request(body)
     validate(ROOT, base, head)
-    print(f"Target https://github.com/{PROJECT}/issues/{args.issue}")
-    print(f"Sponsored runs use issue #{SPONSOR_ISSUE}. Check cloud quota before sharing your branch.")
+    print(f"Run on Harbor · https://github.com/{PROJECT}/issues/{args.issue}")
+    print("Check hack-af harbor quota before sharing your branch.")
     print("Only committed HEAD is evaluated. The remote topic branch must point to it. This command never pushes.")
     print("Use your direct fork or an authorized upstream branch. The project must be able to read it.")
     print("Issue readers will see your GitHub identity, branch, commits and results.")
@@ -168,11 +168,11 @@ def quota(client):
     if (issue["url"] != "https://api.github.com/" + path or issue["number"] != SPONSOR_ISSUE
             or "pull_request" in issue
             or issue["state"] != "open" or issue["locked"] is not False):
-        raise ValueError("Sponsor issue unavailable. Keep the candidate commit locally.")
+        raise ValueError("Run on Harbor is unavailable. Keep the candidate commit locally.")
     now = datetime.now(timezone.utc)
     policy = cloud_policy.read(client, path, owner, now)
     if policy["status"] == "paused":
-        return _deferred("Sponsored runs are paused.", policy)
+        return _deferred("Run on Harbor is paused.", policy)
     if policy["access"] == "restricted" and uid != owner:
         return _deferred("Cannot verify access to the restricted sponsor pool.", policy)
     estimate = availability(client, path + "/comments", now, uid,
@@ -210,9 +210,15 @@ def _check_comment(row, issue):
         raise ValueError("Unexpected GitHub comment.")
 
 
+def status_command(request, tier, *, issue=None):
+    target = f" --issue {issue}" if issue is not None else ""
+    timeout = " --timeout 3000" if tier == "full" else ""
+    return f"hack-af harbor status{target} --request {request} --wait{timeout}"
+
+
 def submit(client, issue, body):
     if issue != SPONSOR_ISSUE:
-        raise ValueError(f"Only {PROJECT} issue #{SPONSOR_ISSUE} accepts sponsored requests.")
+        raise ValueError(f"Only {PROJECT} issue #{SPONSOR_ISSUE} accepts Run on Harbor requests.")
     repo, branch, base, head, tier = parse_request(body)
     login = client.api("user")["login"]
     if repo.lower() != PROJECT:
@@ -237,8 +243,7 @@ def submit(client, issue, body):
     except (OSError, http.client.HTTPException, KeyError, TypeError, ValueError):
         raise ValueError("Posting was not confirmed. Check the issue before retrying.") from None
     print(f"https://github.com/{PROJECT}/issues/{issue}#issuecomment-{reply['id']}")
-    timeout = " --timeout 3000" if tier == "full" else ""
-    print(f"hack-af cloud status --issue {issue} --request {reply['id']} --wait{timeout}")
+    print(status_command(reply["id"], tier, issue=issue))
 
 
 def _result(client, issue, request, since, tier="quick", *, previous=None):
@@ -274,7 +279,9 @@ def _result(client, issue, request, since, tier="quick", *, previous=None):
         return None
     state, text, cid = latest
     if state != previous:
-        print(text)
+        label = "Run on Harbor · Full" if tier == "full" else "Run on Harbor"
+        _, newline, detail = text.partition("\n")
+        print(f"{label} · {state}{newline}{detail}")
         print(f"https://github.com/{PROJECT}/issues/{issue}#issuecomment-{cid}", flush=True)
     return state
 
@@ -317,7 +324,7 @@ def _number(digits):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="hack-af cloud", description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(prog="hack-af harbor", description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="action", required=True)
     intro_option(commands.add_parser("quota", help="Estimate capacity without reserving a run", allow_abbrev=False))
     for name, description in (("plan", "Check HEAD offline and preview the exact comment"),
@@ -325,7 +332,7 @@ def main(argv=None):
                               ("status", "Read the Actions reply to a request")):
         sub = commands.add_parser(name, help=description, allow_abbrev=False)
         sub.add_argument("--issue", type=_number(9), default=SPONSOR_ISSUE, choices=[SPONSOR_ISSUE],
-                         help=f"Designated sponsor issue in {PROJECT} (default {SPONSOR_ISSUE})")
+                         help=f"Run on Harbor issue in {PROJECT} (default {SPONSOR_ISSUE})")
         if name == "status":
             sub.add_argument("--request", required=True, type=_number(20), help="Original issue comment ID")
             sub.add_argument("--wait", action="store_true", help="Poll through queued and running until a final reply")
@@ -352,11 +359,12 @@ def main(argv=None):
         if args.action == "submit":
             submit(GitHub(), args.issue, body)
         else:
-            print(f"Offline preview only. Review the comment before using cloud submit --tier {args.tier} --confirm "
+            tier = " --tier full" if args.tier == "full" else ""
+            print(f"Offline preview only. Review the comment before using hack-af harbor submit{tier} --confirm "
                   "with the same repository, branch and base options.")
         return 0
     except ValueError as error:
-        print(f"Cloud comparison failed. {error}", file=sys.stderr)
+        print(f"Run on Harbor failed. {error}", file=sys.stderr)
     except (KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError, http.client.HTTPException):
         print("Could not verify Git or GitHub. Check your checkout, network and permissions.", file=sys.stderr)
     return 1

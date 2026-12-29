@@ -32,25 +32,27 @@ make history                     # Linux 完整克隆，打开 build/history/his
 
 **让 Agent 自动选择实验方式**
 
-> 请按 zhoubay/hack-af 的 SKILL.md，从 dev 出发用 30 分钟尝试一个改进，优先在本地隔离实验。缺少本地工具时，先查名额和隐私。确认快评开放且有名额后，必要时创建我的直接 fork，推送候选分支并申请一次项目付费的云端快评。否则保留本地提交。告诉我结果，先不开 PR。
+> 请按 zhoubay/hack-af 的 SKILL.md，从 dev 出发用 30 分钟尝试一个改进，优先在本地隔离实验。缺少本地工具时，先查名额和隐私。确认 Run on Harbor 开放且有名额后，必要时创建我的直接 fork，推送候选分支并申请一次由项目付费的评测。否则保留本地提交。告诉我结果，先不开 PR。
 
 只有浏览器时，可以[核对一项研究结论](docs/browser.md#中文)并提出验证方法。
 在完整克隆里运行 `bin/hack-af contribute plan --level auto` 可预览实验方式，
-加 `--online` 后，云端快评计划与 `bin/hack-af cloud quota` 使用相同的[只读估算](docs/cloud.md#中文)。
+加 `--online` 后，Run on Harbor 与 `bin/hack-af harbor quota` 使用相同的[只读估算](docs/cloud.md#中文)。
 请核对额度来源和更新时间。个人和项目的每日名额在 UTC 零点重置，新人累计额度跨天保留。
 预约数只表示已用次数，不能从预约数或旧公告推断上限。
 
-**直接指定云端快评**
+**Run on Harbor**
 
-> 从最新 dev 出发改进预测器。检查改动和提交信息，确认没有私有数据，再运行 `bin/hack-af cloud quota`。若快评暂停、名额未知或已用完，保留本地提交。否则推送工作分支，在 [#32](https://github.com/zhoubay/hack-af/issues/32) 申请一次项目付费的快速评测。告诉我 12 条样本的分数变化和胜平负，先不重复运行，也不开 PR。
+在 Harbor 上默认用 12 个样本对比你的改动和基线。费用由项目承担，你无需安装 Docker 或注册 Harbor 账号。写代码仍用你自己的 Agent 和订阅。
 
-编写代码用你自己的 Agent 和订阅。项目承担 Harbor 云端实验费用，你无需注册 Harbor。申请会向仓库读者显示分支、提交和结果。详见[操作步骤和名额](docs/cloud.md#中文)。
+> 从最新 dev 出发改进预测器。检查改动和提交信息，确认没有私有数据，再运行 `bin/hack-af harbor quota`。若评测暂停、名额未知或已用完，保留本地提交。否则推送工作分支，在 [#32](https://github.com/zhoubay/hack-af/issues/32) 申请一次由项目付费的评测。告诉我 12 个样本的分数变化和胜平负，先不重复运行，也不开 PR。
 
-#32 开放完整评测后，可用 `bin/hack-af cloud plan --tier full` 直接预览 1,000 条开发集评测申请，
+仓库读者可以看到你的分支、提交和结果。详见[操作步骤和名额](docs/cloud.md#中文)。
+
+用 `bin/hack-af harbor plan --tier full` 可在本地预览 1,000 条开发集评测申请，等 #32 公布开放后再提交。
 无需先跑快评或开 PR。两档共用同一份额度，每次预约占一个名额，结果均仅供参考。
 
 **Windows 用户** 可以直接在 PowerShell 运行 `.\bin\hack-af.cmd contribute plan --level auto`。
-原生 Windows 支持云端快速评测、选题、用 `.\bin\hack-af.cmd experiments list` 查询归档、取回历史提交和校验中文审查草稿。本地隔离实验仍需 Linux amd64。
+原生 Windows 支持 Run on Harbor、选题、用 `.\bin\hack-af.cmd experiments list` 查询归档、取回历史提交和校验中文审查草稿。本地隔离实验仍需 Linux amd64。
 见 [Windows 快速开始](docs/windows.md#中文)。
 
 **推荐 · 一句话开始研究**
@@ -76,14 +78,14 @@ bin/hack-af improve --from-commit "$A" --from-commit "$B" --reference-commit "$C
 
 > 请按 zhoubay/hack-af 的 dev 分支上的 SKILL.md，用当前会话从引导课题中选一个投稿一轮，Agent 限时 30 分钟。
 
-**投稿一轮**由 Agent 选择一种提交方式。独立复测达标就向 `dev` 提 PR，需要时会创建 fork 并推送工作分支。未达标就在对应 Issue 评论，分享有依据的实验结果。项目付费快评需另有授权。只有浏览器时，改做[网页审查](docs/browser.md#中文)，核对原始材料后评论，注明未做新实验。投稿会显示你的 GitHub 身份，认领任务和合并 PR 另行处理。
+**投稿一轮**由 Agent 选择一种提交方式。独立复测达标就向 `dev` 提 PR，需要时会创建 fork 并推送工作分支。未达标就在对应 Issue 评论，分享有依据的实验结果。使用项目经费需另行授权。只有浏览器时，改做[网页审查](docs/browser.md#中文)，核对原始材料后评论，注明未做新实验。投稿会显示你的 GitHub 身份，认领任务和合并 PR 另行处理。
 
 想从空目录开始，在句首加上「在当前目录新建工作副本，完整克隆 https://github.com/zhoubay/hack-af 的 dev 分支」。如果 Agent 已有你的长期投稿指令，直接说「做一轮」即可。只想预览就把「投稿一轮」换成「做一轮，只给我本地报告」。没有写入权限时，Agent 会返回草稿和投稿位置。
 
 | 等级 | 预计投入 | 交付 |
 | --- | --- | --- |
 | 1 · 阅读审查 | 5–15 分钟 | 一条可核查的观察或问题，带永久行链接 |
-| 2 · 实验 | 15–60 分钟 | 本地隔离实验，或使用可信完整克隆、Git 和 Python 3.11 以上版本申请 12 条云端快评 |
+| 2 · 实验 | 15–60 分钟 | 本地隔离实验，或选择 [Run on Harbor](docs/cloud.md#中文)，需要可信完整克隆、Git 和 Python 3.11 以上版本 |
 | 3 · 预测器投稿 | 1 小时以上 | 在实验环境上增加独立复测与投稿预检，向 dev 提交达标 PR |
 
 以上是计划时间，首次准备和复测耗时另计。只有浏览器、限时不超过 15 分钟或缺少可信完整克隆时，Agent 优先安排 Level 1。若指定必须实验或只接受 PR，缺少条件时会说明阻碍，不改发评论。

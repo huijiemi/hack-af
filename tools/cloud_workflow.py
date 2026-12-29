@@ -14,7 +14,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from tools import cloud_policy, cloud_task, improve_publish as publish, tiers
-from tools.cloud_client import ISSUES, PROJECT, SPONSOR_ISSUE, parse_request
+from tools.cloud_client import ISSUES, PROJECT, SPONSOR_ISSUE, parse_request, status_command
 from tools.cloud_quota import (BOT_ID, FULL_MARKER, Declined, actions_bot, availability,
                                can_reserve, comments, parse_intro_limit)
 from tools.hub_sync import ORG
@@ -106,11 +106,11 @@ def authorize_request(event, env, uid):
                     and event["comment"].get("author_association") in ("COLLABORATOR", "MEMBER"))
     require(uid == event["repository"]["owner"]["id"] or collaborator or public_pool(event, env) or
             str(uid) in users.split(","),
-            "Ask the maintainer to enable sponsored runs for your GitHub account.")
+            "Ask a maintainer to enable Run on Harbor for your GitHub account.")
     try:
         repo, branch, base, head, tier = parse_request(event["comment"]["body"])
     except ValueError:
-        raise Declined("Use the single line printed by cloud plan.") from None
+        raise Declined("Use the single request line printed by `hack-af harbor plan`.") from None
     require(base == env["GITHUB_SHA"], "Refresh dev and submit a new candidate based on that commit.")
     if public_pool(event, env):
         require(repo.lower() == actor.lower() + "/hack-af", "Use a topic branch on your own public direct fork.")
@@ -283,8 +283,9 @@ def reserve(api, event, env, work):
     path = check_limit(api, event, env, head, tier)
     marker = FULL_MARKER + "\n" if tier == "full" else ""
     body = (f"<!-- hack-af-slot:v1 {cid} {uid} {head} -->\n"
-            f"{marker}Reserved one project-funded {tier} run for [request {cid}]"
-            f"(https://github.com/{PROJECT}/issues/{env['QUICK_ISSUE']}#issuecomment-{cid}).")
+            f"{marker}Run on Harbor · Reserved one project-funded {tier} comparison for [request {cid}]"
+            f"(https://github.com/{PROJECT}/issues/{env['QUICK_ISSUE']}#issuecomment-{cid}).\n\n"
+            f"Track it with `{status_command(cid, tier)}`.")
     receipt = api.api(path, {"body": body})
     require(receipt["user"]["id"] == BOT_ID and receipt["body"] == body,
             "Could not verify the project reservation.")
@@ -395,4 +396,4 @@ if __name__ == "__main__":
     try:
         main(sys.argv[1])
     except Exception:
-        sys.exit("Sponsored evaluation stopped. Check project access, configuration and the run phase.")
+        sys.exit("Run on Harbor stopped. Check project access, configuration and the run phase.")
