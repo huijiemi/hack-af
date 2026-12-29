@@ -2,6 +2,9 @@
 
 [中文](#中文) · [Task board](community.md) · [Agent instructions](../SKILL.md)
 
+Authors of measured changes can separately approve a [minimal replay package](replay.md).
+An attempt alone never authorizes distributing the patch.
+
 A [contributor profile](credits.md) connects reviewed work to later research.
 Maintainers can [recognize an individual role](credit-review.md) or
 [stage a PR's references](credits.md#review-a-pr-without-a-separate-report)

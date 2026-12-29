@@ -60,6 +60,10 @@ of the 12, 100 and 1,000 case evaluation panels.
 
 [First-time setup](docs/improve.md) · [Research tasks](docs/community.md) · [Research handoffs](docs/attempts.md) · [Agent instructions](SKILL.md)
 
+When a reviewed attempt has `replay_available`, use `bin/hack-af replay inspect ID`
+to verify the original patch offline. See [experiment replay](docs/replay.md)
+for opt-in export and a fresh, isolated measurement, including negative results.
+
 To inspect the queue and check readiness without starting a trial, run
 
 ```sh

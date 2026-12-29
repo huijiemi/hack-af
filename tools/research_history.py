@@ -76,6 +76,7 @@ def _study(path, commits):
 
 def _attempts(commits, rows=None):
     """Do not expose a branch of the research graph with missing ancestry."""
+    from tools import replay
     visible = set()
     records = []
     # reviewed() checks the archive and puts every parent before its children.
@@ -102,6 +103,8 @@ def _attempts(commits, rows=None):
                 "evaluation_tier", "result", "candidate_commit", "patch_sha256", "task_digest",
                 "base_score", "candidate_score", "base_valid_rate", "candidate_valid_rate",
                 "delta", "total_cases", "wins", "ties", "losses", "pr") if key in measurements}
+            if row["attempt_id"] in replay.REVIEWED:
+                row["replay_available"] = True
         records.append(dict(row, ranked=False))
         visible.add(row["attempt_id"])
     return records
