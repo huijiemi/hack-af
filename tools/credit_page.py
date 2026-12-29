@@ -67,7 +67,8 @@ def _directory(people):
 def _node(work, ref, author):
     kind = ref["kind"]
     labels = {"context": "Context only", "uses": "Use", "replicates": "Replication",
-              "explains": "Explanation", "challenges": "Challenge"}
+              "explains": "Explanation", "challenges": "Challenge", "rewrites": "Reimplementation",
+              "replaces": "Replacement", "compares": "Comparison"}
     label = labels.get(kind, kind)
     if author == work["author_id"]:
         label += " · Same author"
@@ -99,6 +100,14 @@ def _graph(work, by_id, children):
         evidence.append(f'<a href="{_REPO}/issues/{issue}#issuecomment-{comment}">Issue #{issue} report</a>')
     if work.get("pr"):
         evidence.append(_pr(work["pr"]))
+    if work.get("candidate_commit"):
+        oid = _text(work["candidate_commit"])
+        evidence.append(f'<a href="{_REPO}/commit/{oid}">Version {oid[:12]}</a>')
+        for source in work["sources"]:
+            if "experiment" in source:
+                evidence.append("<code>Measurement " + _text(source["experiment"]) + "</code>")
+            elif source["pr"] != work["pr"]:
+                evidence.append(_pr(source["pr"]))
     if "external_citations" in work:
         evidence.append(_count(work["external_citations"], "citing work"))
     if work.get("descendant_prs"):
@@ -118,6 +127,9 @@ def _graph(work, by_id, children):
 
 def _profile(person, works, by_id, children):
     pr_groups = []
+    if person.get("open_roles"):
+        labels = " · ".join(f'{_text(k.capitalize())} {int(v)}' for k, v in person["open_roles"].items())
+        pr_groups.append(f'<p><b>Open research</b> · {labels}</p>')
     for key, label in (("linked_prs", "Own PRs"), ("descendant_prs", "Downstream PRs")):
         if person[key]:
             pr_groups.append(f'<div class="links"><b>{label}</b>'

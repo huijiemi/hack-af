@@ -110,7 +110,7 @@ def _stage(row, directory, key, accept_sha256):
         with path.open("xb") as stream:
             stream.write(data)
         written = True
-    folder = "records/attempts/" if directory == attempts.ARCHIVE else "records/credits/prs/"
+    folder = "records/attempts/" if directory == attempts.ARCHIVE else f"records/credits/{directory.name}/"
     return dict(status="pending_pin", file=folder + name, written=written, pin={key: digest})
 
 
@@ -135,6 +135,11 @@ def main():
     link.add_argument("--proposal", help="Optional reviewed proposal ID such as Q001")
     link.add_argument("--reason", help="Explain why the PR deserves proposal credit")
     link.add_argument("--accept-sha256", help="Write the reviewed file locally, pending a separate pin and PR")
+    links = subs.add_parser("stage-links", allow_abbrev=False,
+                            help="Verify cross-PR and experiment credits from a maintainer decision")
+    links.add_argument("--file", type=Path, required=True)
+    links.add_argument("--branch", default=dev_branch.DEFAULT)
+    links.add_argument("--accept-sha256", help="Save locally after preview. A reviewed pin is still required.")
     args = parser.parse_args()
     try:
         if args.action == "check":
@@ -149,6 +154,13 @@ def main():
             require(len(raw) <= static_review.LIMIT, "Expected a short UTF-8 review")
             text = raw.decode("utf-8-sig")
             result = preview(args.task, text, branch=args.branch)
+        elif args.action == "stage-links":
+            from tools import open_credit
+            require(args.file.is_file() and not args.file.is_symlink(), "Select a regular decision file")
+            with args.file.open("rb") as stream:
+                decision = attempts.decode(stream.read(attempts.LIMIT + 1))
+            row = open_credit.prepare(ROOT, improve_publish.GitHub(), decision, _baseline(args.branch))
+            result = _stage(row, open_credit.ARCHIVE, row["id"], args.accept_sha256)
         elif args.action == "stage-pr":
             require((args.proposal is None) == (args.reason is None), "Provide --proposal and --reason together")
             proposal = None if args.proposal is None else dict(proposal=args.proposal, reason=args.reason)
