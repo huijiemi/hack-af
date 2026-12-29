@@ -20,7 +20,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from tools import attempt_sharing, community, dev_branch, doctor, improve, improve_publish, publish_preflight
-from tools import experiment_inputs, quota, quota_host, research_refs, session_client
+from tools import experiment_inputs, pr_inputs, quota, quota_host, research_refs, session_client
 
 if os.name == "posix":
     from tools import session_supervisor as supervisor
@@ -122,6 +122,8 @@ def _select(args, suggestion):
 
 
 def _static_plan(args, reason):
+    if args.reference_prs:
+        raise ValueError("A PR reference requires a Linux experiment. No static review substituted.")
     if args.starts or args.references_only:
         raise ValueError("An archived predictor requires a Linux experiment. No static review substituted.")
     item = _select(args, "suggested_review")
@@ -153,9 +155,9 @@ def prepare(args):
 
 
 def _prepare(args, decision=None):
-    experiment_inputs.validate(args.starts, args.references_only)
+    experiment_inputs.validate(args.starts, args.references_only, args.reference_prs)
     cached = getattr(args, "no_fetch", False)
-    if cached and (args.action != "plan" or args.auto_pr or args.online):
+    if cached and (args.action != "plan" or args.auto_pr or args.online or args.reference_prs):
         raise ValueError("Cached planning cannot use GitHub or authorize submission")
     level = getattr(args, "level", None)
     if level in ("1", "2") and args.auto_pr:
@@ -209,6 +211,14 @@ def _prepare(args, decision=None):
     chosen = item["id"] if item else None
     if chosen == "T003" and args.starts:
         raise ValueError("Read-only audit cannot replace the starting predictor")
+    if chosen == "T003" and args.reference_prs:
+        raise ValueError("Read-only independent audits cannot include PR references")
+    sources = {}
+    if args.reference_prs and not failed:
+        rows = pr_inputs.select(args.reference_prs, improve_publish.GitHub())
+        sources["reference_prs"] = rows
+        sources["pinned_pr_args"] = [f"--reference-pr {r['number']}@{r['head_commit']}" for r in rows]
+        sources["pr_base_mismatches"] = [r["number"] for r in rows if r["base_commit"] != base]
     return dict(status="blocked" if failed else ("cached" if cached else "planned"),
                 level=3 if args.auto_pr else 2,
                 branch=branch, base_commit=base, agent="session", task=chosen,
@@ -216,7 +226,7 @@ def _prepare(args, decision=None):
                 coordination=item["status"] if item else "independent", issue=item["issue"] if item else None,
                 starts=args.starts, references_only=args.references_only,
                 budget_sec=args.budget, tier="full" if args.auto_pr else "quick",
-                auto_pr=args.auto_pr, checks=checks, github=github)
+                auto_pr=args.auto_pr, checks=checks, github=github, **sources)
 
 
 def private(path, *, create=False):
@@ -250,7 +260,7 @@ def receipt(directory):
         raise ValueError("Unexpected run ID")
     row = {k: plan[k] for k in ("run", "started_at", "task", "issue", "base_commit",
                                 "budget_sec", "auto_pr", "tier")}
-    for key in ("starts", "references_only"):
+    for key in ("starts", "references_only", "reference_prs"):
         if plan.get(key):
             row[key] = plan[key]
     if "quota_policy" in plan:
@@ -294,7 +304,8 @@ def launch(plan):
         for row in runs(folder):
             if (row["status"] in ACTIVE and row["task"] == plan["task"]
                     and row["base_commit"] == plan["base_commit"]
-                    and all(row.get(k, []) == plan.get(k, []) for k in ("starts", "references_only"))):
+                    and all(row.get(k, []) == plan.get(k, [])
+                            for k in ("starts", "references_only", "reference_prs"))):
                 if any(row.get(k) != plan.get(k) for k in ("budget_sec", "auto_pr", "quota_policy")):
                     raise ValueError(f"An active run {row['run']} has a different budget or PR policy. "
                                      "Inspect its status. No options have changed.")
@@ -327,6 +338,8 @@ def launch(plan):
         for key, option in (("starts", "--from-commit"), ("references_only", "--reference-commit")):
             for oid in plan.get(key, []):
                 command.extend([option, oid])
+        for source in plan.get("reference_prs", []):
+            command.extend(["--reference-pr", f"{source['number']}@{source['head_commit']}"])
         if plan["auto_pr"]:
             command.append("--auto-pr")
         state = supervisor.start(directory, command, cwd=ROOT)
@@ -363,7 +376,12 @@ def outcome(directory, row, online):
             or run["tier"] != row["tier"] or result.get("research_task") != row["task"]
             or not re.fullmatch("[a-f0-9]{40}", result["candidate_commit"])):
         raise ValueError("Trial result does not match this run")
-    summary = {k: result[k] for k in ("candidate_commit", "start_commit", "parents", "delta",
+    if "reference_prs" in row or "reference_prs" in result:
+        sources = pr_inputs.validate_records(result.get("reference_prs"))
+        if ([(r["number"], r["head_commit"]) for r in sources]
+                != [(r["number"], r["head_commit"]) for r in row.get("reference_prs", [])]):
+            raise ValueError("PR references do not match the planned versions")
+    summary = {k: result[k] for k in ("candidate_commit", "start_commit", "parents", "reference_prs", "delta",
                                       "eligible", "publication", "harbor")
                if k in result}
     summary["result"] = result["status"]

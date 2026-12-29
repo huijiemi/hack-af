@@ -208,6 +208,17 @@ def _markdown(result):
     if "parents" in result:
         lines.extend(["Exploration start: `" + result["start_commit"] + "`",
                       "Archived inputs: " + ", ".join(result["parents"]), ""])
+    if "reference_prs" in result:
+        lines.extend(["## Read-only PR sources", "", "No PR was applied automatically.", ""])
+        for row in result["reference_prs"]:
+            project = row["repository"]
+            number, head = row["number"], row["head_commit"]
+            stale = " (older than this experiment's dev)" if row["base_commit"] != result["base_commit"] else ""
+            lines.extend([f"- [#{number}](https://github.com/{project}/pull/{number}) at "
+                          f"[`{head}`](https://github.com/{project}/commit/{head})",
+                          f"  PR base `{row['base_commit']}`{stale}, merge base `{row['merge_base']}`, "
+                          f"submission SHA-256 `{row['submission_sha256']}`"])
+        lines.append("")
     if "harbor" in result:
         lines.extend([trial_links.markdown(result), ""])
     return "\n".join(lines)
@@ -244,10 +255,13 @@ def review(repo: Path, base_commit: str, proposal: Path, out: Path, *, tier="qui
         }
         if research_task is not None:
             result["research_task"] = research_task
-        if lineage:
+        if lineage and lineage.get("parents"):
             result.update(start_commit=lineage["start_commit"], parents=lineage["parents"],
                           parent_experiments=lineage["parent_experiments"],
                           combined_commits=lineage["combined_commits"])
+        if lineage and lineage.get("reference_prs"):
+            from tools import pr_inputs
+            result["reference_prs"] = pr_inputs.validate_records(lineage["reference_prs"])
         if archive_only:
             result["archive_only"] = True
         if trial_check is not None:

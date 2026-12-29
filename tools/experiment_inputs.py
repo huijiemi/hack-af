@@ -10,7 +10,7 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
-from tools import revisions
+from tools import pr_inputs, revisions
 
 MAX_SOURCES = 8
 
@@ -26,23 +26,27 @@ def options(parser):
                         metavar="SHA", help="Start from an archived predictor. Repeat to combine changes.")
     parser.add_argument("--reference-commit", dest="references_only", type=_key, action="append", default=[],
                         metavar="SHA", help="Read this archived predictor without applying it. Repeatable.")
+    parser.add_argument("--reference-pr", dest="reference_prs", type=pr_inputs.selector, action="append",
+                        default=[], metavar="N[@HEAD]", help="Read an open dev PR without applying it. "
+                        "Repeatable. Pin with a full head SHA. Requires GitHub read access.")
 
 
-def validate(starts, references):
+def validate(starts, references, prs=()):
     keys = starts + references
-    if len(keys) > MAX_SOURCES or len(keys) != len(set(keys)):
-        raise ValueError(f"Choose up to {MAX_SOURCES} distinct archived predictors")
+    if (len(keys) + len(prs) > MAX_SOURCES or len(keys) != len(set(keys))
+            or len({pr_inputs.selector(pr).split("@")[0] for pr in prs}) != len(prs)):
+        raise ValueError(f"Choose up to {MAX_SOURCES} distinct predictor sources")
     for key in keys:
         _key(key)
 
 
-def resolve(repo, base, starts, references, *, remote=None):
+def resolve(repo, base, starts, references, *, remote=None, prs=()):
     """Only the trusted host talks to the official archive. Never trust local tag names."""
-    if not starts and not references:
+    if not starts and not references and not prs:
         return None
     from tools import experiment_archive
 
-    validate(starts, references)
+    validate(starts, references, prs)
     records = [experiment_archive.fetch(repo, key, remote=remote) for key in starts + references]
     parents = [row["candidate_commit"] for row in records]
     validate(parents, [])
@@ -50,10 +54,13 @@ def resolve(repo, base, starts, references, *, remote=None):
     evidence = [{key: row["measurement"][key] for key in
                  ("status", "tier", "total_cases", "delta", "base_valid_rate", "candidate_valid_rate")
                  if key in row["measurement"]} for row in records]
-    return dict(start_commit=combined[0] if combined else base, parents=parents,
-                reported_measurements=evidence,
-                combined_commits=combined, parent_experiments=[row["id"] for row in records],
-                bases=[row["base_commit"] for row in records])
+    lineage = dict(start_commit=combined[0] if combined else base, parents=parents,
+                   reported_measurements=evidence,
+                   combined_commits=combined, parent_experiments=[row["id"] for row in records],
+                   bases=[row["base_commit"] for row in records])
+    if prs:
+        lineage["reference_prs"] = pr_inputs.fetch(repo, base, prs, remote=remote, archived=parents)
+    return lineage
 
 
 def _read(root):
@@ -99,6 +106,8 @@ def stage(repo, lineage, root):
     snapshots = []
     with TemporaryDirectory() as tmp:
         temp = Path(tmp)
+        if lineage.get("reference_prs"):
+            pr_inputs.stage(repo, lineage["reference_prs"], root, temp)
         for index, (oid, parent) in enumerate(zip(lineage["parents"], lineage["bases"], strict=True)):
             target = root / oid
             revisions.snapshot(repo, oid, target)
