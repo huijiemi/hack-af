@@ -173,11 +173,14 @@ def quota(client):
 def estimate_quota():
     """Unknown capacity must never tell a planning agent to go ahead."""
     try:
-        return quota(GitHub())
+        estimate = quota(GitHub())
     except (KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError,
             ValueError, http.client.HTTPException):
-        return _deferred("Cannot verify a fresh sponsor policy and complete ledger. "
-                         "Check GitHub access and the latest policy refresh in #32.")
+        estimate = _deferred("Cannot verify a fresh sponsor policy and complete ledger. "
+                             "Check GitHub access and the latest policy refresh in #32.")
+    # The time of the read is useful even when there is no verified source.
+    estimate["checked_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return estimate
 
 
 def _check_tip(client, repo, branch, sha):
