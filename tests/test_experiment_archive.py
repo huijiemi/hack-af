@@ -144,13 +144,15 @@ class ExperimentArchiveTests(unittest.TestCase):
         self.assertEqual(git(self.remote, "rev-parse", published["ref"]).decode().strip(), self.base)
 
     def comparison(self):
-        files = {"predict.py": b"X = 2\n", "RULES.md": b"Synthetic fixture"}
-        digest = sha256()
-        for name, data in sorted(files.items()):
-            digest.update(name.encode() + b"\0" + len(data).to_bytes(8, "big") + data)
-        sources = {"base": dict(commit=self.base, submission_sha256="a"*64),
-                   "candidate": dict(commit=self.candidate, submission_sha256=digest.hexdigest(),
-                                     catalog_sha256=None)}
+        def source(oid, catalog):
+            digest = sha256()
+            for name in ("RULES.md", "predict.py"):
+                data = git(self.repo, "show", oid + ":submission/" + name)
+                digest.update(name.encode() + b"\0" + len(data).to_bytes(8, "big") + data)
+            return dict(commit=oid, submission_sha256=digest.hexdigest(), catalog_sha256=catalog)
+
+        catalog = sha256(git(self.repo, "show", self.base + ":rules/catalog.json")).hexdigest()
+        sources = {"base": source(self.base, catalog), "candidate": source(self.candidate, None)}
         settings = dict(split="development", dataset_version="synthetic", index_sha256="1"*64,
                         runner_image="sha256:" + "2"*64, scorer_image="sha256:" + "3"*64,
                         seed=42, timeout_sec=120, evaluator_version="0.1.0")
@@ -174,10 +176,36 @@ class ExperimentArchiveTests(unittest.TestCase):
         self.assertNotEqual(first["id"], second["id"])
         self.assertEqual(len(self.records()), 2)
         self.assertEqual(self.fetch(first["id"]), first)
-        data["sources"]["candidate"]["submission_sha256"] = "0" * 64
-        path.write_text(json.dumps(data))
-        with self.assertRaisesRegex(ValueError, "fingerprints"):
-            self.publish(comparison=path)
+        for side in ("base", "candidate"):
+            original = data["sources"][side]["submission_sha256"]
+            data["sources"][side]["submission_sha256"] = "0" * 64
+            path.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "fingerprints"):
+                self.publish(comparison=path)
+            data["sources"][side]["submission_sha256"] = original
+
+    def test_remeasurement_of_same_candidate_from_reviewed_bundle_keeps_exact_parent_id(self):
+        first = self.share()["record"]
+        review = self.root / "host-review"
+        (review / "comparison").mkdir(parents=True)
+        git(self.repo, "update-ref", "refs/heads/proposal", self.candidate)
+        git(self.repo, "bundle", "create", str(review / "candidate.bundle"),
+            "refs/heads/proposal", "^" + self.base)
+        data = self.comparison()
+        (review / "comparison/comparison.json").write_text(json.dumps(data))
+        host = dict(improve_review._measure(data, "quick"), base_commit=self.base,
+                    candidate_commit=self.candidate, start_commit=self.candidate, parents=[self.candidate],
+                    combined_commits=[self.candidate], parent_experiments=[first["id"]], tier="quick",
+                    patch_sha256=first["patch_sha256"], sources=data["sources"])
+        receipt = review / "review.json"
+        receipt.write_text(json.dumps(host))
+        second = self.share(review=review)["record"]
+        self.assertNotEqual(first["id"], second["id"])
+        self.assertEqual(self.fetch(second["id"])["parent_experiments"], [first["id"]])
+        host["delta"] = 1
+        receipt.write_text(json.dumps(host))
+        with self.assertRaisesRegex(ValueError, "metrics"):
+            self.publish(review=review)
 
     @unittest.skipUnless(os.name == "posix", "Host review requires Linux descriptor checks")
     def test_real_host_review_bundle_with_unchanged_working_tree(self):

@@ -97,10 +97,14 @@ def _baseline(work, repo, tip):
 def _bounded(work, oid, kind, limit):
     require(int(_git(work, "cat-file", "-s", oid)) <= limit, "Oversized archived object")
     raw = _git(work, "cat-file", kind, oid)
+    _inspect(raw)
+    return raw
+
+
+def _inspect(raw):
     raw.decode("utf-8")
     require(b"\0" not in raw and not replay.SENSITIVE.search(raw),
             "Possible credential or binary data in commit. Do not publish.")
-    return raw
 
 
 def _scope(work, candidate, line):
@@ -133,17 +137,25 @@ def _scope(work, candidate, line):
     if tests:
         existing = _git(work, "ls-tree", "-r", "--name-only", base, "--", "tests/")
         require(tests.isdisjoint(existing.decode().lower().splitlines()), "Existing test name")
-    # Bound the complete tree, not just the size of the diff. Never check out or execute it.
-    tree = _git(work, "ls-tree", "-r", "-l", "-z", candidate, "--", "submission", "rules/catalog.json")
-    files, size = {}, 0
+    files = _files(work, candidate)
+    patch = improve_review.patch_bytes(work, base, candidate)
+    require(0 < len(patch) <= replay.MAX_PATCH and b"\nGIT binary patch\n" not in patch
+            and not replay.SENSITIVE.search(patch), "Unsafe or empty experimental patch")
+    return base, sha256(patch).hexdigest(), raw.decode(), paths, files
+
+
+def _files(work, commit):
+    # Bound the whole submission before reading any blobs. Never check out or execute it.
+    tree = _git(work, "ls-tree", "-r", "-l", "-z", commit, "--", "submission", "rules/catalog.json")
+    objects, size = {}, 0
     for row in tree.rstrip(b"\0").split(b"\0"):
         meta, name = row.split(b"\t", 1)
         mode, kind, oid, length = meta.split()
         path = name.decode("ascii")
-        require(mode in (b"100644", b"100755") and kind == b"blob" and len(files) < 257,
+        require(mode in (b"100644", b"100755") and kind == b"blob" and len(objects) < 257,
                 "Expected bounded regular files")
         if path == "rules/catalog.json":
-            limit = 256 << 10
+            require(int(length) <= 256 << 10, "Oversized optional catalog")
         else:
             require(path == "submission/RULES.md" or (
                 path.startswith("submission/") and path.count("/") <= 8
@@ -152,14 +164,19 @@ def _scope(work, candidate, line):
                 "Unexpected submission path")
             size += int(length)
             require(size <= 1 << 20, "Submission exceeds 1 MiB")
-            limit = 1 << 20
-        files[path] = _bounded(work, oid.decode(), "blob", limit)
+        objects[path] = oid, int(length)
+    raw = _git(work, "cat-file", "--batch", data=b"".join(oid + b"\n" for oid, _ in objects.values()))
+    files, offset = {}, 0
+    for path, (oid, length) in objects.items():
+        header = oid + b" blob " + str(length).encode() + b"\n"
+        require(raw.startswith(header, offset), "Invalid Git blob response")
+        start = offset + len(header)
+        offset = start + length + 1
+        files[path] = raw[start:start + length]
+        _inspect(files[path])
     require(all(files.get(name, b"").strip() for name in
                 ("submission/RULES.md", "submission/predict.py")), "Missing submission")
-    patch = improve_review.patch_bytes(work, base, candidate)
-    require(0 < len(patch) <= replay.MAX_PATCH and b"\nGIT binary patch\n" not in patch
-            and not replay.SENSITIVE.search(patch), "Unsafe or empty experimental patch")
-    return base, sha256(patch).hexdigest(), raw.decode(), paths, files
+    return files
 
 
 def _read(path, limit):
@@ -174,20 +191,26 @@ def _read(path, limit):
     return raw
 
 
-def _measurement(path, base, candidate, files, review):
+def _check_source(source, files):
+    digest = sha256()
+    for name, content in sorted(files.items()):
+        if name.startswith("submission/"):
+            digest.update(name.removeprefix("submission/").encode() + b"\0"
+                          + len(content).to_bytes(8, "big") + content)
+    catalog = files.get("rules/catalog.json")
+    require(source["submission_sha256"] == digest.hexdigest()
+            and source["catalog_sha256"] == (None if catalog is None else sha256(catalog).hexdigest()),
+            "Comparison fingerprints differ from the archived code")
+
+
+def _measurement(work, path, base, candidate, files, review):
     raw = _read(path, 8 << 20)
     data = paired._json(raw.decode())
     sources = data["sources"]
     require(data["candidate_parents"] == [base] and sources["base"]["commit"] == base
             and sources["candidate"]["commit"] == candidate, "Comparison belongs to another commit")
-    digest = sha256()
-    for name, content in sorted(files.items()):
-        if name.startswith("submission/"):
-            digest.update(name[11:].encode() + b"\0" + len(content).to_bytes(8, "big") + content)
-    catalog = files.get("rules/catalog.json")
-    require(sources["candidate"]["submission_sha256"] == digest.hexdigest()
-            and sources["candidate"]["catalog_sha256"] == (None if catalog is None else sha256(catalog).hexdigest()),
-            "Comparison fingerprints differ from the candidate")
+    _check_source(sources["candidate"], files)
+    _check_source(sources["base"], _files(work, base))
     if review is not None:
         require(sources == review["sources"], "Review source mismatch")
     if data["mode"] == "check":
@@ -256,7 +279,9 @@ def _validate(row, index):
     require(type(parents) is list and len(parents) <= 8 and all(map(_oid, parents))
             and len(set(parents)) == len(parents) and type(ids) is list and len(ids) == len(parents)
             and all(key in index and index[key][0] == sha for key, sha in zip(ids, parents))
-            and row["candidate_commit"] not in parents
+            and (row["candidate_commit"] not in parents or
+                 (row["source"] != "commit" and row["measurement"].get("comparison_sha256")
+                  and sha256(attempts.encode(row)).hexdigest() not in ids))
             and type(combined) is list and combined == parents[:len(combined)]
             and row["start_commit"] == (combined[0] if combined else row["base_commit"]),
             "Provide distinct archived parent SHAs and a matching start commit")
@@ -425,7 +450,7 @@ def publish(repo: Path, *, author, commit=None, review=None, parents=None, start
         if host is not None:
             require(host["base_commit"] == base and host["patch_sha256"] == digest,
                     "Review patch or parent mismatch")
-        measured = (_measurement(comparison, base, commit, files, host) if comparison else
+        measured = (_measurement(work, comparison, base, commit, files, host) if comparison else
                     {"status": "failed" if failed else "unmeasured"})
         parents = [] if parents is None else parents
         start_commit = base if start_commit is None else start_commit

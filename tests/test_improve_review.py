@@ -142,11 +142,17 @@ class ReviewTests(unittest.TestCase):
             host.review(self.repo, self.base, self.proposal, self.out, check_only=True)
 
     def test_reject_invalid_static_audit_with_no_partial_evidence(self):
-        for source in ("import socket\nX = 2\n", "Y = 42\n"):
+        for source in ("import socket\nX = 2\n", "Y = 42\nimport socket\n"):
             (self.proposal / "submission/predict.py").write_text(source)
             with self.assertRaisesRegex(ValueError, "Trusted comparison"):
                 host.review(self.repo, self.base, self.proposal, self.out, check_only=True)
             self.assertFalse(self.out.exists())
+
+    def test_rewrite_can_retire_an_inherited_symbol_without_updating_old_ids(self):
+        (self.proposal / "submission/predict.py").write_text("Y = 42\n")
+        result = host.review(self.repo, self.base, self.proposal, self.out, check_only=True)
+        self.assertEqual(result["status"], "checked")
+        self.assertFalse(any(result["rules"].values()))
 
     def test_never_overwrite_existing_tests(self):
         (self.proposal / "tests/test_existing.py").write_text("pass\n")
