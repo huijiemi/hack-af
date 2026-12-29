@@ -40,8 +40,10 @@ Routing alone grants no permission to publish a branch, create a fork or spend
 project funds. A private round stops at the local preview. Before an authorized
 push, run `bin/hack-af cloud quota`. The cloud route of
 `contribute plan --level auto --online` uses the same read-only estimate.
-Check the source and age of the trusted policy in #32. Six bot reservations
-mean six slots used. Never infer a cap from their count, announcement text or examples.
+Use current dev to verify the policy in #32. The quota command recognizes
+both automatic Actions announcements and replies to owner refreshes. Check
+the source and age. Six bot reservations mean six slots used. Never infer a
+cap from their count, announcement text or examples.
 Report personal and project UTC-day balances separately from any lifetime
 newcomer allowance. Only report an uncapped project when fresh policy confirms it.
 
@@ -49,7 +51,8 @@ Proceed only when sponsorship is `open`, access is verified and capacity is
 available. For `cloud_deferred`, `paused`, `unknown` or zero capacity, keep the
 candidate on its local branch. If the policy is missing, stale or unverifiable,
 report `unknown` and leave balances unset. Return the branch, base, commit,
-reason and instructions for a later check. Do not push,
+reason and instructions for a later check. For an expired policy, check the
+[automatic refresh](docs/cloud.md#refresh-the-public-policy). Do not push,
 post a fallback comment, retry, queue work or claim a measurement. Recheck the
 budget and current dev before resuming. After the introductory grant is spent,
 wait for reviewed credit or explicit maintainer access.

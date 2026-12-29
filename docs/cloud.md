@@ -56,8 +56,9 @@ rechecks access and limits before reservation.
 For `cloud_deferred`, a paused pool, zero or unknown capacity, keep the branch,
 base and candidate SHA locally. Do not push or apply. Missing, expired, edited
 or unverified policy yields `unknown` and a nonzero `cloud quota` exit code.
-Ask for a [refresh](#refresh-the-public-policy) or recheck after midnight UTC
-for a daily limit. Refresh dev and preview again before a later request.
+Use current dev to read automatic announcements. For `unknown`, check the
+[refresh job](#refresh-the-public-policy) and GitHub access. For a daily
+limit, recheck after midnight UTC. Refresh dev and preview again before sharing.
 
 ## Try one change
 
@@ -164,22 +165,31 @@ variables, the queue and timeout recovery. Set both variables before reopening.
 
 ### Refresh the public policy
 
-1. On first use, after changing settings or reopening, and before the snapshot
-   reaches 24 hours, the **repository owner** posts exactly `/hack-af quick policy`
-   as a new comment in #32. Wait for the matching GitHub Actions reply. The
-   admission job checks trusted dev, reads `sponsor_settings` and publishes
-   only access mode and limits. It never fetches a candidate, reserves a slot,
-   receives the Harbor key or launches a trial.
-2. Before pausing or changing limits, post `/hack-af policy paused` as the owner
-   to invalidate the old estimate. Set `HACK_AF_QUICK_PAUSED=true` to actually
-   stop new paid jobs. Changing a variable alone does not publish a signal.
-   A verified pause decline also supersedes an earlier open estimate.
-   A delayed response to an older request cannot override a newer refresh.
-3. Leave these comments intact. The latest owner instruction takes precedence.
-   A pending refresh supersedes any older reply. Age starts at GitHub's creation
-   time for the instruction, so waiting in the queue cannot extend freshness.
-   Restricted access hides the list of IDs. Online plans defer for non-owners
-   whose membership cannot be checked.
+The [refresh workflow](../.github/workflows/cloud-policy.yml) checks the shared
+Quick and Full policy on every push to `dev` and at 00:17, 06:17, 12:17 and
+18:17 UTC. It publishes changes in #32 on the next check and renews unchanged
+announcements after 11 hours, usually twice a day. Use current `dev` to check
+the source with `bin/hack-af cloud quota`. Older clients only read manual replies.
+
+- For an immediate check, choose **Actions → hack-af · Refresh sponsor policy →
+  Run workflow → dev**. This job never fetches a candidate, reserves a slot or
+  uses the Harbor key. Running the [scheduler](cloud-scheduling.md) manually
+  can start queued work.
+- The bot publishes the pool state, access mode and limits. It keeps the
+  allowlist private. Clients defer when they cannot verify access. The
+  scheduler also requires two valid [concurrency limits](cloud-scheduling.md#owner-rollout).
+  Automatic checks do not validate those limits. A pool can show `open`
+  while the scheduler cannot grant requests. Configure both before reopening.
+- Set `HACK_AF_QUICK_PAUSED=true` to pause new grants. To invalidate an
+  estimate immediately, the owner can post `/hack-af policy paused` in #32.
+  This blocks automatic reopening for 24 hours or until the owner posts
+  `/hack-af quick policy`. A verified pause reply also invalidates an older
+  open estimate. Late replies to older requests cannot undo a newer refresh.
+- Keep the comments intact. A manual refresh invalidates older estimates
+  until the admission job replies or a newer automatic check publishes.
+  [Scheduled runs can be delayed](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+  The 24-hour validity period starts when GitHub creates the automatic run
+  or the owner's request, including queue time. Expired policies yield `unknown`.
 
 ### Verify pause replies
 
@@ -238,8 +248,10 @@ After the first reviewed credit, only the reviewed policy applies.
 
 **Optional separate variable.** The existing workflow forwards only
 `HACK_AF_QUICK_USERS` for these limits. To use a standalone repository variable,
-the owner must first add this line under the top-level `env`
-in [cloud-quick.yml](../.github/workflows/cloud-quick.yml) on `dev`.
+the owner must add this line to the top-level `env` in
+[cloud-quick.yml](../.github/workflows/cloud-quick.yml) and next to
+`QUICK_USERS` in the refresh step of
+[cloud-policy.yml](../.github/workflows/cloud-policy.yml) on `dev`.
 
 ```yaml
 HACK_AF_QUICK_INTRO_LIMIT: ${{ vars.HACK_AF_QUICK_INTRO_LIMIT }}
@@ -283,7 +295,8 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
 
 策略缺失、过期、被编辑或无法验证时，`cloud quota` 返回 `unknown` 和非零退出码。
 若计划为 `cloud_deferred`、评测暂停、名额未知或为零，请保留本地分支，记录基线和候选提交号，
-不要推送或发申请。可请维护者刷新策略。每日额度在 UTC 零点重置。恢复时需更新 dev 并重新预览。
+不要推送或发申请。请用最新 dev 读取自动公告，并检查 GitHub 访问权限和[刷新任务](#维护者刷新公开额度)。
+每日额度在 UTC 零点重置。恢复时需更新 dev 并重新预览。
 
 1. 从最新的官方 `dev` 新建工作分支。修改 `submission/`，在 `RULES.md` 说明依据。
    检查全部改动和 Git 署名，确认没有密钥或私人资料后提交。只评已提交的 HEAD。
@@ -323,17 +336,23 @@ Harbor 任务中，由独立验证器评测。你的 Agent 留在本机，使用
 
 ### 维护者刷新公开额度
 
-首次启用、修改配置后、重新开放时以及快照满 24 小时前，仓库所有者在 #32 单独发一条
-`/hack-af quick policy`，等待对应的 Actions 回复。
-机器人从 `sponsor_settings` 读取并仅公布准入模式和上限，不公布名单或原始设置，
-不拉取候选代码、不预约、不接收 Harbor 密钥，也不启动评测。启用白名单时，
-客户端无法核实非所有者的资格，在线计划会暂缓分享。
+[刷新工作流](../.github/workflows/cloud-policy.yml)在每次推送到 `dev` 时，以及每天
+北京时间 02:17、08:17、14:17、20:17 检查快评和完整评测共用的额度策略。配置变化后
+在下次检查时公布，未变化的公告满 11 小时才续发，通常每天两条。请用最新 `dev` 的
+`cloud quota` 核对 #32 中的公告链接。旧版客户端只识别手动刷新回复。
 
-暂停或修改限额前，所有者先单独发 `/hack-af policy paused` 使旧估算失效。
-实际暂停仍需设置 `HACK_AF_QUICK_PAUSED=true`。单改变量不会发布公开状态。
-可信的暂停回执也会让先前的开放估算失效。恢复时以新指令为准，
-旧申请的迟到回执不会覆盖新指令。请保留原评论。发出新指令后，
-等待回复期间旧策略即失效。有效期从 GitHub 记录的指令发布时间算起。
+- 需要立即检查时，选择 **Actions → hack-af · Refresh sponsor policy → Run workflow → dev**。
+  该任务不拉取候选代码、不占名额，也不使用 Harbor 密钥。手动运行[调度工作流](cloud-scheduling.md#中文)
+  则可能启动排队中的评测。
+- 机器人只公布开关、准入模式和上限，不公开白名单。客户端无法确认准入资格时会暂缓提交。
+  自动刷新不校验调度器的[两项并发上限](cloud-scheduling.md#中文)。请在恢复开放前设置好这两项。
+  若缺失或格式有误，即使公告显示 `open`，调度器也无法发放新名额。
+- 设置 `HACK_AF_QUICK_PAUSED=true` 可暂停发放新名额。若要立即撤销旧估算，所有者可在 #32
+  单独发 `/hack-af policy paused`。该指令在 24 小时内阻止自动恢复。重新开放后，所有者可发
+  `/hack-af quick policy` 提前解除。可信的暂停回执也会使较早的开放估算失效，旧申请的迟到回执
+  不会覆盖更新的公告。
+- 请保留原评论。手动刷新后旧估算立即失效，等待受理任务回复或更新的自动公告。
+  24 小时有效期从 GitHub 创建自动任务或所有者发出指令时算起，包含排队时间。过期后返回 `unknown`。
 
 ### 验证暂停回复
 
@@ -379,5 +398,5 @@ Harbor 评测名额。
 首条贡献通过审核后，按已有审核记录的规则计算。
 
 若想单独设置 `HACK_AF_QUICK_INTRO_LIMIT`，需由所有者先按[上方示例](#newcomer-allowance)
-在 `dev` 的工作流中绑定该变量，再填写 `5` 等值并移除内嵌的 `;intro=…`。
+在 `dev` 的快评和自动刷新两个工作流中同时绑定该变量，再填写 `5` 等值并移除内嵌的 `;intro=…`。
 仅创建独立变量不会生效。两处数值冲突或格式错误时会拒绝新预约。
