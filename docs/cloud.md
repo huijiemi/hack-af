@@ -1,9 +1,10 @@
-# Sponsored development comparisons
+# Run on Harbor
 
 [中文](#中文) · [Request thread #32](https://github.com/zhoubay/hack-af/issues/32)
 
-Keep your signed-in coding agent on your machine. It edits the predictor and
-reads the result. Hack-AF pays for one private Harbor job using no model.
+Compare your change against the baseline. Hack-AF pays for a private
+Harbor job that runs without a model. Your signed-in coding agent stays on
+your machine to edit the predictor and read the result.
 Use a trusted clone, Git and Python 3.11+ on Windows, macOS or Linux. No Docker,
 Harbor account, Linux VM or model API key is required on your machine.
 
@@ -18,8 +19,8 @@ Neither requires a PR, a previous run or a positive score.
 
 | Choice | Preview | Cases reported from one paired run |
 | --- | --- | --- |
-| Debug quickly (default) | `bin/hack-af cloud plan` | First 12 |
-| Measure the whole panel | `bin/hack-af cloud plan --tier full` | First 12, first 100, all 1,000 |
+| Debug quickly (default) | `bin/hack-af harbor plan` | First 12 |
+| Measure the whole panel | `bin/hack-af harbor plan --tier full` | First 12, first 100, all 1,000 |
 
 For full, the exact single-line form is `/hack-af full OWNER/hack-af BRANCH BASE40 HEAD40`.
 Use the preview to fill in both 40-character commit IDs. Choose `quick` in
@@ -33,7 +34,7 @@ wins/ties/losses. The sign can change as more cases are included.
 `bin/hack-af contribute plan --level auto --budget 30m` prefers a working local
 trial setup. With a trusted full clone but no local trial runtime it returns
 `cloud_quick` from cached official dev. Add `--online` for a read-only allowance
-estimate or use `bin/hack-af cloud quota` with GitHub CLI or a host token.
+estimate or use `bin/hack-af harbor quota` with GitHub CLI or a host token.
 Both read the same policy and reservations in #32. Neither pushes, posts or
 reserves a slot. **Reservations measure usage.** Six reservations leave 994
 slots under a 1,000 cap and zero under a six-slot cap. Never infer a limit
@@ -55,7 +56,7 @@ rechecks access and limits before reservation.
 
 For `cloud_deferred`, a paused pool, zero or unknown capacity, keep the branch,
 base and candidate SHA locally. Do not push or apply. Missing, expired, edited
-or unverified policy yields `unknown` and a nonzero `cloud quota` exit code.
+or unverified policy yields `unknown` and a nonzero `harbor quota` exit code.
 Use current dev to read automatic announcements. For `unknown`, check the
 [refresh job](#refresh-the-public-policy) and GitHub access. For a daily
 limit, recheck after midnight UTC. Refresh dev and preview again before sharing.
@@ -66,7 +67,7 @@ limit, recheck after midnight UTC. Refresh dev and preview again before sharing.
    explain the new rule in `submission/RULES.md`. Review your diff and Git
    identity before committing. Keep credentials, sensitive inputs and unrelated
    changes out of the entire branch. Do not run untrusted predictors locally.
-2. Preview the exact request with `bin/hack-af cloud plan`. The offline check
+2. Preview the exact request with `bin/hack-af harbor plan`. The offline check
    uses committed HEAD and the locally fetched official dev. In PowerShell
    use `.\bin\hack-af.cmd` in place of `bin/hack-af` for every command.
 3. Check capacity and authorization before sharing. Public pool participants must
@@ -76,16 +77,16 @@ limit, recheck after midnight UTC. Refresh dev and preview again before sharing.
    The project must be able to read the branch. A private fork may be inaccessible
    to Actions. Use an authorized topic branch in the project in that case.
    Keep private repositories private.
-4. Paste the single line printed by the preview in [#32](https://github.com/zhoubay/hack-af/issues/32)
+4. Paste the preview line starting with `/hack-af quick` or `/hack-af full` in [#32](https://github.com/zhoubay/hack-af/issues/32)
    **once**. Alternatively, authenticate to GitHub.com using `gh` or a GitHub
    token (`GH_TOKEN` or `GITHUB_TOKEN`) and run the submit command below.
    Use one submission method per candidate and tier. An edit cannot start a run.
    Once Full is available, add `--tier full` to both plan and submit.
 
 ```sh
-bin/hack-af cloud plan
-bin/hack-af cloud submit --confirm
-bin/hack-af cloud status --request COMMENT_ID --wait --timeout 3000
+bin/hack-af harbor plan
+bin/hack-af harbor submit --confirm
+bin/hack-af harbor status --request COMMENT_ID --wait --timeout 3000
 ```
 
 Use the number after `#issuecomment-` in the request link. With
@@ -127,10 +128,10 @@ and grades both predictors in a separate, offline verifier. Project credentials
 stay on the Actions runner. This workflow never calls a hosted model or needs
 access to your agent subscription.
 
-When authorized, open a regular predictor PR against dev. Link the sponsored result
+When authorized, open a regular predictor PR against dev. Link the Harbor result
 and explain the change. [GitHub Actions](../.github/workflows/compare.yml) tests
 the proposed merge against its base on 1,000 cases. Both must be fully valid
-and the candidate mean must improve. Both sponsored tiers are advisory and do not count towards
+and the candidate mean must improve. Both tiers are advisory and do not count towards
 the leaderboard, archive, blind evaluation or automatic promotion. No local
 `improve --auto-pr` step is needed for this route.
 
@@ -169,7 +170,7 @@ The [refresh workflow](../.github/workflows/cloud-policy.yml) checks the shared
 Quick and Full policy on every push to `dev` and at 00:17, 06:17, 12:17 and
 18:17 UTC. It publishes changes in #32 on the next check and renews unchanged
 announcements after 11 hours, usually twice a day. Use current `dev` to check
-the source with `bin/hack-af cloud quota`. Older clients only read manual replies.
+the source with `bin/hack-af harbor quota`. Older clients only read manual replies.
 
 - For an immediate check, choose **Actions → hack-af · Refresh sponsor policy →
   Run workflow → dev**. This job never fetches a candidate, reserves a slot or
@@ -262,13 +263,14 @@ Conflicting values or malformed settings decline new requests before reservation
 
 ## 中文
 
-用自己已登录的编程助手写规则，用项目的 Harbor 账号跑实验。你的电脑只需 Git、
+用 **Run on Harbor** 对比你的改动和基线，费用由项目承担。
+用自己已登录的编程助手写规则。你的电脑只需 Git、
 Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 账号或模型 API 密钥。
 
 **本版工作流只接受快评（Quick）申请**，默认使用开发集前 12 条排查问题。
 目前可在本地预览完整评测（Full），请等所有者另行[启用完整评测](cloud-rollout.md#中文)
 并在 [#32](https://github.com/zhoubay/hack-af/issues/32) 公布开放后再申请。
-`cloud quota` 返回 `open` 只能说明共享池开放。两档共用参与资格、队列和额度，
+`harbor quota` 返回 `open` 只能说明共享池开放。两档共用参与资格、队列和额度，
 均无需先开 PR、跑快评或取得正向结果。
 完整请求格式为 `/hack-af full OWNER/hack-af BRANCH BASE40 HEAD40`，用预览生成两个
 40 位提交号。两版预测器按相同 ID 顺序、随机种子 42 各跑 1,000 条公开开发样本。
@@ -277,7 +279,7 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
 
 在完整克隆中运行 `bin/hack-af contribute plan --level auto --budget 30m`。
 本地实验工具齐全时优先本地运行，缺少 Docker 等工具时返回 `cloud_quick`。
-加 `--online` 或单独运行 `bin/hack-af cloud quota` 可只读估算名额，Windows
+加 `--online` 或单独运行 `bin/hack-af harbor quota` 可只读估算名额，Windows
 请把命令入口换成 `.\bin\hack-af.cmd`。两者都读取 #32 的可信策略和预约记录，
 不会推送、发评论或预约。**预约数只表示用量。** 同样是 6 次预约，上限为 1,000 时
 还剩 994 次，上限为 6 时才用完。不要从用量、旧公告或配置示例推断上限。
@@ -293,23 +295,24 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
 - `available` 取所有适用余额的最小值。值为空时，只有 `unlimited` 为 `true` 才表示不限次。
   排队请求不计入估算，机器人会在预约前复查。
 
-策略缺失、过期、被编辑或无法验证时，`cloud quota` 返回 `unknown` 和非零退出码。
+策略缺失、过期、被编辑或无法验证时，`harbor quota` 返回 `unknown` 和非零退出码。
 若计划为 `cloud_deferred`、评测暂停、名额未知或为零，请保留本地分支，记录基线和候选提交号，
 不要推送或发申请。请用最新 dev 读取自动公告，并检查 GitHub 访问权限和[刷新任务](#维护者刷新公开额度)。
 每日额度在 UTC 零点重置。恢复时需更新 dev 并重新预览。
 
 1. 从最新的官方 `dev` 新建工作分支。修改 `submission/`，在 `RULES.md` 说明依据。
    检查全部改动和 Git 署名，确认没有密钥或私人资料后提交。只评已提交的 HEAD。
-2. 在 Windows 运行 `.\bin\hack-af.cmd cloud plan`。在 macOS 或 Linux 上用
-   `bin/hack-af cloud plan`。这步只在本地预览。完整评测加 `--tier full`。
+2. 在 Windows 运行 `.\bin\hack-af.cmd harbor plan`。在 macOS 或 Linux 上用
+   `bin/hack-af harbor plan`。这步只在本地预览。完整评测加 `--tier full`。
 3. 核对名额和分享授权。公开体验及贡献额度只能使用本人直接创建的公开 fork。
    如果 origin 指向主仓库，预览和提交都加 `--repo 用户名/hack-af`。
    私库协作者、白名单账号和所有者也可推到有权限的项目分支。
    如果项目读取不到私有 fork，改用获准的主仓库工作分支，保持仓库私有。
 4. 把预览输出中以 `/hack-af quick` 或 `/hack-af full` 开头的整行贴到 [#32](https://github.com/zhoubay/hack-af/issues/32)。
-   也可以登录 GitHub CLI 后运行 `cloud submit --confirm`，完整评测用
-   `cloud submit --tier full --confirm`。二选一，每次只发一条。
-5. 等待机器人回复。用 `cloud status --request 评论编号 --wait` 也能查询。
+   也可以登录 GitHub CLI 后运行 `bin/hack-af harbor submit --confirm`，完整评测用
+   `bin/hack-af harbor submit --tier full --confirm`。二选一，每次只发一条。
+5. 等待机器人回复。用 `bin/hack-af harbor status --request 评论编号 --wait` 也能查询。
+   评论编号是申请链接中 `#issuecomment-` 后的数字。
    完整评测可加 `--timeout 3000` 等待 50 分钟。超时后可重复查询，切勿直接重复申请。
 
 [公平调度](cloud-scheduling.md#中文)下，`queued` 表示正在排队或校验，
@@ -331,7 +334,7 @@ Harbor 任务中，由独立验证器评测。你的 Agent 留在本机，使用
 旧版预约按快评计入。
 
 想合入时向 `dev` 发普通 PR。GitHub Actions 独立比较最新基线和拟合并版本的
-1,000 条结果。双方必须全部有效，候选均分严格提高。两档云端结果只供参考，
+1,000 条结果。双方必须全部有效，候选均分严格提高。两档 Harbor 结果只供参考，
 均不计入排行榜、归档、盲评或自动晋级。
 
 ### 维护者刷新公开额度
@@ -339,7 +342,7 @@ Harbor 任务中，由独立验证器评测。你的 Agent 留在本机，使用
 [刷新工作流](../.github/workflows/cloud-policy.yml)在每次推送到 `dev` 时，以及每天
 北京时间 02:17、08:17、14:17、20:17 检查快评和完整评测共用的额度策略。配置变化后
 在下次检查时公布，未变化的公告满 11 小时才续发，通常每天两条。请用最新 `dev` 的
-`cloud quota` 核对 #32 中的公告链接。旧版客户端只识别手动刷新回复。
+`harbor quota` 核对 #32 中的公告链接。旧版客户端只识别手动刷新回复。
 
 - 需要立即检查时，选择 **Actions → hack-af · Refresh sponsor policy → Run workflow → dev**。
   该任务不拉取候选代码、不占名额，也不使用 Harbor 密钥。手动运行[调度工作流](cloud-scheduling.md#中文)

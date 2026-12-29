@@ -116,6 +116,7 @@ class DispatchTests(unittest.TestCase):
     def test_quick_and_full_share_the_queue_and_daily_limit_but_not_candidate_deduplication(self):
         self.env.update(QUICK_USERS="11,22;user=2;project=2", HACK_AF_PROJECT_CONCURRENCY="1")
         quick, = self.submit(11, 601)
+        self.assertIn("hack-af harbor status --request 100 --wait`", self.rows[-1]["body"])
         head = self.tips["work601"]
         request = self.submit(11, 602, tier="full", head=head, hold=True)
         full_id = request["comment"]["id"]
@@ -126,6 +127,7 @@ class DispatchTests(unittest.TestCase):
         full, = self.wake(603)
         self.assertEqual(full["cid"], str(full_id))
         self.assertIn("<!-- hack-af-tier:full -->\n<!-- hack-af-dispatch:v1 603 -->", self.rows[-1]["body"])
+        self.assertIn(f"hack-af harbor status --request {full_id} --wait --timeout 3000", self.rows[-1]["body"])
         self.launch.return_value = dict(panels=[
             dict(limit=n, base_mean=.25, candidate_mean=.25, delta=0, base_valid=n,
                  candidate_valid=n, win=0, tie=n, loss=0) for n in (12, 100, 1000)])

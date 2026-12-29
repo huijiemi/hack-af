@@ -273,7 +273,10 @@ class WorkflowTests(unittest.TestCase):
                 flow.authorize(self.event, dict(self.env, QUICK_USERS=users))
         self.event["repository"]["owner"]["id"] = USER["id"]
         self.assertEqual(flow.authorize(self.event, dict(self.env, QUICK_USERS=""))[0], FORK)
-        for body in ("untrusted\ncontent", self.event["comment"]["body"].replace("alex", "someone"),
+        with patch.dict(self.event["comment"], body="untrusted\ncontent"), \
+                self.assertRaisesRegex(flow.Declined, "hack-af harbor plan"):
+            flow.authorize(self.event, self.env)
+        for body in (self.event["comment"]["body"].replace("alex", "someone"),
                      self.event["comment"]["body"].replace(BASE, "c" * 40)):
             with self.assertRaises(flow.Declined):
                 flow.authorize(dict(self.event, comment=dict(self.event["comment"], body=body)), self.env)
@@ -498,6 +501,7 @@ class WorkflowTests(unittest.TestCase):
                                            tier="quick")
             self.phase("reply")
         self.assertEqual(len(self.writes), 2)
+        self.assertIn("Hack-AF quick · completed", self.writes[1]["body"])
         with redirect_stdout(StringIO()) as out:
             self.assertEqual(cloud_client._result(self, 32, 500, DATE), "completed")
         for expected in (base, head, "11/12", "+0.1250000", "7 wins", "3 ties", "2 losses"):
@@ -545,6 +549,7 @@ class WorkflowTests(unittest.TestCase):
         (self.work / "pin.json").write_text(json.dumps(PIN))
         flow.reserve(self, self.event, self.env, self.work)
         self.assertEqual(len(self.writes), 1)
+        self.assertIn("hack-af harbor status --request 500 --wait", self.writes[0]["body"])
         for cid, head in ((500, BASE), (501, HEAD)):
             with patch.dict(self.event["comment"], id=cid), self.assertRaisesRegex(flow.Declined, "already"):
                 flow.check_limit(self, self.event, self.env, head)

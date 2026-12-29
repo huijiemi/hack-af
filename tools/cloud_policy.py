@@ -45,7 +45,7 @@ def render(request_id, created_at, settings):
     if type(request_id) is not int or not 0 < request_id < 10**20 or not re.fullmatch(STAMP, created_at):
         raise ValueError("Invalid policy request")
     return (f"<!-- hack-af-policy:v1 {request_id} -->\n"
-            f"Hack-AF quick · open · {created_at}\n{_limits(settings)}")
+            f"Run on Harbor · open · {created_at}\n{_limits(settings)}")
 
 
 def render_auto(run_id, created_at, settings):
@@ -160,6 +160,8 @@ def read(api, thread, owner_id, now):
     fields = _parse_limits(body.rsplit("\n", 1)[-1])
     settings = (fields["access"] == "restricted", fields["user_limit"],
                 fields["project_limit"], fields["intro_limit"])
-    if body != render(directive["id"], directive["created_at"], settings):
+    # An unexpired reply from before the rename still carries the old heading.
+    expected = render(directive["id"], directive["created_at"], settings)
+    if body not in (expected, expected.replace("Run on Harbor · open", "Hack-AF quick · open", 1)):
         raise ValueError("Policy reply does not match the refresh")
     return dict(**meta, source=source + str(reply["id"]), status="open", **fields)

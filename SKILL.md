@@ -22,23 +22,26 @@ out of research records and GitHub. Without a quota request, skip these steps.
 Use the current agent. No global installation or additional model is needed.
 First determine the requested work and time limit, before any local command.
 
-## Sponsored cloud comparisons
+## Run on Harbor
 
-For a `cloud_quick` plan or an explicit cloud check use [the sponsored workflow](docs/cloud.md) and
-[issue #32](https://github.com/zhoubay/hack-af/issues/32). This path also works on
-native Windows. Keep the signed-in agent on the contributor's machine. Refresh
+For a `cloud_quick` plan or an explicit request to use Run on Harbor, follow
+[the guide](docs/cloud.md) for [issue #32](https://github.com/zhoubay/hack-af/issues/32).
+Hack-AF pays for the comparison. On native Windows, replace `bin/hack-af`
+with `.\bin\hack-af.cmd` in the commands below.
+
+Keep the signed-in agent on the contributor's machine. Refresh
 official dev in a trusted clone. Read relevant prior work and choose one change.
 Commit it on a separate local branch after reviewing the entire diff and Git
-metadata. Never run untrusted code there. Preview with `bin/hack-af cloud plan`.
-The default is quick. When the user requests a full comparison, check that
+metadata. Never run untrusted code there. Preview locally with `bin/hack-af harbor plan`.
+The default is quick (12 cases). When the user requests a full comparison, check that
 #32 lists full as available. Use `--tier full` on both
-`cloud plan` and `cloud submit`. No PR, prior run or score is required.
+`harbor plan` and `harbor submit`. No PR, prior run or score is required.
 For the public pool use the contributor's own direct fork as the target
 (`--repo LOGIN/hack-af` on both plan and submit if origin is upstream).
 
 Routing alone grants no permission to publish a branch, create a fork or spend
 project funds. A private round stops at the local preview. Before an authorized
-push, run `bin/hack-af cloud quota`. The cloud route of
+push, run `bin/hack-af harbor quota`. For Run on Harbor,
 `contribute plan --level auto --online` uses the same read-only estimate.
 Use current dev to verify the policy in #32. The quota command recognizes
 both automatic Actions announcements and replies to owner refreshes. Check
@@ -57,10 +60,11 @@ post a fallback comment, retry, queue work or claim a measurement. Recheck the
 budget and current dev before resuming. After the introductory grant is spent,
 wait for reviewed credit or explicit maintainer access.
 
-With permission to share the branch and request one sponsored run, push that
-topic branch and use `cloud submit --issue 32 --confirm` with the same tier
-as the preview, or post the preview line once via a connected GitHub account. Record the
-comment ID, then use `cloud status --issue 32 --request ID --wait` or read the
+With permission to share the branch and request one project-funded run, push that
+topic branch and use `bin/hack-af harbor submit --issue 32 --confirm` with the
+same tier as the preview, or post the preview line once via a connected GitHub
+account. Keep the branch unchanged until launch. Record the comment ID, then
+use `bin/hack-af harbor status --issue 32 --request ID --wait` or read the
 matching Actions reply on GitHub. A timeout does not cancel the job. A declined
 request leaves the commit on its branch. Keep it and report why the run stopped.
 
@@ -73,8 +77,8 @@ runs use two slots in total. For full, report cumulative
 Both tiers are advisory. If the user also authorized a PR, open
 it against dev and let GitHub Actions independently check all 1,000 cases.
 Do not require a local trial or claim a full gain based on the quick result.
-Never upload subscription credentials. End the cloud round here. Do not run
-`contribute start` or treat a sponsored score as a local trial report.
+Never upload subscription credentials. End the round here. Do not run
+`contribute start` or treat the Harbor result as a local trial report.
 
 ## Choose the outcome before starting
 
@@ -115,7 +119,7 @@ Inspection, aggregate agreement and reviewed replication credit are separate.
 On native Windows with a checkout, use [the Windows entry point](docs/windows.md)
 (`.\bin\hack-af.cmd`) for supported review and planning commands.
 Run `contribute plan --level auto` for general participation.
-A Windows plan can select a cloud comparison or a Level 1 review without WSL or Docker.
+A Windows plan can select [Run on Harbor](#run-on-harbor) or a Level 1 review without WSL or Docker.
 Use `attempts preview T001 --file "draft.md"` with the actual task ID
 to check a local UTF-8 draft before an authorized comment.
 For a required local experiment or live session, use a configured Linux amd64
@@ -133,9 +137,9 @@ user's scope.
    capability check because it forces an experiment. Add `--online` when
    the CLI has authorized GitHub read access. For `static_review`, use Level 1 at
    a verified upstream commit. Never install dependencies just to select a level.
-4. For `cloud_quick` or `cloud_deferred`, follow the sponsored instructions above.
+4. For `cloud_quick` or `cloud_deferred`, follow [Run on Harbor](#run-on-harbor).
    Keep the selected task, time and personal quota constraints. A guided submission
-   alone does not authorize sponsored spending. For a blocked plan report the blocker.
+   alone does not authorize spending project funds. For a blocked plan report the blocker.
 5. For a successful local trial plan, follow the experiment path. With PR permission
    and a predictor experiment, run the submission preflight before starting. If only PR
    access is blocked, a successful Level 2 plan can still support a comment.
