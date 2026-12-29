@@ -68,6 +68,36 @@ OpenAI Codex (GPT-6) selected the published hypothesis, designed the
 recurrence and wrote the implementation and tests for a user-requested
 comparison. No new data, fitted weights or changes to sampling were used.
 
+### Reconsidering runs after decoding
+
+Use the original decoding above as a first pass. Apply at most one of
+the following corrections, in order, before growing any coordinates.
+
+1. Scan every window of 19 residues. When at least 12 residues belong
+   to AILMFVWYC (the existing burial group) and at most one belongs to
+   DEKR, mark the central 13 positions. Take the union of the marks.
+   Count marked positions that the first pass did not label H. If this
+   count exceeds one tenth of the whole sequence length, raise the
+   marked H scores to at least 1 and cap the marked E scores at 0.
+   Return a second decoding with those scores and the same run costs.
+2. Otherwise, if the sequence lacks proline and the first pass contains
+   H but no E, fill the interval from the first H through the last H
+   with H. Keep any terminal coil. Other labels stay unchanged.
+
+The first hypothesis is that a long nonpolar, low-charge stretch can
+support a helix even when local evidence is weak. Keeping three sites
+free at each end allows uncertain boundaries. The second hypothesis
+is that a coil interruption may split one continuous helix when
+neither proline nor a predicted strand suggests a break. Both can
+incorrectly join real turns. The second affected few development cases.
+
+OpenAI Codex (GPT-6) proposed, implemented and tested these manual
+rules using public development feedback. The disagreement cutoff was
+chosen after inspecting the first full comparison. The window, residue
+groups and score bounds are heuristic. The comparison with and without
+each correction uses the same public data. No fitted model, new table,
+sample identifier or reference geometry is used for prediction.
+
 ## Geometry and search
 
 rotation(), residue() and extend() advance the N-CA bond frame by ordinary

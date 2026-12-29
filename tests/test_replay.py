@@ -203,13 +203,14 @@ class ReplayTests(unittest.TestCase):
             replay.inspect(self.key, self.line, run=True)
 
     def prepare_trial(self, fresh=True, delta=-0.125):
-        def build(repo, base, task, *, main):
+        def build(repo, base, task, *, main, tier):
+            self.assertEqual(tier, "extended")
             self.assertEqual(improve_review._git(repo, "rev-parse", main).decode().strip(), self.base)
             (task / "environment").mkdir(parents=True)
             (task / "solution").mkdir()
 
         def launch(args, work, task, base):
-            self.assertEqual((args.agent, args.model), ("oracle", None))
+            self.assertEqual((args.agent, args.model, args.tier), ("oracle", None, "extended"))
             self.assertIn("--chown=contestant:contestant replay/", (task / "environment/Dockerfile").read_text())
             trial = work / "jobs/job/trial"
             received = trial / "artifacts/app/proposal"

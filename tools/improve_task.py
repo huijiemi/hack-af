@@ -71,8 +71,22 @@ def _reserved_tests(repo: Path, base: str) -> list[str]:
                   if re.fullmatch(rb"tests/test_[A-Za-z0-9_]+\.py", raw, re.IGNORECASE))
 
 
-def build(repo: Path, base: str, out: Path, *, main: str = dev_branch.DEFAULT, lineage=None) -> dict:
+def _exploration() -> str:
+    """Inline the trusted research method so offline agents need no skill installation."""
+    prompt = _source("improve/prompt.md").decode("utf-8").strip()
+    skill = _source("improve/explore-policy/SKILL.md").decode("utf-8").replace("\r\n", "\n")
+    _, marker, body = skill.partition("\n---\n")
+    if not prompt or not skill.startswith("---\n") or not marker or not body.strip():
+        raise ValueError("Missing exploration prompt or skill")
+    return prompt + "\n\n" + body.strip()
+
+
+def build(repo: Path, base: str, out: Path, *, main: str = dev_branch.DEFAULT, lineage=None,
+          tier: str = "full") -> dict:
     """Create a self-contained Harbor task. No Git checkout or network required."""
+    if tier not in tiers.SIZES:
+        raise ValueError("Unknown development tier")
+    limit = tiers.SIZES[tier]
     ref = dev_branch.ref(main)
     if not re.fullmatch(r"[0-9a-f]{40}", base) or base != milestone._ref(repo, ref):
         raise ValueError("Provide the full current commit ID of the trusted branch")
@@ -114,10 +128,11 @@ def build(repo: Path, base: str, out: Path, *, main: str = dev_branch.DEFAULT, l
         _write(env / "LICENSE.md", _source("LICENSE.md"))
         for name in ("tests/test.sh", "tests/verify.py", "solution/solve.sh"):
             _write(task / name, _source("improve/" + name), name.endswith(".sh"))
-        limit = tiers.SIZES["quick"]
         for name in ("task.toml", "instruction.md"):
             text = _source("improve/" + name).decode("utf-8")
-            text = text.replace("@BASE@", base).replace("@LIMIT@", str(limit))
+            if name == "instruction.md":
+                text = text.replace("@EXPLORATION@", _exploration())
+            text = text.replace("@BASE@", base).replace("@LIMIT@", str(limit)).replace("@TIER@", tier)
             if lineage and name == "instruction.md":
                 # Guided replication replaces the introductory goal but retains the workspace.
                 intro, marker, rest = text.partition("## Workspace\n\n")
@@ -141,7 +156,7 @@ def build(repo: Path, base: str, out: Path, *, main: str = dev_branch.DEFAULT, l
             "history_sha256": digest(env / "history.json"),
             "development_sha256": digest(env / "dev.tar.gz"),
             "reserved_tests": _reserved_tests(repo, base),
-            "tier": "quick", "limit": limit, "seed": 42,
+            "tier": tier, "limit": limit, "seed": 42,
         }
         if lineage:
             manifest["selection_sha256"] = selection
@@ -159,10 +174,11 @@ def main():
     parser.add_argument("--branch", "--main", default=dev_branch.DEFAULT,
                         help="Trusted remote/dev (default origin/dev) or dev. Use main only for replay.")
     parser.add_argument("--base", required=True, help="Exact commit ID of that branch")
+    parser.add_argument("--tier", choices=tiers.SIZES, default="full")
     parser.add_argument("--out", required=True, type=Path, help="New task directory")
     args = parser.parse_args()
     try:
-        manifest = build(args.repo, args.base, args.out, main=args.branch)
+        manifest = build(args.repo, args.base, args.out, main=args.branch, tier=args.tier)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
     print(json.dumps(manifest, sort_keys=True, indent=2))

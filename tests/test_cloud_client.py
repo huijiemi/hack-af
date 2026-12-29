@@ -155,7 +155,7 @@ class ClientTests(unittest.TestCase):
             plan = contribute.dispatch(args)
             self.assertEqual(plan["sponsor_quota"], budget)
             self.assertEqual(code, int(budget["status"] == "unknown"))
-            self.assertEqual(plan["status"], "cloud_quick" if cloud_quota.can_reserve(budget) else "cloud_deferred")
+            self.assertEqual(plan["status"], "cloud_full" if cloud_quota.can_reserve(budget) else "cloud_deferred")
             self.assertTrue(budget["advisory"])
             self.assertNotIn(HEAD, output)
             self.assertTrue(all(len(c.args) == 1 for c in auth.return_value.api.call_args_list))

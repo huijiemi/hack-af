@@ -2,11 +2,12 @@
 
 [中文](#中文)
 
-Use [Run on Harbor](cloud.md) to compare your committed predictor with the
-baseline on 12 cases by default. Hack-AF pays for the run. You don't need WSL, Docker
-or a Harbor account. Preview locally with `.\bin\hack-af.cmd harbor plan --issue 32`.
-For 1,000 cases, add `--tier full` to both plan and submit. Wait for #32 to
-announce full availability before submitting.
+[Run on Harbor](cloud.md) compares your committed predictor with the baseline
+at project expense. You don't need WSL, Docker or a Harbor account. Automatic
+planning defaults to Full (1,000 cases). Preview locally with
+`.\bin\hack-af.cmd harbor plan --tier full`. Issue #32 currently accepts Quick
+only. Until it announces Full, keep the branch local. Do not push, submit or
+switch to Quick. Once enabled, keep `--tier full` on both preview and submission.
 
 Use a full trusted clone, Git for Windows and Python 3.11+ with SQLite
 deserialize. In PowerShell, run the commands from the repository root.
@@ -23,8 +24,11 @@ for this shell, set `$env:PYTHON` to its full executable path.
 ```
 
 On a full checkout with cached official dev, the 30-minute plan returns
-`cloud_quick`. Add `--online` or run `.\bin\hack-af.cmd harbor quota` for a
-read-only estimate. Check the latest trusted limits in the output. Reservation
+`cloud_full`. Use `--tier quick` on the contribution plan only for an explicit
+12-case diagnostic (`cloud_quick`). Standalone `harbor plan` and `harbor submit`
+still default to Quick. Add `--online` to the contribution plan or run
+`.\bin\hack-af.cmd harbor quota` for a read-only estimate. Check the
+latest trusted limits in the output. Reservation
 counts show usage only. If sponsorship is paused, capacity is unknown or no
 slots remain, keep the candidate on its local branch. Use `--level 1` for
 the browser review below.
@@ -69,12 +73,14 @@ The Windows launcher never installs a distribution or starts a trial.
 `$env:PYTHON = 'C:\路径\python.exe'`。如使用自己的 fork，自检、历史查询和草稿预览需加
 `--branch upstream/dev`。
 
-已缓存官方 dev 的完整工作副本在上述 30 分钟计划中默认选择 [Run on Harbor](cloud.md#中文)。
+已缓存官方 dev 的完整工作副本在上述 30 分钟计划中默认选择 [Run on Harbor](cloud.md#中文)
+的 `cloud_full`（1,000 条）。运行 `.\bin\hack-af.cmd harbor plan --tier full` 在本地预览。
+#32 目前只接受快评。公布开放 Full 前，保留本地分支，不推送、不提交、不自动降档。
+开放后预览和提交均加 `--tier full`。只有明确需要 12 条诊断时，才在 `contribute plan` 上
+加 `--tier quick` 选择 `cloud_quick`。单独运行 `harbor plan` 和 `harbor submit` 仍默认 Quick。
 加 `--online` 或运行
 `.\bin\hack-af.cmd harbor quota` 可只读估算名额。请看输出中的可信上限，预约数只表示已用次数。
-若评测暂停、名额未知或已用完，保留本地候选分支。确认开放且有名额时，在候选提交上运行
-`.\bin\hack-af.cmd harbor plan --issue 32`，先在本地预览，再按指南发送请求。
-默认快评 12 个样本。完整评测 1,000 个样本，预览和提交都加 `--tier full`，等 #32 公布开放后再提交。
+若评测暂停、名额未知或已用完，保留本地候选分支。
 费用由项目承担，无需 WSL、Docker 或 Harbor 账号。
 
 只想做网页审查可用 `--level 1`。

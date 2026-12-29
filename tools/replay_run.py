@@ -12,9 +12,9 @@ from tools import (attempt_evidence, attempts, contribute, credit_review, improv
 from tools.attempts import require
 
 
-def _task(repo, base, proposal, task):
+def _task(repo, base, proposal, task, tier):
     # The historical dev ref is local to the temporary bare repository.
-    improve_task.build(repo, base, task, main="dev")
+    improve_task.build(repo, base, task, main="dev", tier=tier)
     env = task / "environment"
     shutil.copytree(proposal, env / "replay")
     with (env / ".dockerignore").open("a") as file:
@@ -58,8 +58,8 @@ def run(row, repo: Path, proposal: Path):
     plan = dict(run=directory.name, started_at=int(time.time()), task=task, issue=None,
                 base_commit=base, tier=tier, budget_sec=3600, auto_pr=False, replay_of=key)
     context = work / "hack-af-improve"
-    _task(repo, base, proposal, context)
-    args = Namespace(agent="oracle", budget=plan["budget_sec"], model=None, dry_run=False)
+    _task(repo, base, proposal, context, tier)
+    args = Namespace(agent="oracle", budget=plan["budget_sec"], model=None, dry_run=False, tier=tier)
     received, check = improve.launch(args, work, context, base)
     trial = received.parents[2]
     origin = trial_links.local(trial, base, trial_links.metadata(trial, "result.json"))
