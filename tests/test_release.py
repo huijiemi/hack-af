@@ -114,7 +114,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_comparison_keeps_pr_separate_from_trusted_tools(self):
         source, steps, checkouts = self.check_workflow(
-            workflow("compare.yml"), ["contents: read", "pull-requests: read"],
+            workflow("compare.yml").split("\n  score:")[0], ["contents: read", "pull-requests: read"],
             ["trusted/build/pr/comparison.json", "trusted/build/pr/comparison.md"], 2)
         self.assertRegex(source, r"(?m)^ *BASE: +\$\{\{ *github\.event\.pull_request\.base\.sha"
                                  r" *\|\| *github\.sha *\}\} *$")
@@ -133,6 +133,33 @@ class ReleaseTests(unittest.TestCase):
                 self.assertNotRegex(step, r"\b(?:cd|source|bash|sh|make +-C) +(?:\.\./)?proposed\b")
         self.assertIn("make images", source)
         self.assertIn("tools/compare.py --repo ../proposed", source)
+
+    def test_score_check_only_mirrors_a_current_measured_pr(self):
+        source = workflow("compare.yml")
+        compare = block(source, "compare:")
+        self.assertIn("steps.current.outcome == 'success' && steps.evaluate.outputs.score || ''", compare)
+        self.assertIn("!cancelled() && (success() || steps.evaluate.outputs.score != '')", compare)
+        self.assertLess(compare.index("id: evaluate"), compare.index("id: current"))
+        self.assertTrue(compare.endswith("run: *verify_live"))
+        score = block(source, "score:")
+        self.assertIn("needs: compare", score)
+        self.assertIn("!cancelled() && github.event_name == 'pull_request' && "
+                      "needs.compare.outputs.score != ''", score)
+        self.assertIn("name: ${{ needs.compare.outputs.score || 'Full development score' }}", score)
+        self.assertIn("permissions: {}", score)
+        self.assertNotRegex(score, r"uses:|secrets\.|github\.token|continue-on-error")
+        self.assertIn("RESULT: ${{ needs.compare.result }}", score)
+        self.assertIn("SCORE: ${{ needs.compare.outputs.score }}", score)
+        script = block(score, "run: |")
+        self.assertNotIn("${{", script)
+        with TemporaryDirectory() as tmp:
+            for result in ("success", "failure", "cancelled", "skipped"):
+                path = Path(tmp) / result
+                env = {"SCORE": "Full 1000 · TM 0.1 → 0.2", "RESULT": result,
+                       "GITHUB_STEP_SUMMARY": str(path)}
+                run = subprocess.run(["bash", "-e"], input=script, text=True, env=env)
+                self.assertEqual(run.returncode == 0, result == "success")
+                self.assertEqual(path.read_text().strip(), env["SCORE"])
 
     def test_required_comparison_rejects_failed_or_skipped_merge_tests(self):
         source = workflow("compare.yml")

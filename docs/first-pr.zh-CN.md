@@ -82,4 +82,8 @@ cat build/candidate-full/comparison.md
 
 只有**双方在全部 1,000 条开发样本上都有效，且候选的平均固定残基 TM-score 严格提高**，才申请合入预测器。获准发布后用 `git push -u origin HEAD` 推送工作分支，向 **`zhoubay/hack-af:dev`** 发起 PR，填写[模板](../.github/pull_request_template.md)。密钥、日志、私有数据、ZIP 和构建产物均留在本地。
 
-**Public paired evaluation** 会对实际拟合并版本和对应基线重新比较。`submission/` 内任何文件变化，包括 `RULES.md`，都会触发全量评测。该目录完全不变时，走维护检查。维护者审核证据和来源后决定是否合并。合入后用 `git fetch upstream` 取得新版本。[开发榜](../records/README.md)依据单独审核的回执登记。正式盲评另行组织。
+**Public paired evaluation** 会对实际拟合并版本和对应基线重新比较。`submission/` 内任何文件变化，包括 `RULES.md`，都会触发全量评测。该目录完全不变时，走维护检查。
+
+在 PR 对应提交的 **Checks** 里查看 **Full 1000**。两组箭头分别显示平均固定残基 TM-score 和有效预测数，左侧为基线，右侧为拟合并版本。括号中是候选分减去基线分，末尾是参与比较的 `dev` 提交号。完整测完但未达标也会显示成绩。取消、版本过期、手动评测和维护检查不会发布这条成绩。必需检查的结论和完整报告见 **Public paired evaluation**。
+
+维护者审核证据和来源后决定是否合并。合入后用 `git fetch upstream` 取得新版本。[开发榜](../records/README.md)依据单独审核的回执登记。正式盲评另行组织。
