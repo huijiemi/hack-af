@@ -1,5 +1,19 @@
 # Development records and leaderboards
 
+The [public leaderboard](https://zhoubay.github.io/hack-af/) shows the full,
+extended and quick panels. Each push to `dev` runs the
+[history workflow](https://github.com/zhoubay/hack-af/actions/workflows/history.yml).
+It verifies the committed measurements and publishes a standalone page from
+`leaderboard.json`. The seven detailed reports stay in the Actions artifact.
+Only short revision IDs, panel IDs and standings appear on Pages. A new push
+refreshes the snapshot without running new predictions or registering scores.
+
+To preview the same page locally, run `make history` and then
+`python3 -IB tools/leaderboard_page.py build/history/leaderboard.json > build/index.html`.
+To republish, run the history workflow on the current protected `dev` branch.
+Keep GitHub Pages set to GitHub Actions with the `github-pages` environment
+restricted to `dev`.
+
 The featured panel uses [pinned settings](full-panel.json) for all 1,000 cases,
 ID `dev1000-c11379833b6d`. Its [baseline receipt](evidence/d85b1065d9dfb53b1c4c43c8c7380ede51db0224.1000.json)
 comes from the **base** side of [Actions run 52442875702](https://github.com/zhoubay/hack-af/actions/runs/52442875702).

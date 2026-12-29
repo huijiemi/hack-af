@@ -4,13 +4,13 @@
 a neural predictor?** Start with one protein sequence. Apply rules you can
 read, test and revise. Produce a single backbone in PDB format.
 
-[中文指南](README.zh-CN.md) · [Your first PR](docs/first-pr.md) · [Rules](rules/README.md) · [Leaderboard](records/README.md) · [Contribution guide](CONTRIBUTING.md)
+[中文指南](README.zh-CN.md) · [Your first PR](docs/first-pr.md) · [Rules](rules/README.md) · [Leaderboard](https://zhoubay.github.io/hack-af/) · [Contribution guide](CONTRIBUTING.md)
 
 ## Improve the community record
 
 | Start here | What to look for |
 | --- | --- |
-| **[Full development record](records/README.md)** | Baseline **0.1908349** on **1,000 / 1,000** valid cases at [`d85b106`](https://github.com/zhoubay/hack-af/commit/d85b1065d9dfb53b1c4c43c8c7380ede51db0224). Select `dev1000-c11379833b6d` in the history for comparable records. |
+| **[Full development record](https://zhoubay.github.io/hack-af/)** | Baseline **0.1908349** on **1,000 / 1,000** valid cases at [`d85b106`](https://github.com/zhoubay/hack-af/commit/d85b1065d9dfb53b1c4c43c8c7380ede51db0224). Compare results on the featured panel `dev1000-c11379833b6d`. |
 | **[Open experiments](https://github.com/zhoubay/hack-af/pulls?q=is%3Apr+is%3Aopen+base%3Adev)** | Compare [#8](https://github.com/zhoubay/hack-af/pull/8) and [#28](https://github.com/zhoubay/hack-af/pull/28). They change the same ranking decision. Which behavior should survive? |
 | **[Research archive](docs/experiment-archive.md)** | Reproduce a result, learn from a regression or reuse an idea. Track the [people who built on it](docs/credits.md). |
 
@@ -179,7 +179,10 @@ explain how the neural model arrived at its answer.
 
 ## Follow the project
 
-Run `make leaderboard` from `dev` in a full clone. Open `build/history/history.html`
+The [online leaderboard](https://zhoubay.github.io/hack-af/) updates on each push to
+`dev`. New scores appear once reviewed measurements are committed.
+
+For the full history, run `make leaderboard` from `dev` in a full clone. Open `build/history/history.html`
 to follow a ranked revision to its authors and rule changes. Search by
 contributor, rule, PR or commit. Each tier and execution configuration has
 its own standings. Only integrated revisions with verified receipts and

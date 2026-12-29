@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from tools import evidence, history, leaderboard, record_board, timeline
+from tools import evidence, history, leaderboard, leaderboard_page, record_board, timeline
 
 
 class RecordBoardTests(unittest.TestCase):
@@ -100,6 +100,12 @@ class RecordBoardTests(unittest.TestCase):
             self.assertNotIn("<img>", text)
         self.assertIn("&#124;", md)
         self.assertIn("&lt;img&gt;", html)
+        page = leaderboard_page.render(board)
+        self.assertIn('<strong>0.1908349</strong>', page)
+        self.assertIn('id="full" checked', page)
+        self.assertIn(selected["panel"], page)
+        self.assertNotIn("@user", page)
+        self.assertNotIn("<img>", page)
 
     def test_pin_requires_an_explicit_maintenance_change(self):
         with TemporaryDirectory() as path:
