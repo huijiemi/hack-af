@@ -6,6 +6,8 @@
 
 默认由参与者或 Agent 自选方向。改一个参数、组合前人的工作、重写整个预测器都可以。保留 `predict.py` 的调用接口，在 `submission/RULES.md` 中解释实现、依据和数据来源。规则编号与[规则索引](../rules/README.md#中文)均可选。
 
+开放实验自动包含[研究提示词](../improve/prompt.md)和[探索技能](../improve/explore-policy/SKILL.md)。从反复出现的失败和相似的成功案例出发，比较不同的决策方式，保留消融前后的逐例证据。复现和只读审查仍按各自的任务目标执行。
+
 实验以固定的官方 `dev` 提交为对照，起点可以是尚未合并的实验提交。只要保留了可分享的代码，持平、退步或失败的实验也能经授权进入[提交归档](experiment-archive.md#中文说明)，供其他人接着做。达到完整开发集提分门槛后才申请把预测器合入 `dev`。维护者仍需审核白盒资格、来源和效果。
 
 已有 Trial UUID 时，查看[如何导入提案、阅读研究历史和反查 PR](trials.md#中文)。
@@ -84,7 +86,7 @@ hack-af improve --branch "$branch" --agent oracle --out build/control
 cat build/control/review/review.md
 ```
 
-`--trial` 会检查 Harbor CLI、当前 Docker 服务和默认的本地镜像，不验证模型或 GitHub 凭据。对照 Agent 原样提交，预期 12 对样本全部有效、全部持平、奖励为零。若结果不同，先检查试验日志再调用付费模型。
+`--trial` 会检查 Harbor CLI、当前 Docker 服务和默认的本地镜像，不验证模型或 GitHub 凭据。对照 Agent 原样提交，预期 1,000 对样本全部有效、全部持平、奖励为零。若结果不同，先检查试验日志再调用付费模型。
 
 自检不测试目录挂载或断网控制。若 Harbor 报错 `network_mode='no-network' is not supported`，请先检查 Docker 引擎能否获取 Harbor 的网络探测镜像，以及内核是否支持隔离策略。保留任务的断网要求。远程 Docker 必须能用相同的绝对路径访问仓库、输出和临时目录。
 
@@ -101,9 +103,11 @@ bin/hack-af contribute start --budget 30m
 
 想按[社区课题](community.md#中文)参与，先读 `bin/hack-af brief`，再在规划和启动时都加 `--guided` 采用推荐题，或都加 `--task T001` 指定题目。获准联网后可加 `--online` 查看社区动态。T003 是只读审查，不能替换起始预测器或提交 PR。认领课题需要单独授权。
 
-上方命令仅在本地复测 12 条，不投稿。授权自动提 PR 时，规划与启动都加 `--auto-pr`，执行 GitHub 预检并独立复测全部 1,000 条。**验证通过后就可能发出真实 PR。** 第 5 步说明了投稿条件和披露范围。需要先人工审阅时不要启用此选项，运行后再按第 4、5 步操作。
+`contribute` 和 `improve` 的新实验默认用 Full，按 ID 顺序比较全部 1,000 条公开开发样本，种子为 42。容器反馈、独立验证器和宿主机复测使用同一档位。若只需诊断前 12 条，可在规划和启动时都加 `--tier quick`。底层 `improve` 也支持用 `--tier extended` 诊断前 100 条。
 
-用返回的 `run` 编号替换下文中的 `RUN`。客户端中断后可通过 `bin/hack-af contribute list` 找回运行，用 `bin/hack-af contribute status RUN` 核对原定预算和投稿设置。在 `ready` 状态下，Agent 用 `bin/hack-af contribute task RUN` 读取任务，将容器命令通过标准输入传给 `bin/hack-af contribute exec RUN`。完成后执行 `bin/hack-af contribute finish RUN`，再轮询状态。该命令已包含第 3 步的打包与关闭操作。对已确认的 PR，用 `bin/hack-af contribute status RUN --online` 查询检查结果。若投稿状态不明，先核对 GitHub。查看下文提到的产物时，按实际编号设置 `trial=build/contributions/RUN/trial`。
+上方命令只保留本地结果。授权自动提 PR 时，规划与启动都加 `--auto-pr`，执行 GitHub 预检。此选项只接受 Full。**验证通过后就可能发出真实 PR。** 第 5 步说明了投稿条件和披露范围。需要先人工审阅时不要启用此选项，运行后再按第 4、5 步操作。
+
+用返回的 `run` 编号替换下文中的 `RUN`。客户端中断后可通过 `bin/hack-af contribute list` 找回运行，用 `bin/hack-af contribute status RUN` 核对原定预算、档位和投稿设置。在 `ready` 状态下，Agent 用 `bin/hack-af contribute task RUN` 读取任务，将容器命令通过标准输入传给 `bin/hack-af contribute exec RUN`。完成后执行 `bin/hack-af contribute finish RUN`，再轮询状态。该命令已包含第 3 步的打包与关闭操作。对已确认的 PR，用 `bin/hack-af contribute status RUN --online` 查询检查结果。若投稿状态不明，先核对 GitHub。查看下文提到的产物时，按实际编号设置 `trial=build/contributions/RUN/trial`。
 
 开放实验完成后，查看 `$trial/review/review.md` 和补丁。若希望分享提交，设置 `LOGIN` 为本人 GitHub 登录名，在宿主机运行 `bin/hack-af experiments publish --review "$trial/review" --author "$LOGIN" --via-fork --show-patch` 预览。此路径要求已有直接 fork。有上游写标签权限时可省略 `--via-fork`。核对代码、身份信息和授权范围后，按[归档说明](experiment-archive.md#中文说明)单独确认。PR 授权不含归档。只有关联课题的会话才使用 `contribute report`、`share` 和 `export`。
 
@@ -128,17 +132,19 @@ python3 -IB tools/session_client.py build/live/session task
 printf '%s\n' 'cd /app/repo && cat submission/RULES.md' | python3 -IB tools/session_client.py build/live/session exec
 ```
 
-继续用 `exec` 从标准输入发送容器命令。每条调用最多 240 秒。按任务说明完成实验、消融和说明后，在容器中执行 `python /opt/af/finish.py`。看到打包成功后，再在宿主机执行 `python3 -IB tools/session_client.py build/live/session finish`。这会关闭本轮提交并启动独立验证。会话支持读取任务、运行容器命令、打包和关闭。新入口通过独立的打包操作处理确认消息丢失后的重试。请勿把令牌写入交互内容。
+继续用 `exec` 从标准输入发送容器命令。直接执行下文的反馈命令时，单次最多可用 1,200 秒。其他命令（含管道）仍限 240 秒，Agent 总预算不变。与任务档位冲突的 `--limit` 会被拒绝。
+
+按任务说明完成实验、消融和说明后，在容器中执行 `python /opt/af/finish.py`。看到打包成功后，再在宿主机执行 `python3 -IB tools/session_client.py build/live/session finish`。这会关闭本轮提交并启动独立验证。会话支持读取任务、运行容器命令、打包和关闭。新入口通过独立的打包操作处理确认消息丢失后的重试。请勿把令牌写入交互内容。
 
 ### 查看结果
 
-- `hack-af-improve/environment/base.json` 记录起始提交、预测程序和数据指纹。Agent 在 `/app/repo` 修改副本，保留 `/opt/base` 作对照。可用 `python /opt/af/feedback.py --limit 3` 做初筛。
+- `hack-af-improve/environment/base.json` 记录起始提交、档位、预测程序和数据指纹。Agent 在 `/app/repo` 修改副本，保留 `/opt/base` 作对照。容器内运行 `python -B /opt/af/feedback.py > /tmp/comparison.json`，按 `/opt/af/base.json` 指定的档位评分。检查正负分差，下次运行前将本次结果另存。
 - `jobs/*/*/artifacts/app/proposal/` 是 Agent 的原始提交，含规则说明、实验、消融及基线编号。报告由 Agent 自述。请核查数据来源、解释和回归样本。
-- `jobs/*/*/verifier/improvement.json` 来自独立容器。以公开 AFDB v6 开发集按 ID 排序的前 12 条样本、种子 42，分别重跑基线和候选。双方全部有效时，奖励为平均固定残基 TM-score 增量的正值部分。其余情况奖励为零。运行故障须排查，不能算作持平。
+- `jobs/*/*/verifier/improvement.json` 来自独立容器。按选定档位和种子 42，在公开 AFDB v6 开发集上分别重跑基线和候选。双方全部有效时，奖励为平均固定残基 TM-score 增量的正值部分。其余情况奖励为零。运行故障须排查，不能算作持平。
 - `review/review.md` 和 `review/comparison/comparison.json` 是宿主机在原有隔离 Runner 和 Scorer 中独立复测的结果。查看正负分差、胜平负、有效率、运行时间和代码规模。奖励为零也可能有明显退步。
 - `review/changes.patch` 与 `review/candidate.bundle` 保存可复现的修改及相对基线的 Git 提交。宿主机只允许预测程序及其说明、可选规则索引和全新测试进入补丁。Agent 的报告留在本地。不要在可信宿主机直接执行候选代码或测试。
 
-## 4. 扩大同一提交的复测范围
+## 4. 独立复测同一提案
 
 先审阅补丁和 Agent 的解释。在 Bash 中将 `trial` 设为本轮试验输出目录（第 3 步成功后已设置）。保留完整本地 Trial 目录，以便将原始运行编号和锁文件摘要带入复测和投稿。若有多个结果，请先核对来源。若只剩提案目录，可用 `improve --proposal`，但无法据此追溯原始 Trial。
 
@@ -147,14 +153,14 @@ unset local_trial
 matches=("${trial:?Select a successful run from step 3}"/jobs/*/*/result.json)
 if [[ ${#matches[@]} == 1 && -f "${matches[0]}" ]]; then
     folder=$(dirname "${matches[0]}")
-    hack-af import-trial --branch "$branch" --local-dir "$folder" --tier extended --out "$trial/check100" &&
-        cat "$trial/check100/review/review.md" && local_trial=$folder
+    hack-af import-trial --branch "$branch" --local-dir "$folder" --tier full --out "$trial/check1000" &&
+        cat "$trial/check1000/review/review.md" && local_trial=$folder
 else
     echo 'Expected exactly one local trial in this run.' >&2
 fi
 ```
 
-100 条复测只用于诊断。复测全部 1,000 条时改用 `--tier full --out "$trial/check1000"`。如果 `dev` 已更新，可按[旧版实验归档流程](trials.md#中文)保留原结果。要提 PR，请基于最新版本重新开展实验。不要改写旧产物的 `base_commit.txt`。
+单独执行 `import-trial` 或 `make compare` 仍默认使用 Quick。复测全部 1,000 条时，导入命令加 `--tier full`，Make 命令加 `TIER=full`。如果 `dev` 已更新，可按[旧版实验归档流程](trials.md#中文)保留原结果。要提 PR，请基于最新版本重新开展实验。不要改写旧产物的 `base_commit.txt`。
 
 想做连续两轮本地实验时，执行 `hack-af improve --branch "$branch" --model "$MODEL" --rounds 2 --budget 1h --out build/relay`。
 

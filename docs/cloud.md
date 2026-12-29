@@ -10,17 +10,18 @@ Harbor account, Linux VM or model API key is required on your machine.
 
 ## Choose a panel
 
-**The workflow in this revision accepts Quick only.** You can preview Full
-locally. Wait for the owner to [enable Full](cloud-rollout.md) separately and
-announce availability in [#32](https://github.com/zhoubay/hack-af/issues/32)
-before posting a Full request. An `open` quota response alone cannot confirm
+**The workflow in this revision accepts Quick only.** For a Full plan, stop
+at `bin/hack-af harbor plan --tier full`. Keep the branch local. Do not push,
+submit or automatically switch to Quick. Wait for the owner to
+[enable Full](cloud-rollout.md) and announce it in
+[#32](https://github.com/zhoubay/hack-af/issues/32). An `open` quota response alone cannot confirm
 that Full is enabled. Both tiers share access rules, a queue and quotas.
 Neither requires a PR, a previous run or a positive score.
 
 | Choice | Preview | Cases reported from one paired run |
 | --- | --- | --- |
-| Debug quickly (default) | `bin/hack-af harbor plan` | First 12 |
-| Measure the whole panel | `bin/hack-af harbor plan --tier full` | First 12, first 100, all 1,000 |
+| Full (automatic research plan) | `bin/hack-af harbor plan --tier full` | First 12, first 100, all 1,000 |
+| Quick (standalone CLI default) | `bin/hack-af harbor plan --tier quick` | First 12 |
 
 For full, the exact single-line form is `/hack-af full OWNER/hack-af BRANCH BASE40 HEAD40`.
 Use the preview to fill in both 40-character commit IDs. Choose `quick` in
@@ -40,7 +41,10 @@ choice for an earlier request](../records/quick-experiments/README.md).
 
 `bin/hack-af contribute plan --level auto --budget 30m` prefers a working local
 trial setup. With a trusted full clone but no local trial runtime it returns
-`cloud_quick` from cached official dev. Add `--online` for a read-only allowance
+`cloud_full` from cached official dev. Choose `--tier quick` explicitly on
+`contribute plan` for a 12-case diagnostic (`cloud_quick`). Standalone
+`harbor plan` and `harbor submit` still default to Quick when the tier is
+omitted. Add `--online` to the contribution plan for a read-only allowance
 estimate or use `bin/hack-af harbor quota` with GitHub CLI or a host token.
 Both read the same policy and reservations in #32. Neither pushes, posts or
 reserves a slot. **Reservations measure usage.** Six reservations leave 994
@@ -74,10 +78,12 @@ limit, recheck after midnight UTC. Refresh dev and preview again before sharing.
    explain the new rule in `submission/RULES.md`. Review your diff and Git
    identity before committing. Keep credentials, sensitive inputs and unrelated
    changes out of the entire branch. Do not run untrusted predictors locally.
-2. Preview the exact request with `bin/hack-af harbor plan`. The offline check
+2. Preview the exact request with `bin/hack-af harbor plan --tier full` or,
+   for an explicit diagnostic, `bin/hack-af harbor plan --tier quick`. The offline check
    uses committed HEAD and the locally fetched official dev. In PowerShell
    use `.\bin\hack-af.cmd` in place of `bin/hack-af` for every command.
-3. Check capacity and authorization before sharing. Public pool participants must
+3. Proceed only if #32 accepts your selected tier. Check capacity and
+   authorization before sharing. Public pool participants must
    push to their own direct public fork. With an upstream origin, use
    `--repo LOGIN/hack-af` on both plan and submit. Private collaborators,
    listed accounts and the owner may also use an authorized project branch.
@@ -86,13 +92,15 @@ limit, recheck after midnight UTC. Refresh dev and preview again before sharing.
    Keep private repositories private.
 4. Paste the preview line starting with `/hack-af quick` or `/hack-af full` in [#32](https://github.com/zhoubay/hack-af/issues/32)
    **once**. Alternatively, authenticate to GitHub.com using `gh` or a GitHub
-   token (`GH_TOKEN` or `GITHUB_TOKEN`) and run the submit command below.
+   token (`GH_TOKEN` or `GITHUB_TOKEN`) and run the matching submit command.
    Use one submission method per candidate and tier. An edit cannot start a run.
-   Once Full is available, add `--tier full` to both plan and submit.
+   Once Full is available, use `--tier full` on both plan and submit.
+
+Use these commands only for an explicitly authorized Quick diagnostic.
 
 ```sh
-bin/hack-af harbor plan
-bin/hack-af harbor submit --confirm
+bin/hack-af harbor plan --tier quick
+bin/hack-af harbor submit --tier quick --confirm
 bin/hack-af harbor status --request COMMENT_ID --wait --timeout 3000
 ```
 
@@ -276,9 +284,10 @@ Conflicting values or malformed settings decline new requests before reservation
 用自己已登录的编程助手写规则。你的电脑只需 Git、
 Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 账号或模型 API 密钥。
 
-**本版工作流只接受快评（Quick）申请**，默认使用开发集前 12 条排查问题。
-目前可在本地预览完整评测（Full），请等所有者另行[启用完整评测](cloud-rollout.md#中文)
-并在 [#32](https://github.com/zhoubay/hack-af/issues/32) 公布开放后再申请。
+**本版工作流只接受快评（Quick）申请**。完整评测（Full）目前仅可用
+`bin/hack-af harbor plan --tier full` 在本地预览。所有者另行[启用完整评测](cloud-rollout.md#中文)
+并在 [#32](https://github.com/zhoubay/hack-af/issues/32) 公布开放前，保留本地分支，
+不推送、不提交、不自动降到 Quick。
 `harbor quota` 返回 `open` 只能说明共享池开放。两档共用参与资格、队列和额度，
 均无需先开 PR、跑快评或取得正向结果。
 完整请求格式为 `/hack-af full OWNER/hack-af BRANCH BASE40 HEAD40`，用预览生成两个
@@ -287,7 +296,9 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
 固定对应 TM-score 均值、候选减基线的差值、有效数和胜平负。三行样本重叠，不能相加。
 
 在完整克隆中运行 `bin/hack-af contribute plan --level auto --budget 30m`。
-本地实验工具齐全时优先本地运行，缺少 Docker 等工具时返回 `cloud_quick`。
+本地实验工具齐全时优先本地运行，缺少 Docker 等工具时默认返回 `cloud_full`。
+若明确需要诊断前 12 条，在 `contribute plan` 上加 `--tier quick` 选择 `cloud_quick`。
+单独运行 `harbor plan` 和 `harbor submit` 而未指定档位时仍默认 Quick。
 加 `--online` 或单独运行 `bin/hack-af harbor quota` 可只读估算名额，Windows
 请把命令入口换成 `.\bin\hack-af.cmd`。两者都读取 #32 的可信策略和预约记录，
 不会推送、发评论或预约。**预约数只表示用量。** 同样是 6 次预约，上限为 1,000 时
@@ -316,14 +327,14 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
 
 1. 从最新的官方 `dev` 新建工作分支。修改 `submission/`，在 `RULES.md` 说明依据。
    检查全部改动和 Git 署名，确认没有密钥或私人资料后提交。只评已提交的 HEAD。
-2. 在 Windows 运行 `.\bin\hack-af.cmd harbor plan`。在 macOS 或 Linux 上用
-   `bin/hack-af harbor plan`。这步只在本地预览。完整评测加 `--tier full`。
-3. 核对名额和分享授权。公开体验及贡献额度只能使用本人直接创建的公开 fork。
+2. 在 Windows 运行 `.\bin\hack-af.cmd harbor plan --tier full`。在 macOS 或 Linux 上用
+   `bin/hack-af harbor plan --tier full`。这步只在本地预览。明确需要快评时改用 `--tier quick`。
+3. 确认 #32 已接受所选档位后，核对名额和分享授权。公开体验及贡献额度只能使用本人直接创建的公开 fork。
    如果 origin 指向主仓库，预览和提交都加 `--repo 用户名/hack-af`。
    私库协作者、白名单账号和所有者也可推到有权限的项目分支。
    如果项目读取不到私有 fork，改用获准的主仓库工作分支，保持仓库私有。
 4. 把预览输出中以 `/hack-af quick` 或 `/hack-af full` 开头的整行贴到 [#32](https://github.com/zhoubay/hack-af/issues/32)。
-   也可以登录 GitHub CLI 后运行 `bin/hack-af harbor submit --confirm`，完整评测用
+   也可以登录 GitHub CLI 后运行 `bin/hack-af harbor submit --tier quick --confirm`，完整评测开放后用
    `bin/hack-af harbor submit --tier full --confirm`。二选一，每次只发一条。
 5. 等待机器人回复。用 `bin/hack-af harbor status --request 评论编号 --wait` 也能查询。
    评论编号是申请链接中 `#issuecomment-` 后的数字。

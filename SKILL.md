@@ -22,9 +22,27 @@ out of research records and GitHub. Without a quota request, skip these steps.
 Use the current agent. No global installation or additional model is needed.
 First determine the requested work and time limit, before any local command.
 
+## Plan an open experiment
+
+Read the trusted [research prompt](improve/prompt.md) and
+[exploration skill](improve/explore-policy/SKILL.md) for open predictor work,
+including T001. The local task includes both texts offline. Use them with the
+prior work and constraints below. Preserve the assigned protocol for T002
+replication, T003 independent review, archived replays and Level 1 readings.
+
+Use `--tier full` for new research by default. Keep the same panel from
+planning through feedback and independent review. For direct local
+comparisons pass `TIER=full` to `make compare`. Use a smaller diagnostic
+only on an explicit request. If the selected panel is unavailable, report
+the blocker. Each additional sponsored run still needs authorization.
+
+The method draws on the [ImageNet research prompt](https://trinkle23897.github.io/beating-neural-nets/prompts/imagenet/6.3/revised.md)
+and [exploration policy](https://trinkle23897.github.io/beating-neural-nets/prompts/imagenet/6.3/revised/explore-policy/SKILL.md).
+These are background references. All working instructions are in this repository.
+
 ## Run on Harbor
 
-For a `cloud_quick` plan or an explicit request to use Run on Harbor, follow
+For a `cloud_full` or `cloud_quick` plan or a request to use Run on Harbor, follow
 [the guide](docs/cloud.md) for [issue #32](https://github.com/zhoubay/hack-af/issues/32).
 Hack-AF pays for the comparison. On native Windows, replace `bin/hack-af`
 with `.\bin\hack-af.cmd` in the commands below.
@@ -32,10 +50,12 @@ with `.\bin\hack-af.cmd` in the commands below.
 Keep the signed-in agent on the contributor's machine. Refresh
 official dev in a trusted clone. Read relevant prior work and choose one change.
 Commit it on a separate local branch after reviewing the entire diff and Git
-metadata. Never run untrusted code there. Preview locally with `bin/hack-af harbor plan`.
-The default is quick (12 cases). When the user requests a full comparison, check that
-#32 lists full as available. Use `--tier full` on both
-`harbor plan` and `harbor submit`. No PR, prior run or score is required.
+metadata. Never run untrusted code there. Preview locally with
+`bin/hack-af harbor plan --tier full`. The standalone Harbor CLI defaults
+to Quick when the flag is omitted. Check that #32 explicitly offers the
+selected tier before pushing. If only Quick is open, keep a Full plan local.
+For an explicitly selected diagnostic, pass `--tier quick` to both the
+preview and submission. No PR, prior run or score is required.
 For the public pool use the contributor's own direct fork as the target
 (`--repo LOGIN/hack-af` on both plan and submit if origin is upstream).
 
@@ -61,7 +81,7 @@ budget and current dev before resuming. After the introductory grant is spent,
 wait for reviewed credit or explicit maintainer access.
 
 With permission to share the branch and request one project-funded run, push that
-topic branch and use `bin/hack-af harbor submit --issue 32 --confirm` with the
+topic branch and use `bin/hack-af harbor submit --tier full --issue 32 --confirm` with the
 same tier as the preview, or post the preview line once via a connected GitHub
 account. Keep the branch unchanged until launch. Record the comment ID, then
 use `bin/hack-af harbor status --issue 32 --request ID --wait` or read the
@@ -132,12 +152,12 @@ user's scope.
 2. For a general round, use Level 1 directly with browser-only access,
    a reading request, no trusted checkout or at most
    15 minutes. Skip setup.
-3. Otherwise use `bin/hack-af contribute plan --level auto --budget 30m`
+3. Otherwise use `bin/hack-af contribute plan --level auto --budget 30m --tier full`
    with the agreed budget and optional `--task`. Omit `--auto-pr` during this
    capability check because it forces an experiment. Add `--online` when
    the CLI has authorized GitHub read access. For `static_review`, use Level 1 at
    a verified upstream commit. Never install dependencies just to select a level.
-4. For `cloud_quick` or `cloud_deferred`, follow [Run on Harbor](#run-on-harbor).
+4. For `cloud_full`, `cloud_quick` or `cloud_deferred`, follow [Run on Harbor](#run-on-harbor).
    Keep the selected task, time and personal quota constraints. A guided submission
    alone does not authorize spending project funds. For a blocked plan report the blocker.
 5. For a successful local trial plan, follow the experiment path. With PR permission
@@ -188,7 +208,7 @@ independent review for a qualifying PR.
 ## Start or reconnect
 
 1. Run `bin/hack-af contribute list`. To resume, use the matching run ID and
-   check its task, baseline, budget and PR policy before sending anything.
+   check its task, tier, baseline, budget and PR policy before sending anything.
    Resume only if that policy still matches the user's request. For a finished
    or failed run, inspect the result before considering another trial.
 2. For open research read `bin/hack-af brief` on the trusted host. With GitHub
@@ -230,13 +250,13 @@ independent review for a qualifying PR.
 3. Run the plan first. For example, open research with two archived inputs uses
 
    ```sh
-   bin/hack-af contribute plan --budget 30m --from-commit "$A" --from-commit "$B"
+   bin/hack-af contribute plan --tier full --budget 30m --from-commit "$A" --from-commit "$B"
    ```
 
    For T001 with PR permission use
 
    ```sh
-   bin/hack-af contribute plan --task T001 --budget 30m --auto-pr
+   bin/hack-af contribute plan --tier full --task T001 --budget 30m --auto-pr
    ```
 
    Omit `--auto-pr` for local trials and read-only tasks. Keep all input flags, task selection and the agreed budget unchanged. Carry `--online` and
@@ -253,7 +273,7 @@ independent review for a qualifying PR.
    environment cannot enforce isolation, do not start a trial. For a general
    contribution, proceed with Level 1.
 4. Only after a successful plan, replace `plan` with `start` and keep the
-   same task, budget and permissions. Omit plan-only flags such as `--level`.
+   same task, tier, budget and permissions. Omit plan-only flags such as `--level`.
    Save the returned `run` and actual baseline.
    The process runs in the background. Replace `RUN` below with that local
    ID. It is distinct from a Harbor Trial UUID.
@@ -302,7 +322,7 @@ before repeating an action.
   `finished`, read the host review and report the task, baseline, candidate,
   panel, signed score delta, validity, regressions, run ID and evidence path.
   Explain what was learned and suggest a next test.
-- Local feedback uses 12 cases. Automatic PRs require an independent
+- Local feedback uses the pinned panel. Automatic PRs require an independent
   1,000-case comparison, a strictly higher mean TM-score and full validity
   on both sides. The proposed merge must pass a fresh paired check against
   the latest dev. Refresh and retest whenever the head or base moves.
@@ -312,7 +332,7 @@ before repeating an action.
 - On `failed`, inspect the private log and any receipt. Keep logs local.
   For `unconfirmed` publication, check GitHub by candidate before retrying.
   Do not relabel an old trial after `dev` moves. Use the original trial
-  directory with `import-trial --local-dir` for a later independent
+  directory with `import-trial --tier full --local-dir` for a later independent
   review on the same baseline.
 
 ## Preserve a candidate independently of promotion

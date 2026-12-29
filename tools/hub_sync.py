@@ -13,10 +13,13 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from tools import tiers
+
 ORG, NAME = "zhoubay", "hack-af-improve"
 PACKAGE = "0188f2be-8cce-4924-87ae-64380b4ca7b6"
 DEST = dict(organization_name=ORG, name=NAME)
 SCRIPTS = {"solution/solve.sh", "tests/test.sh"}
+FULL = tiers.SIZES["full"]
 
 
 class SyncError(ValueError):
@@ -31,6 +34,11 @@ def require(condition, message):
 def tag(base):
     require(re.fullmatch("[a-f0-9]{40}", base), "Expected a full dev commit")
     return "0.1.0-g" + base
+
+
+def check_panel(tier, count, seed):
+    require(tier == "full" and type(count) is int and count == FULL and type(seed) is int and seed == 42,
+            f"Expected the full development panel ({FULL} cases, seed 42)")
 
 
 def checkout(base):
@@ -76,6 +84,7 @@ def inventory(task, base):
     require(SCRIPTS | {"README.md"} <= files.keys(), "Missing scripts or task card")
     config = Task(task).config
     pin = json.loads((task / "environment/base.json").read_text())
+    check_panel(pin.get("tier"), pin.get("limit"), pin.get("seed"))
     metadata = tomllib.loads((task / "task.toml").read_text())["metadata"]
     if "history_sha256" in pin or {"environment/history.py", "environment/history.json"} & files.keys():
         require("environment/history.py" in files and "history_sha256" in pin
@@ -84,9 +93,8 @@ def inventory(task, base):
                 "History does not match the selected baseline")
     require(config.task.name == ORG + "/" + NAME and config.task.version == tag(base)
             and pin["base_commit"] == metadata["base_commit"] == base
-            and pin["development_sha256"] == files["environment/dev.tar.gz"]
-            and (pin["tier"], pin["limit"], pin["seed"]) == ("quick", 12, 42),
-            "Wrong destination, revision or development panel")
+            and pin["development_sha256"] == files["environment/dev.tar.gz"],
+            "Wrong destination, revision or development data")
     require(config.artifacts == ["/app/proposal"] and config.agent.user == "contestant"
             and config.verifier.environment_mode == "separate"
             and config.environment.network_mode == config.verifier.environment.network_mode == "no-network",
@@ -104,14 +112,15 @@ def check_oracle(jobs, base):
     trial = json.loads(trials[0].read_text())
     require(trial["exception_info"] is None and trial["reward_valid"] is True, "Oracle failed")
     result = json.loads((trials[0].parent / "verifier/improvement.json").read_text())
-    require(result.get("base_commit") == base and result.get("total_cases") == 12
-            and result.get("split") == "development" and result.get("seed") == 42
+    # The verifier reports the panel length, but may omit the tier name.
+    check_panel(result.get("tier", "full"), result.get("total_cases"), result.get("seed"))
+    require(result.get("base_commit") == base and result.get("split") == "development"
             and result.get("reward") == result.get("delta") == 0, "Unexpected Oracle result")
     a, b = result["base"], result["candidate"]
     rows = a["cases"]
-    require(a == b and a["valid_rate"] == 1 and len(rows) == len({r["id"] for r in rows}) == 12
+    require(a == b and a["valid_rate"] == 1 and len(rows) == len({r["id"] for r in rows}) == FULL
             and all(r["status"] == "ok" and 0 <= r["score"] <= 1 for r in rows),
-            "Oracle requires twelve identical valid pairs")
+            f"Oracle requires {FULL} identical valid pairs")
 
 
 async def private_latest(api):
@@ -189,7 +198,7 @@ def main():
         print("digest=" + build(args.out, args.base))
     elif args.action == "oracle":
         check_oracle(args.jobs, args.base)
-        print("Oracle passed with 12 valid ties")
+        print(f"Oracle passed with {FULL} valid ties (full, seed 42)")
     else:
         checkout(args.base)
         try:

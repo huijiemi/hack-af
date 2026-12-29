@@ -1,7 +1,6 @@
 """Build an offline, oracle-only sponsored comparison from pinned Git objects."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -193,14 +192,9 @@ def build(repo: Path, base: str, candidate: str, out: Path, *, tier="quick") -> 
         except ValueError:
             # Static parser diagnostics can include arbitrary contributor text.
             raise ValueError("Candidate failed the submission audit") from None
-        pin = improve_task.build(repo, base, task)
+        pin = improve_task.build(repo, base, task, tier=tier)
         if pin["seed"] != 42 or pin["submission_sha256"] == digest:
             raise ValueError("Expected a changed predictor on the pinned development panel")
-        # The shared improvement task defaults to quick. The offline verifier
-        # reads this manifest once and scores both predictors on its prefix.
-        pin.update(tier=tier, limit=tiers.SIZES[tier])
-        (task / "environment/base.json").write_bytes(
-            (json.dumps(pin, sort_keys=True, indent=2) + "\n").encode())
         proposal.mkdir()
         proposal.chmod(0o755)
         frozen.rename(proposal / "submission")

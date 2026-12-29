@@ -15,6 +15,12 @@ explain the logic and data sources in `submission/RULES.md`. Rule IDs and the
 the comparison baseline. You can start from an archived commit even when
 it never reached `dev`.
 
+Open experiments include the [research prompt](../improve/prompt.md) and
+[exploration skill](../improve/explore-policy/SKILL.md). Pair recurring
+failures with similar successes, test competing decisions and keep per-case
+evidence through ablation. Replications and read-only audits retain their
+assigned goals.
+
 Use the [experiment archive](experiment-archive.md) to share reusable commits,
 including ties, negative results and failures with recoverable code. A PR is
 for promoting a candidate that improves the full development score. A reviewer
@@ -127,7 +133,7 @@ cat build/control/review/review.md
 
 `--trial` checks the Harbor CLI, configured Docker service and default
 local images. It does not authenticate to a model or GitHub. The oracle
-submits the unchanged program. Expect 12 valid pairs, all tied and zero
+submits the unchanged program. Expect 1,000 valid pairs, all tied and zero
 reward. If results differ, inspect the trial logs before spending model
 credits.
 
@@ -161,16 +167,22 @@ both commands. Add `--online` to consult live board activity with authorized
 GitHub read access. T003 is a read-only audit. It cannot replace the starting
 predictor or submit a PR. A claim is always separate.
 
-The commands above use 12 cases without publication. For a standard
-submission round, include `--auto-pr` in both the experiment plan and
-start for GitHub preflight and a 1,000-case host review. **A qualifying change
+New `contribute` and `improve` experiments default to Full, with 1,000 public
+cases in ID order and seed 42. Feedback, the separate verifier and the
+independent host review use the selected tier. For a 12-case diagnostic,
+pass `--tier quick` to both plan and start. The lower-level `improve`
+command also supports `--tier extended` for 100 cases.
+
+The commands above keep results local. Only with publication permission,
+include `--auto-pr` in both plan and start for GitHub preflight. This option
+requires Full. **A qualifying change
 may be published as soon as verification finishes.** Step 5 describes what
 GitHub receives and the conditions for publication. For manual review first,
 leave off `--auto-pr` and use steps 4 and 5 later.
 
 Use the returned `run` ID in place of `RUN`. To reconnect after a client
 interruption, use `bin/hack-af contribute list` and check the original
-budget and publication setting with `bin/hack-af contribute status RUN`.
+budget, tier and publication setting with `bin/hack-af contribute status RUN`.
 While `ready`, the agent calls `bin/hack-af contribute task RUN` and works
 through `bin/hack-af contribute exec RUN` on stdin. The agent then runs
 `bin/hack-af contribute finish RUN` to pack and close the submission, and
@@ -215,7 +227,9 @@ hack-af improve --branch "$branch" --agent session --budget 2h --out build/live 
 In a second terminal under the same Linux user, read the instructions and
 pass shell commands on stdin. Only the task, container commands and the
 finish operation are available in the manual flow. The supervised controller also uses an idempotent pack operation so it can retry on a lost acknowledgment. Use a trusted controller. Never type
-credentials into the session. Each command has a 240-second timeout.
+credentials into the session. The direct feedback command below can run for
+up to 1,200 seconds within the agent budget. Other commands, including shell
+pipelines, keep the 240-second limit. A conflicting `--limit` is rejected.
 
 ```bash
 python3 -IB tools/session_client.py build/live/session task
@@ -230,15 +244,17 @@ Closing triggers verification.
 ### Inspect the outcome
 
 The agent edits `/app/repo`, with the frozen baseline at `/opt/base`.
-Use `python /opt/af/feedback.py --limit 3` inside the agent for fast feedback.
+Run `python -B /opt/af/feedback.py > /tmp/comparison.json` inside the
+container to use the panel in `/opt/af/base.json`. Inspect the signed changes
+and keep each comparison under a separate filename before the next run.
 The agent and verifier use disconnected runtime environments. Only public
 AFDB v6 development examples enter the task.
 
 | File under the run directory | What to check |
 | --- | --- |
-| `hack-af-improve/environment/base.json` | Commit, predictor and data fingerprints |
+| `hack-af-improve/environment/base.json` | Commit, tier, predictor and data fingerprints |
 | `jobs/*/*/artifacts/app/proposal/` | Proposed predictor, rationale, experiment log, ablation and base ID, plus any catalog or new tests |
-| `jobs/*/*/verifier/improvement.json` | Separate Harbor rerun on the first 12 IDs with seed 42 |
+| `jobs/*/*/verifier/improvement.json` | Separate Harbor rerun on the selected panel, seed 42 |
 | `review/review.md` | Host score change, validity, regressions, runtime, size and publication decision |
 | `review/comparison/comparison.json` | Host Docker settings, submission fingerprints and paired evidence |
 | `review/changes.patch` and `review/candidate.bundle` | Exact patch and incremental Git bundle relative to the recorded parent |
@@ -266,15 +282,16 @@ unset local_trial
 matches=("${trial:?Select a successful run from step 3}"/jobs/*/*/result.json)
 if [[ ${#matches[@]} == 1 && -f "${matches[0]}" ]]; then
     folder=$(dirname "${matches[0]}")
-    hack-af import-trial --branch "$branch" --local-dir "$folder" --tier extended --out "$trial/check100" &&
-        cat "$trial/check100/review/review.md" && local_trial=$folder
+    hack-af import-trial --branch "$branch" --local-dir "$folder" --tier full --out "$trial/check1000" &&
+        cat "$trial/check1000/review/review.md" && local_trial=$folder
 else
     echo 'Expected exactly one local trial in this run.' >&2
 fi
 ```
 
-The 100-case run is diagnostic. For all 1,000 cases, use
-`--tier full --out "$trial/check1000"`. If `dev` moved, preserve the old
+Standalone `import-trial` and `make compare` still default to Quick.
+For 1,000 cases specify `--tier full` on import or `TIER=full` on Make.
+If `dev` moved, preserve the old
 result with [an archive-only import](trials.md#preserve-a-historical-trial)
 and start a fresh experiment against current `dev` for promotion. Never edit
 `base_commit.txt` to relabel an older result.

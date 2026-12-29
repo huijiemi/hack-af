@@ -4,12 +4,22 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import stat
 import sys
 
 
 REQUEST_LIMIT = 256 * 1024
+_FEEDBACK = re.compile(
+    r"python3?(?:[ \t]+-B)?[ \t]+/opt/af/feedback\.py"
+    r"(?:[ \t]+--limit(?:=|[ \t]+)\d+)?(?:[ \t]*>>?[ \t]*[\w./-]+)?"
+)
+
+
+def command_timeout(command):
+    """Allow a direct feedback run and optional output redirect within the session budget."""
+    return 1200 if command and _FEEDBACK.fullmatch(command.strip()) else 240
 
 
 @contextmanager
@@ -38,7 +48,7 @@ def exchange(session, op, command=None):
     with endpoint(session) as path, socket.socket(socket.AF_UNIX) as channel:
         if not stat.S_ISSOCK(path.lstat().st_mode):
             raise ValueError("Expected a local session socket")
-        channel.settimeout(270)
+        channel.settimeout(command_timeout(message.get("command")) + 30)
         channel.connect(str(path))
         channel.sendall(data)
         with channel.makefile("rb") as stream:
