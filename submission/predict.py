@@ -95,7 +95,7 @@ def extend(origin, axes, codes):
 
 
 def candidates(s, labels, rng, retry):
-    """Vary coil torsions freely and regular runs conservatively."""
+    """Include short helical turns among the independent coil draws."""
     count = 48
     ids = np.empty((count,len(s)), dtype=int)
     for i, (aa, label) in enumerate(zip(s, labels)):
@@ -113,6 +113,15 @@ def candidates(s, labels, rng, retry):
     if retry:
         width = min(3,len(s))
         ids[:,:width] = rng.integers(len(STATES), size=(count,width))
+    else:
+        # A coil block has at most four overlapping four-site windows.
+        # Assign separate rows so each proposal commits to only one turn.
+        row = 0
+        copies = 1 if len(s) == 4 else 6
+        for i in range(len(s) - 3):
+            if labels[i:i+4] == 'CCCC' and all(aa not in 'GP' for aa in s[i:i+4]):
+                ids[row:row+copies, i:i+4] = 0
+                row += copies
     return ids
 
 
