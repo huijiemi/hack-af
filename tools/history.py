@@ -64,6 +64,16 @@ def _tree(repo, oid):
     return (entries.get("submission"), entries.get("rules/catalog.json")), tuple(entries.get(p) for p in LEDGERS)
 
 
+def _entry_key(name):
+    match = re.fullmatch(r"records/evidence/(" + evidence.OID + r")(\.[0-9]+)?\.json", name)
+    if match and (match[2] or "") in SIZE_FOR_SUFFIX:
+        return match[1], SIZE_FOR_SUFFIX[match[2] or ""]
+    promotion = re.fullmatch(r"records/promotions/(" + evidence.OID + r")\.json", name)
+    if promotion:
+        return promotion[1], "promotion"
+    raise ValueError("Expected regular, bounded evidence JSON named by revision and tier")
+
+
 def _entries(repo, oid):
     data = revisions._git(repo, "ls-tree", "-r", "-l", "-z", oid, "--", *LEDGERS)
     entries = {}
@@ -72,20 +82,48 @@ def _entries(repo, oid):
             continue
         meta, path = entry.split(b"\t", 1)
         mode, kind, blob, size = meta.split()
-        name = path.decode("ascii")
-        match = re.fullmatch(r"records/evidence/(" + evidence.OID + r")(\.[0-9]+)?\.json", name)
-        promotion = re.fullmatch(r"records/promotions/(" + evidence.OID + r")\.json", name)
         if mode != b"100644" or kind != b"blob" or int(size) > evidence.MAX_RECEIPT:
             raise ValueError("Expected a bounded, regular evidence file")
-        if promotion:
-            entries[promotion[1], "promotion"] = blob.decode("ascii")
-        elif match and (match[2] or "") in SIZE_FOR_SUFFIX:
-            entries[match[1], SIZE_FOR_SUFFIX[match[2] or ""]] = blob.decode("ascii")
-        else:
-            raise ValueError("Expected regular, bounded evidence JSON named by revision and tier")
+        entries[_entry_key(path.decode("ascii"))] = blob.decode("ascii")
     if any((rev, promotions.FULL) not in entries for rev, tier in entries if tier == "promotion"):
         raise ValueError("Missing corresponding Full candidate receipt")
     return entries
+
+
+def _overlay(repo, root, rows, known):
+    """Add verified Full pairs after checking the entire committed ledger, including its ancestry."""
+    if not root.is_dir() or root.is_symlink():
+        raise ValueError("Expected a regular receipt directory")
+    extra = {}
+    directories = [root]
+    while directories:
+        for path in directories.pop().iterdir():
+            name = path.relative_to(root).as_posix()
+            if path.is_symlink():
+                raise ValueError("Unexpected receipt symlink")
+            if name in ("records", *LEDGERS) and path.is_dir():
+                directories.append(path)
+                continue
+            rev, kind = _entry_key(name)
+            if rev not in rows or kind not in (promotions.FULL, "promotion"):
+                raise ValueError("Expected Full receipts for first-parent revisions")
+            info = path.stat()
+            if not path.is_file() or info.st_nlink != 1 or info.st_size > evidence.MAX_RECEIPT:
+                raise ValueError("Expected a bounded, regular receipt file")
+            raw = path.read_bytes()
+            blob = known.get((rev, kind))
+            if blob is not None and revisions._git(repo, "cat-file", "blob", blob) != raw:
+                raise ValueError("Extra receipt conflicts with committed evidence")
+            extra[rev, kind] = raw
+    for rev, _ in extra:
+        if (rev, promotions.FULL) not in extra or (rev, "promotion") not in extra:
+            raise ValueError("Expected paired Full receipts")
+    known.update(extra)
+
+
+def _read(repo, source):
+    raw = source if isinstance(source, bytes) else revisions._git(repo, "cat-file", "blob", source)
+    return paired._json(raw.decode("utf-8"))
 
 
 def _classify(row, receipt, size, panels):
@@ -114,7 +152,7 @@ def _classify(row, receipt, size, panels):
     return result
 
 
-def build(repo: Path, tip="HEAD"):
+def build(repo: Path, tip="HEAD", *, extra_receipts: Path | None = None):
     rows = {}
     known, catalog, cache = {}, {}, {}
     prior_catalog, prior_submission = None, None
@@ -143,18 +181,19 @@ def build(repo: Path, tip="HEAD"):
                      "valid_rate": None}
         catalog = updated or None
         prior_catalog, prior_submission = inputs[1], source["submission_sha256"]
+    if extra_receipts is not None:
+        _overlay(repo, extra_receipts, rows, known)
     panels, promoted = {}, []
     for oid, row in rows.items():
         row["evaluations"] = []
         for size in sorted(SUFFIX):
             blob = known.get((oid, size))
             if blob is not None:
-                receipt = paired._json(revisions._git(repo, "cat-file", "blob", blob).decode())
+                receipt = _read(repo, blob)
                 result = _classify(row, receipt, size, panels)
                 row["evaluations"].append(result)
                 if size == promotions.FULL and (oid, "promotion") in known:
-                    raw = revisions._git(repo, "cat-file", "blob", known[oid, "promotion"])
-                    note = paired._json(raw.decode("utf-8"))
+                    note = _read(repo, known[oid, "promotion"])
                     parent = rows[row["parents"][0]] if row["parents"] else None
                     promoted.append(promotions.summarize(note, row, parent, result, receipt["settings"]))
         if row["evaluations"]:
