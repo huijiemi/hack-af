@@ -81,6 +81,18 @@ def promotion_passes(scores):
             and not scores["regressions"] and 0 <= a["reward"] < b["reward"] <= 1)
 
 
+def score_label(data):
+    """One Actions check name from the same validated numbers as the Full report."""
+    scores = data["scores"]
+    a, b = scores["base"], scores["candidate"]
+    delta = b["reward"] - a["reward"]
+    # A strict improvement may be smaller than the displayed precision.
+    change = f"{delta:+.7f}" if delta == 0 or abs(delta) >= 1e-7 else f"{delta:+.3g}"
+    return (f"Full {scores['total_cases']} · TM {a['reward']:.7f} → {b['reward']:.7f} ({change})"
+            f" · valid {a['successful_cases']} → {b['successful_cases']}"
+            f" · dev {data['sources']['base']['commit'][:7]}")
+
+
 def summary(data):
     lines = ["# hack-af", ""]
     for label, record in data["sources"].items():
@@ -112,6 +124,9 @@ def summary(data):
 
 def run(args):
     promotion = getattr(args, "promotion", False)
+    output = getattr(args, "score_output", None)
+    if output is not None and not promotion:
+        raise ValueError("A score check requires a Full PR promotion")
     if promotion and (args.check_only or not args.require_head or args.limit != tiers.SIZES["full"]):
         raise ValueError("Promotion requires the exact PR merge and a fresh full comparison")
     if not 1 <= args.limit <= tiers.SIZES["full"]:
@@ -137,6 +152,10 @@ def run(args):
         report = summary(data)
         (args.out / "comparison.json").write_text(json.dumps(data, allow_nan=False, indent=2) + "\n")
         (args.out / "comparison.md").write_text(report)
+        if output is not None:
+            # A measured tie, regression or loss of validity must remain visible on failure.
+            with output.open("a", encoding="utf-8") as stream:
+                print("score=" + score_label(data), file=stream)
         print(report, end="")
     return int(data.get("review_required", False))
 
@@ -149,6 +168,8 @@ def main():
     parser.add_argument("--require-head", help="Verify the exact two parents of a GitHub PR merge")
     parser.add_argument("--promotion", action="store_true",
                         help="Require a strict gain with both revisions fully valid on all 1,000 cases")
+    parser.add_argument("--score-output", type=Path,
+                        help="Append the measured Full score to the Actions step output file")
     size = parser.add_mutually_exclusive_group()
     size.add_argument("--tier", choices=tiers.SIZES, default="quick",
                       help="Public panel in ID order (default: quick)")

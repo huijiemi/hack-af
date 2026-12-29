@@ -123,6 +123,16 @@ private data, ZIPs and build outputs out of Git.
 The **Public paired evaluation** checks the proposed merge against its exact
 base. Any change inside `submission/`, including `RULES.md`, triggers the
 full gate. Changes outside an unchanged submission take the maintenance
-path. Maintainers review the evidence and sources. Once merged, fetch
+path.
+
+In the PR commit's **Checks**, look for **Full 1000**. The arrows show
+the base and proposed merge in that order, for both mean fixed TM-score
+and valid predictions. The signed change is candidate minus base. The
+last field identifies the tested `dev` commit. A completed evaluation
+shows scores even on failure. Cancelled or stale runs, manual comparisons
+and maintenance checks do not publish a score. Open **Public paired
+evaluation** for the required decision and full report.
+
+Maintainers review the evidence and sources. Once merged, fetch
 `upstream/dev` for the shared version. The [development board](../records/README.md)
 uses separately reviewed receipts. Blind contest entry is separate.
