@@ -27,25 +27,37 @@ def secondary(sequence):
     # representation of turns and short interruptions in a long helix.
     h = np.convolve(odds[0], [0.12, 0.2, 0.36, 0.2, 0.12], 'same')
     e = np.convolve(odds[1], [0.2, 0.6, 0.2], 'same')
-    # Semi-Markov segmentation. A coil has zero cost. Each regular segment
-    # pays a start penalty and a small cost for very long runs.
+    return decode(h - 0.02 - 0.25*np.maximum(e, 0),
+                  e - 0.15 - 0.32*np.maximum(h, 0))
+
+
+def decode(helix, strand):
+    """Choose disjoint runs in linear time, with two coils between runs."""
+    n = len(helix)
     energy = np.zeros(n+1)
     trace = [None]
-    regular = [
-        ('H', h-0.02-0.25*np.maximum(e,0), 6, 25, 1.8, 15),
-        ('E', e-0.15-0.32*np.maximum(h,0), 3, 8, 1.8, 5),
-    ]
+    h_score = -np.inf
+    h_start = 0
     for stop in range(1,n+1):
         best = (energy[stop-1], stop-1, 'C')
-        for label, local, lo, hi, penalty, typical in regular:
-            total = 0.
-            for size in range(1,min(stop,hi)+1):
-                start = stop-size
-                total += local[start]
-                if size >= lo:
-                    value = energy[max(0,start-2)] + total - penalty - 0.07*max(0,size-typical)**2
-                    if value > best[0]:
-                        best = (value, start, label)
+        if stop >= 6:
+            # Every longer helix extends a legal helix ending one site earlier.
+            # Keep its score even when the best overall prefix ends in C or E.
+            start = stop - 6
+            opened = energy[max(0, start-2)] + helix[start:stop].sum() - 1.8
+            h_score += helix[stop-1]
+            if opened >= h_score:
+                h_score, h_start = opened, start
+            if h_score > best[0]:
+                best = (h_score, h_start, 'H')
+        total = 0.
+        for size in range(1, min(stop, 8)+1):
+            start = stop-size
+            total += strand[start]
+            if size >= 3:
+                value = energy[max(0,start-2)] + total - 1.8 - 0.07*max(0,size-5)**2
+                if value > best[0]:
+                    best = (value, start, 'E')
         energy[stop] = best[0]
         trace.append(best[1:])
     states = ['C'] * n
