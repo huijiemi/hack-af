@@ -39,28 +39,36 @@ def allowance(uid, public, user_limit, intro_limit=1):
     return False, min(1 + count, user_limit) if user_limit is not None else None
 
 
-def reservations(api, path, midnight, *, lifetime=False):
-    # An introductory run needs the whole ledger, including earlier UTC days.
+def comments(api, path, *, since=None, pages=100):
     query = {"per_page": 100}
-    if not lifetime:
-        query["since"] = (midnight - timedelta(seconds=1)).isoformat()
-    for page in range(1, 101 if lifetime else 11):
+    if since is not None:
+        query["since"] = (since - timedelta(seconds=1)).isoformat()
+    for page in range(1, pages + 1):
         rows = api.api(path + "?" + urlencode(dict(query, page=page)))
         if not isinstance(rows, list) or len(rows) > 100:
             raise ValueError("Incomplete quota ledger")
-        for row in rows:
-            author = row.get("user") or {}
-            if (author.get("id") != BOT_ID or author.get("login") != "github-actions[bot]"
-                    or author.get("type") != "Bot"):
-                continue
-            match = SLOT.fullmatch(row["body"].splitlines()[0]) if row.get("body") else None
-            if match:
-                today = datetime.fromisoformat(row["created_at"]) >= midnight
-                if lifetime or today:
-                    yield today, *match.groups()
+        yield from rows
         if len(rows) < 100:
             return
     raise Declined("Too many comments to check the sponsored limit safely.")
+
+
+def actions_bot(author):
+    return (author.get("id") == BOT_ID and author.get("login") == "github-actions[bot]"
+            and author.get("type") == "Bot")
+
+
+def reservations(api, path, midnight, *, lifetime=False):
+    # An introductory run needs the whole ledger, including earlier UTC days.
+    rows = comments(api, path, since=None if lifetime else midnight, pages=100 if lifetime else 10)
+    for row in rows:
+        if not actions_bot(row.get("user") or {}):
+            continue
+        match = SLOT.fullmatch(row["body"].splitlines()[0]) if row.get("body") else None
+        if match:
+            today = datetime.fromisoformat(row["created_at"]) >= midnight
+            if lifetime or today:
+                yield today, *match.groups()
 
 
 def availability(api, path, now, uid, *, public, cid=None, head=None,
@@ -103,14 +111,19 @@ def availability(api, path, now, uid, *, public, cid=None, head=None,
     period = "utc_day"
     if introductory:
         period = "once" if limit == 1 else "lifetime"
-    return dict(period=period, limit=limit, user_daily_remaining=daily_left,
+    return dict(period=period, limit=limit, user_daily_limit=daily_limit,
+                user_daily_used=personal_today, user_daily_remaining=daily_left,
+                lifetime_limit=limit if introductory else None, lifetime_remaining=intro_left,
                 personal_remaining=intro_left if introductory else daily_left,
-                project_remaining=pool, available=remaining,
+                project_daily_limit=project_limit, project_daily_used=project,
+                project_unlimited=project_limit is None, project_remaining=pool, available=remaining,
                 unlimited=remaining is None, reason=reason)
 
 
 def can_reserve(budget):
     """An unknown estimate must never be mistaken for unlimited capacity."""
+    if budget.get("status", "open") != "open":
+        return False
     available = budget["available"]
     if available is None:
         return budget.get("unlimited") is True
