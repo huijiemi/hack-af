@@ -9,6 +9,8 @@ from tools import attempts, pr_credit
 
 BOT_ID = 41898282
 SLOT = re.compile(r"<!-- hack-af-slot:v1 ([1-9][0-9]{0,19}) ([1-9][0-9]{0,19}) ([a-f0-9]{40}) -->")
+# Keep the first line readable by older clients so full runs also spend shared slots.
+FULL_MARKER = "<!-- hack-af-tier:full -->"
 
 
 class Declined(ValueError):
@@ -53,30 +55,36 @@ def reservations(api, path, midnight, *, lifetime=False):
             if (author.get("id") != BOT_ID or author.get("login") != "github-actions[bot]"
                     or author.get("type") != "Bot"):
                 continue
-            match = SLOT.fullmatch(row["body"].splitlines()[0]) if row.get("body") else None
+            lines = (row.get("body") or "").splitlines()
+            match = SLOT.fullmatch(lines[0]) if lines else None
             if match:
                 today = datetime.fromisoformat(row["created_at"]) >= midnight
                 if lifetime or today:
-                    yield today, *match.groups()
+                    tier = "full" if len(lines) > 1 and lines[1] == FULL_MARKER else "quick"
+                    yield today, *match.groups(), tier
         if len(rows) < 100:
             return
     raise Declined("Too many comments to check the sponsored limit safely.")
 
 
 def availability(api, path, now, uid, *, public, cid=None, head=None,
-                 user_limit=None, project_limit=None, intro_limit=1):
+                 user_limit=None, project_limit=None, intro_limit=1, tier="quick", full_limit=0):
     if type(uid) is not int or not 0 < uid < 10**20:
         raise ValueError("Invalid GitHub user ID")
+    if tier not in ("quick", "full") or type(full_limit) is not int or full_limit < 0:
+        raise ValueError("Invalid sponsored tier or budget")
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     introductory, limit = allowance(uid, public, user_limit, intro_limit)
     lifetime = introductory and limit is not None and limit > 0
-    project = personal_today = personal_total = 0
+    project = personal_today = personal_total = full_today = 0
     # Always scan for duplicates, even if neither daily limit is enabled.
-    for today, request, actor, candidate in reservations(api, path, midnight, lifetime=lifetime):
+    for today, request, actor, candidate, reserved_tier in reservations(api, path, midnight, lifetime=lifetime):
         if today:
-            if request == str(cid) or candidate == head:
-                raise Declined("This request or candidate already has a reservation today. Check the earlier result.")
+            if request == str(cid) or (candidate == head and reserved_tier == tier):
+                raise Declined("This request or candidate already has a reservation for this tier today. "
+                               "Check the earlier result.")
             project += 1
+            full_today += reserved_tier == "full"
         if actor == str(uid):
             personal_total += 1
             if today:
@@ -86,7 +94,8 @@ def availability(api, path, now, uid, *, public, cid=None, head=None,
     daily_left = max(0, daily_limit - personal_today) if daily_limit is not None else None
     intro_left = max(0, limit - personal_total) if introductory and limit is not None else None
     pool = max(0, project_limit - project) if project_limit is not None else None
-    remaining = min((n for n in (intro_left, daily_left, pool) if n is not None), default=None)
+    full_left = max(0, full_limit - full_today) if tier == "full" else None
+    remaining = min((n for n in (intro_left, daily_left, pool, full_left) if n is not None), default=None)
     reason = None
     if intro_left == 0:
         if limit == 0:
@@ -96,6 +105,9 @@ def availability(api, path, now, uid, *, public, cid=None, head=None,
         else:
             reason = "The introductory allowance has been used."
         reason += " Keep your candidate commit. A reviewed contribution unlocks further runs."
+    elif full_left == 0:
+        reason = ("Full runs are disabled. Check #32 for availability." if full_limit == 0 else
+                  "The sponsored full daily limit has been reached. Check again after midnight UTC.")
     elif remaining == 0:
         scope = "project" if pool == 0 else "user"
         reason = (f"The sponsored {scope} daily limit has been reached. Keep your candidate commit "

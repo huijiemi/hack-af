@@ -143,6 +143,10 @@ qualify a record. A lower mean is a reason to investigate trade-offs.
 
 ## Request a larger comparison
 
+Before opening a PR, check [#32 and the sponsored guide](docs/cloud.md#choose-a-panel)
+for full availability. Use `bin/hack-af cloud plan --tier full` to preview a direct
+candidate comparison. It does not require an earlier score or an open PR.
+
 The required check for a predictor PR compares the live `dev` tip with the
 exact proposed merge on all 1,000 public cases. Both sides must be entirely
 valid and the mean fixed TM-score must strictly increase. If either side
