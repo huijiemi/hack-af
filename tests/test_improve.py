@@ -89,10 +89,23 @@ class FlowTests(unittest.TestCase):
     def test_prepare_and_read_only_replay(self):
         data = self.call("--prepare-only")
         self.assertEqual(data["rounds"][0]["status"], "prepared")
+        self.assertEqual(data["tier"], "full")
+        pin = json.loads((self.out / "hack-af-improve/environment/base.json").read_text())
+        self.assertEqual((pin["tier"], pin["limit"]), ("full", 1000))
         self.assertTrue((self.out / "hack-af-improve/task.toml").exists())
         self.assertFalse((self.out / "jobs").exists())
         with self.assertRaises(ValueError):
             self.call("--prepare-only")
+
+    def test_selected_task_and_tier_reach_the_offline_agent(self):
+        for task, explore in (("T001", True), ("T002", False)):
+            self.out = self.tmp / task
+            data = self.call("--prepare-only", "--research-task", task, "--tier", "extended")
+            self.assertEqual(data["tier"], "extended")
+            instructions = (self.out / "hack-af-improve/instruction.md").read_text()
+            self.assertIn("`extended` panel of 100 public cases", instructions)
+            self.assertEqual("## Explore predictor decisions" in instructions, explore)
+            self.assertEqual("## Research prompt" in instructions, explore)
 
     def test_selected_task_uses_pinned_branch_and_only_reviewed_prompt(self):
         self.call("--prepare-only", "--research-task", "T003")
@@ -100,6 +113,7 @@ class FlowTests(unittest.TestCase):
         self.assertIn("T003", assignment)
         self.assertIn(self.base, assignment)
         self.assertNotIn("Edit `submission/", assignment)
+        self.assertNotIn("## Explore predictor decisions", assignment)
         self.assertEqual(json.loads((self.out / "run.json").read_bytes())["rounds"][0]["research_task"], "T003")
         with self.assertRaisesRegex(ValueError, "Unknown task"):
             self.call("--prepare-only", "--research-task", "custom")
@@ -123,7 +137,7 @@ class FlowTests(unittest.TestCase):
         trial = self.tmp / "jobs/run/trial"
         (trial / "verifier").mkdir(parents=True)
         (trial / "artifacts/app/proposal").mkdir(parents=True)
-        check = {"base_commit": self.base, "reward": 0, "official": False, "total_cases": 12}
+        check = {"base_commit": self.base, "reward": 0, "official": False, "total_cases": 1000}
         improve.save(trial / "verifier/improvement.json", check)
         result = {"verifier_environment_mode": "separate", "reward_valid": True,
                   "exception_info": None, "finished_at": "time", "verifier_result": {"rewards": {"reward": 0}}}
@@ -136,6 +150,15 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(improve.completed(self.tmp / "jobs", self.base)[1], check)
         with self.assertRaises(ValueError):
             improve.completed(self.tmp / "jobs", "a" * 40)
+        for n in (12, 100, 999, 1000.0):
+            (trial / "verifier/improvement.json").write_text(json.dumps(dict(check, total_cases=n)))
+            with self.assertRaisesRegex(ValueError, "mismatched"):
+                improve.completed(self.tmp / "jobs", self.base)
+            if n in (12, 100):
+                self.assertEqual(improve.read_trial(trial, self.base)[1]["total_cases"], n)
+            else:
+                with self.assertRaisesRegex(ValueError, "mismatched"):
+                    improve.read_trial(trial, self.base)
 
     def test_handoff_advances_only_after_positive_host_result(self):
         seen = []

@@ -8,7 +8,7 @@ from pathlib import Path
 import time
 
 from harbor.agents.base import BaseAgent
-from tools.session_client import endpoint, REQUEST_LIMIT
+from tools.session_client import command_timeout, endpoint, REQUEST_LIMIT
 
 
 def _clip(text, limit):
@@ -70,7 +70,7 @@ class LocalSessionAgent(BaseAgent):
                 if packaged is not None:
                     return {"code": 1, "stderr": "Already packaged. Retry finish only."}
             try:
-                result = await environment.exec(command=command, cwd="/app", timeout_sec=240)
+                result = await environment.exec(command=command, cwd="/app", timeout_sec=command_timeout(command))
             except Exception:
                 # Host-side exception messages may contain privileged runtime details.
                 return {"code": 2, "stderr": "Harbor could not complete the command."}

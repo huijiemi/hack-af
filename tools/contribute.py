@@ -30,6 +30,8 @@ PROJECT = publish_preflight.UPSTREAM
 RUN_ID = re.compile(r"[0-9a-f]{12}")
 ACTIVE = {"starting", "ready", "reviewing", "paused"}
 SHORT_BUDGET = 15 * 60
+OPEN_RESEARCH = ("Explore a complete predictor commit. Follow improve/prompt.md and "
+                 "improve/explore-policy/SKILL.md in the trusted checkout.")
 
 
 def options():
@@ -42,6 +44,8 @@ def options():
     experiment_inputs.options(shared)
     shared.add_argument("--branch", help="Trusted remote/dev. Prefer upstream/dev in a fork.")
     shared.add_argument("--budget", type=improve.seconds, default=1800, help="Agent time only (default 30m)")
+    shared.add_argument("--tier", choices=("quick", "full"), default="full",
+                        help="Compare 1,000 cases (full, default) or 12 (quick). --auto-pr requires full.")
     shared.add_argument("--auto-pr", action="store_true",
                         help="Preflight GitHub and authorize eligible submission after all 1,000 cases")
     shared.add_argument("--online", action="store_true", help="Include live GitHub coordination (read only)")
@@ -154,20 +158,24 @@ def _cloud_plan(args, reason, branch):
         return _static_plan(args, "Read-only task.", item)
     estimate = cloud_client.estimate_quota() if args.online else None
     deferred = estimate is not None and not can_reserve(estimate)
-    return dict(level=2, status="cloud_deferred" if deferred else "cloud_quick",
+    return dict(level=2, status="cloud_deferred" if deferred else f"cloud_{args.tier}",
                 reason=estimate["reason"] if deferred else reason, branch=branch, base_commit=base,
-                task=task, assignment=community.task_prompt(task) if task else "Explore a complete predictor commit.",
+                task=task, assignment=community.task_prompt(task) if task else OPEN_RESEARCH,
                 coordination=item["status"] if item else "independent", issue=item["issue"] if item else None,
-                budget_sec=args.budget, tier="quick", auto_pr=False, guide="docs/cloud.md",
+                budget_sec=args.budget, tier=args.tier, auto_pr=False, guide="docs/cloud.md",
                 sponsor_issue=cloud_client.SPONSOR_ISSUE, sponsor_quota=estimate,
                 next=("Keep the candidate on a local topic branch. Record its commit and run hack-af harbor quota later. "
                       "Do not push, post or retry." if deferred else
+                      f"Run hack-af harbor quota and confirm #{cloud_client.SPONSOR_ISSUE} explicitly offers "
+                      f"{args.tier}. If either check fails, keep the candidate local. "
                       "To use Run on Harbor, refresh dev and commit the candidate on a topic branch. "
-                      "Preview with hack-af harbor plan. Check hack-af harbor quota before pushing. "
+                      f"Preview with hack-af harbor plan --tier {args.tier}. "
                       "Sharing the branch and spending project funds require authorization. Follow docs/cloud.md."))
 
 
 def prepare(args):
+    if args.auto_pr and args.tier != "full":
+        raise ValueError("--auto-pr requires --tier full")
     policy = quota_host.policy(args)
     if policy is None:
         return _prepare(args)
@@ -255,10 +263,10 @@ def _prepare(args, decision=None):
     return dict(status="blocked" if failed else ("cached" if cached else "planned"),
                 level=3 if args.auto_pr else 2,
                 branch=branch, base_commit=base, agent="session", task=chosen,
-                assignment=community.task_prompt(chosen) if chosen else "Explore a complete predictor commit.",
+                assignment=community.task_prompt(chosen) if chosen else OPEN_RESEARCH,
                 coordination=item["status"] if item else "independent", issue=item["issue"] if item else None,
                 starts=args.starts, references_only=args.references_only,
-                budget_sec=args.budget, tier="full" if args.auto_pr else "quick",
+                budget_sec=args.budget, tier=args.tier,
                 auto_pr=args.auto_pr, checks=checks, github=github, **sources)
 
 
@@ -339,8 +347,8 @@ def launch(plan):
                     and row["base_commit"] == plan["base_commit"]
                     and all(row.get(k, []) == plan.get(k, [])
                             for k in ("starts", "references_only", "reference_prs"))):
-                if any(row.get(k) != plan.get(k) for k in ("budget_sec", "auto_pr", "quota_policy")):
-                    raise ValueError(f"An active run {row['run']} has a different budget or PR policy. "
+                if any(row.get(k) != plan.get(k) for k in ("budget_sec", "tier", "auto_pr", "quota_policy")):
+                    raise ValueError(f"An active run {row['run']} has a different budget, tier or PR policy. "
                                      "Inspect its status. No options have changed.")
                 if row["status"] == "paused":
                     return dict(row, reconnected=True, code=1, reason="Use contribute resume RUN to recheck.")

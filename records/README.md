@@ -3,13 +3,13 @@
 The [public leaderboard](https://zhoubay.github.io/hack-af/) shows the full,
 extended and quick panels. Each push to `dev` runs the
 [history workflow](https://github.com/zhoubay/hack-af/actions/workflows/history.yml).
-It verifies the committed measurements and publishes a standalone page from
+It verifies committed and automatically archived measurements and publishes a standalone page from
 `leaderboard.json`. The seven detailed reports stay in the Actions artifact.
 The record card and each row link contributors to their GitHub profiles and
 PR numbers to the corresponding pull requests. A PR link requires repository
 access. These credits identify the evaluated revision. They do not imply
 that a particular change improved the score. A new push refreshes the
-snapshot without running new predictions or registering scores.
+snapshot and imports any missing Full promotions without running predictions.
 
 Pages resolves public GitHub accounts for authors and co-authors of the
 commits introduced by a merge, excluding the merge itself. For a direct
@@ -34,7 +34,7 @@ revision ID. Verify the accounts against the original work before merging.
 A null login gives a plain label such as the original bootstrap credit.
 These entries replace automatic lookup only for the specified revision.
 
-To preview locally with the checked-in credits, run `make history` and then
+To preview just the receipts and credits checked into the code branch, run `make history` and then
 `python3 -IB tools/leaderboard_page.py build/history/leaderboard.json > build/index.html`.
 For automatic lookups, add `--github` before the redirection in a trusted
 checkout with a read-only `GH_TOKEN`. The page itself makes no API calls.
@@ -68,7 +68,9 @@ results, replications and follow-up work. Browser reviews have their own
 
 ## Build the reports
 
-In a full Linux clone, check out the latest `dev` and run `make history`.
+For the published version, download the history artifact from the matching
+successful workflow run. It includes the separate Full archive. For the
+receipts on the code branch alone, use a full Linux clone and run `make history`.
 This verifies the public kit, reads committed Git objects from `HEAD` and
 writes seven files in `build/history/`. The development timeline follows
 `dev` through its first parents. A release merge on `main` has a different
@@ -157,12 +159,47 @@ Keep each configuration's rankings separate. The original reference panel
 remains available under `record_board.best`. Read `record_board.latest_promotion`
 for the latest pair, or `promotions` in the leaderboard JSON for the whole sequence.
 
-After a predictor merge, the maintainer's scheduled client checks for missing
-receipts and opens a separate PR using the repository's dedicated GitHub App.
-It runs outside GitHub Actions and requires the maintainer's machine to be online.
-It never merges. The owner reviews the registration PR and its source run.
-The usual push to `dev` publishes the updated standings. Maintenance changes
-and existing registrations require no new measurements.
+Merging the predictor PR into protected `dev` is the only approval for
+automatic publication. No machine outside GitHub needs to be online. The
+[history workflow](../.github/workflows/history.yml) handles every push.
+
+1. The read-only build walks the first-parent history since the original
+   Full baseline. It checks both reviewed records in `dev` and the separate
+   `leaderboard-data` archive. Each change to the submission tree without a
+   pair needs a merged PR and a successful pre-merge Full check.
+2. It selects the last successful **Public paired evaluation** for those
+   exact parents before integration. It verifies the artifact digest, test
+   merge, source bytes, settings, all 1,000 cases on both sides and the
+   strict gain. The score display job can finish later. PR text, manual
+   comparisons and unmerged predictions cannot supply scores.
+3. The build audits the combined records at the real `dev` revision. Only
+   an isolated archive job can write repository contents. It checks the
+   digest of the new receipt pairs and appends them to `leaderboard-data`
+   against the exact head read by the build. The first run initializes an
+   empty orphan branch. Subsequent data commits are signed through
+   [GitHub's commit API](https://github.blog/changelog/2021-09-13-a-simpler-api-for-authoring-commits/).
+   No credentials from a maintainer or new repository secrets are needed.
+4. Pages deploys the standalone HTML only after successful validation and
+   any required archive update. Old revisions cannot replace the latest
+   snapshot. Repeated runs reuse matching receipts even after the original
+   30-day comparison expires. An identical legacy pair counts once.
+
+Reserve `leaderboard-data` for this workflow. Never merge it into the code
+branches. The reader verifies GitHub's signature and the Actions bot author
+on the data head and validates every pair against the source history.
+Other workflows that can write contents share the bot identity, so restrict
+such workflows to trusted code. Keep the archive free of raw reports,
+predictor code, logs and profile metadata.
+
+If a source report is missing, an existing pair conflicts or an archive
+write fails, the previous public page stays online. Inspect the failed step,
+correct the cause and run the entire history workflow on current `dev`.
+Every run checks for earlier gaps, including those before a maintenance push.
+The original report is required only for a missing pair. Recover expired
+evidence from a verified backup and follow the manual procedure below.
+Do not remove a failed check or infer results from a displayed mean.
+
+### Manual recovery of an unarchived result
 
 For a manual import, verify the merged PR, the successful `pull_request`
 run of `compare.yml` and its promotion-full artifact. Use the most recent

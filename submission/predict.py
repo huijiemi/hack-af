@@ -27,8 +27,38 @@ def secondary(sequence):
     # representation of turns and short interruptions in a long helix.
     h = np.convolve(odds[0], [0.12, 0.2, 0.36, 0.2, 0.12], 'same')
     e = np.convolve(odds[1], [0.2, 0.6, 0.2], 'same')
-    return decode(h - 0.02 - 0.25*np.maximum(e, 0),
-                  e - 0.15 - 0.32*np.maximum(h, 0))
+    helix = h - 0.02 - 0.25*np.maximum(e, 0)
+    strand = e - 0.15 - 0.32*np.maximum(h, 0)
+    return revise_segments(sequence, helix, strand)
+
+
+def hydrophobic_core(sequence):
+    """Mark the central 13 sites of each low-charge, nonpolar 19-site window."""
+    if len(sequence) < 19:
+        return np.zeros(len(sequence), dtype=bool)
+    window = np.ones(19, dtype=int)
+    nonpolar = np.array([aa in 'AILMFVWYC' for aa in sequence], dtype=int)
+    charged = np.array([aa in 'DEKR' for aa in sequence], dtype=int)
+    windows = ((np.convolve(nonpolar, window, 'valid') >= 12) &
+               (np.convolve(charged, window, 'valid') <= 1))
+    return np.pad(np.convolve(windows, np.ones(13, dtype=int), 'full') > 0, 3)
+
+
+def revise_segments(sequence, helix, strand):
+    """Use the original segmentation to choose at most one correction."""
+    labels = decode(helix, strand)
+    core = hydrophobic_core(sequence)
+    missed = sum(mark and label != 'H' for mark, label in zip(core, labels))
+    if 10 * missed > len(sequence):
+        # Re-run the same segment optimizer. Keep the flanking evidence intact.
+        h = np.where(core, np.maximum(helix, 1.), helix)
+        e = np.where(core, np.minimum(strand, 0.), strand)
+        return decode(h, e)
+    if 'P' not in sequence and 'E' not in labels and 'H' in labels:
+        start = labels.index('H')
+        stop = labels.rindex('H') + 1
+        return labels[:start] + 'H' * (stop-start) + labels[stop:]
+    return labels
 
 
 def decode(helix, strand):

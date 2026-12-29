@@ -10,6 +10,13 @@ IDs or a board assignment. For an existing installation, run
 `bin/hack-af contribute plan --budget 30m` and inspect the result before
 starting. An open trial plan has `task: null` and no Issue.
 
+The [research prompt](../improve/prompt.md) and
+[exploration skill](../improve/explore-policy/SKILL.md) are included in open
+experiments. Local feedback, verification and host review default to Full
+(1,000 public cases, seed 42). For a 12-case diagnostic, set `--tier quick`
+on both plan and start. Reconnect only with the original tier. Keep T002
+focused on replication and T003 on independent reading.
+
 On the trusted host, use `bin/hack-af experiments list` to discover earlier
 commits. Pass the same `--from-commit` and `--reference-commit` options to
 `contribute plan` and `contribute start`. Multiple starts combine predictor
@@ -69,9 +76,12 @@ independent host comparison on the selected development baseline.
 when the budget is at most 15 minutes or a trusted full clone is unavailable.
 A short plan skips dependency checks. A longer one prefers a local trial.
 If a tool such as Docker is missing, a compatible checkout selects
-[Run on Harbor](cloud.md) (`cloud_quick`). Add `--online` to estimate capacity.
+[Run on Harbor](cloud.md) (`cloud_full`). Until #32 announces Full, stop at
+`bin/hack-af harbor plan --tier full`. Keep the branch local and do not
+submit or switch tiers. An explicit `--tier quick` selects `cloud_quick`
+for diagnostics. Add `--online` to estimate capacity.
 If the plan returns `cloud_deferred`, keep the candidate on a local branch.
-Neither route uses `contribute start`. A `static_review` response ends planning
+Cloud plans never use `contribute start`. A `static_review` response ends planning
 and points to the browser guide. It cannot start an experiment. Follow a named task within the budget,
 even if the card's suggested minutes are longer.
 
@@ -161,6 +171,9 @@ Review prompt changes as instructions that will reach a session.
 ## 中文
 
 默认开放实验，无需题号、规则编号或认领。可修改一处，也可以重写整个预测器。
+任务自动包含[研究提示词](../improve/prompt.md)和[探索技能](../improve/explore-policy/SKILL.md)。
+本地反馈、验证器和宿主机复测默认使用 Full（1,000 条公开开发样本，种子 42）。
+若只需诊断前 12 条，规划和启动时都加 `--tier quick`。重连时核对原定档位。
 在可信主机上用 `bin/hack-af experiments list` 查找前人的提交。把同一组
 `--from-commit` 和 `--reference-commit` 参数带给 `contribute plan` 与 `contribute start`。
 前者可重复指定以组合多个候选，后者只读参考。对照始终是当前官方 `dev`。
@@ -183,9 +196,11 @@ Review prompt changes as instructions that will reach a session.
 只有浏览器时可直接做[网页审查](browser.md#中文)，不需要认领或安装工具。
 网页审查按 `suggested_review` 选题，联网时优先有可用讨论的课题，方便直接评论。
 标准投稿先用 `plan --level auto` 判断实验条件，此时不加 `--auto-pr`。
-本地缺少 Docker 等运行工具时，可信完整克隆可选择 [Run on Harbor](cloud.md#中文)（`cloud_quick`）。
+本地缺少 Docker 等运行工具时，可信完整克隆默认选择 [Run on Harbor](cloud.md#中文)（`cloud_full`）。
+#32 公布开放 Full 前，只运行 `bin/hack-af harbor plan --tier full` 预览，保留本地分支，
+不推送、不提交、不自动换档。仅在明确选择 `--tier quick` 诊断时才走 `cloud_quick`。
 加 `--online` 可估算项目名额，返回 `cloud_deferred` 时保留本地候选提交。
-规划本身不会发布内容。以上两种情况都不使用 `contribute start`。
+规划本身不会发布内容。云端计划都不使用 `contribute start`。
 需要引导时，在规划和启动时都加 `--guided`，按 `suggested_task` 选题。
 明确授权自动提 PR 后，`--guided --auto-pr` 按 `suggested_submission` 选题，跳过只读审查。
 指定题目用 `--task T001` 代替 `--guided`。底层 `improve` 命令使用 `--research-task T001`。

@@ -107,6 +107,13 @@ class HubTests(unittest.IsolatedAsyncioTestCase):
 
 
 class OracleTests(unittest.TestCase):
+    def test_only_pinned_full_development_panel(self):
+        sync.check_panel("full", 1000, 42)
+        for pin in (("quick", 12, 42), ("quick", 1000, 42), ("full", 999, 42),
+                    ("full", 1000, 41), (None, 1000, 42)):
+            with self.subTest(pin=pin), self.assertRaises(sync.SyncError):
+                sync.check_panel(*pin)
+
     def test_oracle_requires_valid_pairs_not_just_zero_reward(self):
         with tempfile.TemporaryDirectory() as tmp:
             jobs = Path(tmp)
@@ -114,13 +121,22 @@ class OracleTests(unittest.TestCase):
             (trial / "verifier").mkdir(parents=True)
             (trial / "result.json").write_text(json.dumps(dict(exception_info=None, reward_valid=True)))
             report = trial / "verifier/improvement.json"
-            side = dict(valid_rate=1, cases=[dict(id=i, status="ok", score=.2) for i in range(12)])
-            data = dict(base_commit=BASE, seed=42, split="development", total_cases=12,
+            side = dict(valid_rate=1, cases=[dict(id=i, status="ok", score=.2) for i in range(1000)])
+            data = dict(base_commit=BASE, seed=42, split="development", total_cases=1000,
                         delta=0, reward=0, base=side, candidate=copy.deepcopy(side))
             report.write_text(json.dumps(data))
             sync.check_oracle(jobs, BASE)
             with self.assertRaises(ValueError):
                 sync.check_oracle(jobs, "d" * 40)
+            for change in (dict(total_cases=12), dict(seed=43), dict(tier="quick")):
+                report.write_text(json.dumps({**data, **change}))
+                with self.subTest(change=change), self.assertRaises(sync.SyncError):
+                    sync.check_oracle(jobs, BASE)
+            # Matching sides and a claimed full count cannot hide a missing pair.
+            truncated = dict(valid_rate=1, cases=side["cases"][:-1])
+            report.write_text(json.dumps(dict(data, base=truncated, candidate=truncated)))
+            with self.assertRaisesRegex(sync.SyncError, "1000 identical valid pairs"):
+                sync.check_oracle(jobs, BASE)
             for key, value in (("status", "timeout"), ("id", 1), ("score", .1)):
                 bad = copy.deepcopy(data)
                 bad["candidate"]["cases"][0][key] = value
