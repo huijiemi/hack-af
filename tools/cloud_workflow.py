@@ -95,6 +95,11 @@ def request(event, env):
 
 def authorize(event, env):
     _, uid = request(event, env)
+    return authorize_request(event, env, uid)
+
+
+def authorize_request(event, env, uid):
+    """Shared policy for validated webhook and scheduler identities."""
     actor = event["comment"]["user"]["login"]
     users = sponsor_settings(env)[0]
     collaborator = (not users and event["repository"].get("private") is True
@@ -197,16 +202,24 @@ def refresh_policy(mode, event, env, work):
 
 
 def live(api, event, env):
-    repo, branch, base, head, tier = authorize(event, env)
-    live_request(api, event)
+    _, uid = request(event, env)
     require(not already_handled(api, event["comment"]), "This request was already handled. Check the earlier reply.")
+    return live_candidate(api, event, env, uid)
+
+
+def live_candidate(api, event, env, uid):
+    repo, branch, base, head, tier = authorize_request(event, env, uid)
+    live_request(api, event)
     if repo.lower() != PROJECT:
         fork = api.api("repos/" + repo, missing=True)
         require(fork is not None, "The project cannot read that fork. Use an authorized upstream topic branch.")
-        publish._validate_fork(fork, repo, PROJECT)
+        try:
+            publish._validate_fork(fork, repo, PROJECT)
+        except publish.PublishError:
+            raise Declined("The candidate fork changed. Check your fork and submit a new request.") from None
         require(fork["private"] is event["repository"]["private"], "The fork visibility changed.")
         require(fork["owner"]["id"] == event["comment"]["user"]["id"], "Unexpected fork owner.")
-    require(publish._tip(api, PROJECT, "dev") == base and publish._tip(api, repo, branch) == head,
+    require(publish._tip(api, PROJECT, "dev") == base and publish._tip(api, repo, branch, missing=True) == head,
             "The candidate or dev moved. Refresh both branches and submit a new request.")
     return repo, branch, base, head, tier
 
@@ -214,6 +227,10 @@ def live(api, event, env):
 def prepare(api, event, env, work):
     repo, branch, base, head, tier = live(api, event, env)
     check_limit(api, event, env, head, tier)
+    stage(env, work, repo, branch, base, head, tier)
+
+
+def stage(env, work, repo, branch, base, head, tier):
     require(publish._git(ROOT, "rev-parse", "HEAD").strip() == base.encode(),
             "The trusted checkout changed.")
     # Fetch a single branch into an internal ref. Do not update HEAD or the index.
@@ -228,26 +245,35 @@ def prepare(api, event, env, work):
     except ValueError:
         raise Declined("Candidate rejected. Check the submission audit, file scope and current dev ancestry.") from None
     (work / "pin.json").write_text(json.dumps(pin))
+    return pin
 
 
 def check_limit(api, event, env, head, tier="quick"):
     cid, uid = request(event, env)
+    return check_budget(api, event, env, cid, uid, head, tier)
+
+
+def check_budget(api, event, env, cid, uid, head, tier, *, ledger=None):
     _, user_limit, project_limit, intro_limit = sponsor_settings(env)
     path = f"{ISSUES}/{env['QUICK_ISSUE']}/comments"
     budget = availability(api, path, datetime.now(timezone.utc), uid,
                           public=public_pool(event, env), cid=cid, head=head, tier=tier,
-                          user_limit=user_limit, project_limit=project_limit, intro_limit=intro_limit)
+                          user_limit=user_limit, project_limit=project_limit, intro_limit=intro_limit,
+                          ledger=ledger)
     require(can_reserve(budget), budget["reason"])
     return path
 
 
-def prepared(work, base, head, tier):
-    pin = json.loads((work / "pin.json").read_text())
+def validate_pin(pin, base, head, tier):
     require(pin["base_commit"] == base and pin["candidate_commit"] == head
             and pin["tier"] == tier and type(pin["limit"]) is int and pin["limit"] == tiers.SIZES[tier]
             and type(pin["seed"]) is int and pin["seed"] == 42,
             "Prepared inputs changed.")
     return pin
+
+
+def prepared(work, base, head, tier):
+    return validate_pin(json.loads((work / "pin.json").read_text()), base, head, tier)
 
 
 def reserve(api, event, env, work):

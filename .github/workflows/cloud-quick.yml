@@ -2,67 +2,205 @@ name: hack-af · Sponsored quick comparison
 on:
   issue_comment:
     types: [created]
+  workflow_dispatch:
+  schedule:
+    # Recover interrupted runs even if no new requests arrive.
+    - cron: '17 * * * *'
 
 permissions:
   contents: read
   issues: write
 
+env:
+  QUICK_ISSUE: '32'
+  QUICK_PAUSED: ${{ vars.HACK_AF_QUICK_PAUSED }}
+  HACK_AF_PROJECT_CONCURRENCY: ${{ vars.HACK_AF_PROJECT_CONCURRENCY }}
+  HACK_AF_USER_CONCURRENCY: ${{ vars.HACK_AF_USER_CONCURRENCY }}
+
 jobs:
-  quick:
+  enqueue:
     if: >-
       github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev' &&
       github.ref_protected && github.run_attempt == '1' &&
-      !github.event.issue.pull_request && github.event.sender.type == 'User' &&
-      vars.HACK_AF_QUICK_PAUSED != 'true' && github.event.issue.number == 32 &&
+      github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+      github.event.sender.type == 'User' && github.event.issue.number == 32 &&
+      vars.HACK_AF_QUICK_PAUSED != 'true' &&
       startsWith(github.event.comment.body, '/hack-af quick ')
-    # Serialize the quota check and reservation across all accounts.
     concurrency:
       group: hack-af-sponsored-quick
       queue: max
     runs-on: ubuntu-24.04
-    environment: harbor-private
-    timeout-minutes: 50
-    env:
-      QUICK_ISSUE: '32'
-      QUICK_USERS: ${{ vars.HACK_AF_QUICK_USERS }}
-      HARBOR_TELEMETRY: '0'
-      LITELLM_LOCAL_MODEL_COST_MAP: 'True'
+    timeout-minutes: 5
+    outputs:
+      screen: ${{ steps.enqueue.outputs.screen }}
     steps:
-      - name: Check out only the trusted default branch
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Admit the original event or refresh the owner policy
+        id: enqueue
+        env:
+          QUICK_USERS: ${{ vars.HACK_AF_QUICK_USERS }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -IB tools/cloud_dispatch.py enqueue
+
+  screen:
+    needs: enqueue
+    if: needs.enqueue.outputs.screen == 'true'
+    permissions:
+      contents: read
+      issues: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      ready: ${{ steps.screen.outputs.ready }}
+      reason: ${{ steps.screen.outputs.reason }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - name: Verify the request and stage the frozen submission as data
-        id: prepare
+      - name: Audit untrusted data without reserving or publishing
+        id: screen
         env:
+          QUICK_USERS: ${{ vars.HACK_AF_QUICK_USERS }}
           GH_TOKEN: ${{ github.token }}
         run: |
           make kit
-          python3 -IB tools/cloud_workflow.py prepare
+          python3 -IB tools/cloud_dispatch.py screen
+
+  schedule:
+    needs: [enqueue, screen]
+    if: >-
+      !cancelled() && github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev' &&
+      github.ref_protected && github.run_attempt == '1' &&
+      (needs.enqueue.outputs.screen == 'true' ||
+       github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+    concurrency:
+      group: hack-af-sponsored-quick
+      queue: max
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      jobs: ${{ steps.schedule.outputs.jobs }}
+      launched: ${{ steps.schedule.outputs.launched }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check quotas and reserve under the shared lock
+        id: schedule
+        env:
+          QUICK_USERS: ${{ vars.HACK_AF_QUICK_USERS }}
+          GH_TOKEN: ${{ github.token }}
+          SCREEN_READY: ${{ needs.screen.outputs.ready }}
+          SCREEN_REASON: ${{ needs.screen.outputs.reason }}
+        run: python3 -IB tools/cloud_dispatch.py schedule
+
+  worker:
+    needs: schedule
+    if: >-
+      !cancelled() && needs.schedule.result == 'success' &&
+      needs.schedule.outputs.jobs != '' && needs.schedule.outputs.jobs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.schedule.outputs.jobs) }}
+    # Only recovery of this exact request can contend with this worker.
+    concurrency:
+      group: hack-af-sponsored-worker-${{ matrix.cid }}
+      queue: max
+    runs-on: ubuntu-24.04
+    environment: harbor-private
+    timeout-minutes: 50
+    outputs:
+      released: ${{ steps.reply.outputs.released }}
+    env:
+      REQUEST_ID: ${{ matrix.cid }}
+      QUICK_USERS: ${{ vars.HACK_AF_QUICK_USERS }}
+      WORK_MODE: ${{ matrix.mode }}
+      HARBOR_TELEMETRY: '0'
+      LITELLM_LOCAL_MODEL_COST_MAP: 'True'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
       - name: Install the project Harbor client
-        if: steps.prepare.outputs.ready == 'true'
         timeout-minutes: 7
         run: |
+          make kit
           python3 -IB -m venv "$RUNNER_TEMP/quick-venv"
           "$RUNNER_TEMP/quick-venv/bin/python" -IB -m pip install 'harbor==0.31.0' 'harbor-framework-client==0.11.0'
-      - name: Recheck both branches and reserve a sponsored slot
-        id: reserve
-        if: steps.prepare.outputs.ready == 'true'
+      - name: Restage the pinned candidate and recheck both tips or prepare a read-only lookup
+        id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -IB tools/cloud_workflow.py reserve
-      - name: Run one private model-free trial with a separate verifier
-        if: steps.reserve.outputs.ready == 'true'
+        run: python3 -IB tools/cloud_worker.py prepare
+      - name: Execute one grant or reconcile an interrupted Harbor job
+        if: steps.prepare.outputs.ready == 'true'
         timeout-minutes: 35
         env:
           HARBOR_API_KEY: ${{ secrets.HARBOR_API_KEY }}
         run: |
-          test -n "$HARBOR_API_KEY"
-          "$RUNNER_TEMP/quick-venv/bin/python" -IB tools/cloud_workflow.py launch
-      - name: Return only the advisory score or a fixed failure message
-        if: ${{ !cancelled() && steps.prepare.outcome != 'skipped' }}
+          "$RUNNER_TEMP/quick-venv/bin/python" -IB tools/cloud_worker.py evaluate
+      - name: Return only validated scores or fixed status messages
+        id: reply
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -IB tools/cloud_workflow.py reply
+        run: python3 -IB tools/cloud_worker.py reply
+
+  refill:
+    needs: [schedule, worker]
+    if: >-
+      !cancelled() && needs.schedule.result == 'success' &&
+      (needs.schedule.outputs.launched == 'true' || needs.worker.outputs.released == 'true')
+    # No checkout, contributor input or environment secrets in this job.
+    permissions:
+      actions: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Wake the queue once after a launch batch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST repos/zhoubay/hack-af/actions/workflows/cloud-quick.yml/dispatches -f ref=dev
+
+  paused:
+    if: >-
+      github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev' &&
+      github.ref_protected && github.run_attempt == '1' &&
+      github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+      github.event.sender.type == 'User' &&
+      vars.HACK_AF_QUICK_PAUSED == 'true' && github.event.issue.number == 32 &&
+      startsWith(github.event.comment.body, '/hack-af quick ')
+    concurrency:
+      group: hack-af-paused-${{ github.event.comment.id }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out the trusted tools only
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: tools
+          persist-credentials: false
+      - name: Reply once without reserving a run
+        env:
+          QUICK_ISSUE: '32'
+          QUICK_PAUSED: ${{ vars.HACK_AF_QUICK_PAUSED }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -IB tools/cloud_workflow.py paused
