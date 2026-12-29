@@ -4,13 +4,14 @@
 
 ## Owner rollout
 
-The scheduler needs a separate owner change to the protected workflow. Until
-then, the existing serial workflow and its reservation history remain usable.
+The [sponsored workflow](../.github/workflows/cloud-quick.yml) switches to
+parallel scheduling when it reaches protected `dev`. Keep the existing #32
+reservation history.
 
 1. Pause new requests with `HACK_AF_QUICK_PAUSED=true`. Follow the
    [policy procedure](cloud.md#refresh-the-public-policy) and drain the old
    workflow. Check for outstanding Harbor jobs before switching.
-2. After the scheduler code has reached protected `dev`, set **both** repository
+2. Before reopening the pool, set **both** repository
    variables under **Settings → Secrets and variables → Actions → Variables**.
 
    | Variable | What it limits | Suggested first setting |
@@ -24,18 +25,13 @@ then, the existing serial workflow and its reservation history remain usable.
    workflow runs. Already dispatched work keeps its slots. Lowering a limit
    suspends new grants in that scope until usage drops below the new limit.
    Daily and introductory quotas remain independent.
-3. Review [the workflow template](cloud-quick.yml.example). In a separate
-   owner PR replace `.github/workflows/cloud-quick.yml` with the template.
-   Keep a single entry point. The template includes the separate pause reply
-   job from #38. Preserve any later approved policy changes.
-   Run `make kit check test` offline against the proposed workflow.
-4. Keep the dev-only `harbor-private` environment. Only the worker evaluation
+3. Keep the dev-only `harbor-private` environment. Only the worker evaluation
    step receives its key. The isolated refill job has [Actions write
    permission](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
    solely to [wake the same workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
    on `dev`. It has no checkout or contributor inputs. Review this permission
    and the hourly recovery schedule, which consumes Actions time even when idle.
-5. Run the workflow manually on `dev` while paused to check the empty queue.
+4. Once merged, run the workflow manually on `dev` while paused to check the empty queue.
    Restore service and refresh the policy in #32. A live pilot requires a
    separately authorized request. Never replay old comments to test rollout.
 
@@ -72,14 +68,13 @@ receipts, resubmit or infer cancellation from elapsed time.
 ## 中文
 
 1. 先按[策略刷新步骤](cloud.md#维护者刷新公开额度)暂停新请求，等旧工作流和 Harbor 任务结束。
-2. 调度代码合入 `dev` 后，在仓库 **Settings → Secrets and variables → Actions → Variables**
+2. 恢复开放前，在仓库 **Settings → Secrets and variables → Actions → Variables**
    分别填写 `HACK_AF_PROJECT_CONCURRENCY`（全项目）和 `HACK_AF_USER_CONCURRENCY`（每个
    GitHub 用户 ID）。建议首次填 4 和 1。两者均为必填正整数，无默认或兜底值。
    后续调整任意一项，新工作流运行时读取。下调不会中断已经发出的任务。
-3. 所有者另开 PR，用[模板](cloud-quick.yml.example)替换现有
-   `.github/workflows/cloud-quick.yml`，保留唯一入口。核对独立唤醒任务的
+3. [工作流](../.github/workflows/cloud-quick.yml)已包含独立暂停回复。核对唤醒任务的
    `actions: write` 权限和每小时一次的恢复检查。后者在空闲时也会消耗 Actions 时间。
-   运行 `make kit check test`，保持暂停，在 `dev` 手动触发检查空队列，再恢复并刷新策略。
+   合入后保持暂停，在 `dev` 手动触发检查空队列，再恢复并刷新策略。
 4. 同一账号按请求顺序执行，不同账号轮流获得名额。排队不扣额度，预约后失败仍计入用量。
    保留 #32 上的机器人记录。手动触发也会调度等待中的任务，只做恢复时先暂停。
    超时后会只读查询 Harbor，无法确认结束时继续占用名额。请复核原 Actions 运行和

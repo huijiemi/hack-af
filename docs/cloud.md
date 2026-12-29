@@ -70,7 +70,7 @@ check #32 or run status again. The job can continue. Use `--timeout 1800`
 to wait up to 30 minutes. You can read the answer entirely on GitHub.
 With [fair scheduling](cloud-scheduling.md) enabled, `queued` and `running`
 are progress updates. `--wait` continues until `completed`, `declined`, `failed`
-or `cancelled`. Leave the candidate branch unchanged until the comparison starts.
+or `cancelled`.
 
 With [pause replies enabled](#enable-pause-replies), a new request during a
 pause gets one `declined` reply. The wait exits with code 1. Nothing was queued
@@ -105,9 +105,8 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
 
 ## Maintainers
 
-See [the scheduler rollout](cloud-scheduling.md) for the separate owner workflow
-change, both required concurrency variables, fair queue and timeout recovery.
-The existing serialized workflow stays active until that change.
+See [fair scheduling](cloud-scheduling.md) for both required concurrency
+variables, the queue and timeout recovery. Set both variables before reopening.
 
 - [The workflow](../.github/workflows/cloud-quick.yml) accepts new requests
   only in #32 on protected default branch dev in zhoubay/hack-af. By default,
@@ -122,7 +121,7 @@ The existing serialized workflow stays active until that change.
   in the project account before considering a new attempt.
 - Reuse the dev-only [harbor-private environment](hub-sync.md). Its
   `HARBOR_API_KEY` needs access to the project's private temporary packages,
-  hosted jobs and trial downloads in `zhoubay`. Only the launch step receives
+  hosted jobs and trial downloads in `zhoubay`. Only the worker evaluation step receives
   it. Never put this key in a fork, comment, client, candidate or model agent.
 - Keep the bot's reservation comments intact, including old ones. They count
   even on failure. A positive newcomer cap requires the entire issue history.
@@ -137,7 +136,7 @@ The existing serialized workflow stays active until that change.
 1. On first use, after changing settings or reopening, and before the snapshot
    reaches 24 hours, the **repository owner** posts exactly `/hack-af quick policy`
    as a new comment in #32. Wait for the matching GitHub Actions reply. The
-   existing job checks trusted dev and may need environment approval. It reads
+   admission job checks trusted dev and reads
    `sponsor_settings` and publishes only access mode and limits. It never fetches
    a candidate, reserves a slot, receives the Harbor key or launches a trial.
 2. Before pausing or changing limits, post `/hack-af policy paused` as the owner
@@ -154,15 +153,9 @@ The existing serialized workflow stays active until that change.
 
 ### Enable pause replies
 
-The [scheduler template](cloud-quick.yml.example) already includes this isolated
-job. Use the following patch only with the older serial workflow.
-
-After the handler reaches `dev`, the owner applies [cloud-paused.patch](cloud-paused.patch)
-in a separate workflow PR. On a new branch from current `dev`, run
-`git apply --check docs/cloud-paused.patch`, then `git apply docs/cloud-paused.patch`.
-Review the diff and submit only `.github/workflows/cloud-quick.yml` to `dev`.
-The patch appends a sibling job called `paused`. Leave the paid `quick` gate
-intact. Until this lands, paused requests still get skipped.
+The [workflow](../.github/workflows/cloud-quick.yml) includes a separate
+`paused` job. The older [pause patch](cloud-paused.patch) is only for the
+serial workflow.
 
 To verify without a trial, post `/hack-af quick policy` as owner in #32.
 While paused, check for a `paused` response. After reopening, post that line
@@ -267,7 +260,7 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
 
 启用[公平调度](cloud-scheduling.md#中文)后，`queued` 表示正在排队或校验，
 `running` 表示已开始执行或正在核实 Harbor 状态。启动前不要修改分支。
-`--wait` 会等到完成、拒绝、失败或取消。维护者须另行安装工作流并设置两项并发变量。
+`--wait` 会等到完成、拒绝、失败或取消。维护者须设置两项并发变量。
 
 启用暂停回复后，暂停期间的每条有效新申请会收到一次 `declined` 回复，
 等待命令以退出码 1 结束。申请未排队、未扣费。请保留提交，恢复开放后重新查名额、
@@ -284,7 +277,7 @@ Harbor 任务，单独核验开发集前 12 条。你的 Agent 留在本机，�
 ### 维护者刷新公开额度
 
 首次启用、修改配置后、重新开放时以及快照满 24 小时前，仓库所有者在 #32 单独发一条
-`/hack-af quick policy`，等待对应的 Actions 回复。工作流可能需要环境审批。
+`/hack-af quick policy`，等待对应的 Actions 回复。
 机器人从 `sponsor_settings` 读取并仅公布准入模式和上限，不公布名单或原始设置，
 不拉取候选代码、不预约、不接收 Harbor 密钥，也不启动评测。启用白名单时，
 客户端无法核实非所有者的资格，在线计划会暂缓分享。
@@ -297,13 +290,8 @@ Harbor 任务，单独核验开发集前 12 条。你的 Agent 留在本机，�
 
 ### 启用暂停回复
 
-[公平调度模板](cloud-quick.yml.example)已包含独立暂停任务，安装后不再应用以下旧版补丁。
-
-处理程序合入 `dev` 后，所有者从最新 `dev` 新建分支，依次运行
-`git apply --check docs/cloud-paused.patch` 和 `git apply docs/cloud-paused.patch`。
-核对差异后，单独向 `dev` 提交 `.github/workflows/cloud-quick.yml` 的 PR。
-[补丁](cloud-paused.patch) 只在 `quick` 旁新增同级的 `paused` 任务，保留原付费任务的暂停条件。
-它合入前，暂停期间的申请仍会被跳过。
+[工作流](../.github/workflows/cloud-quick.yml)已包含独立暂停任务。
+[旧版补丁](cloud-paused.patch)只适用于串行工作流。
 
 所有者可在 #32 发 `/hack-af quick policy` 验证。暂停时应收到 `paused`，
 恢复后重新发一条，应收到带最新上限的 `open`。两次验证都不会获取候选代码或消耗

@@ -665,13 +665,6 @@ class WorkflowTests(unittest.TestCase):
 
     def test_issue_workflow_only_exposes_the_project_secret_to_launch(self):
         source = (flow.ROOT / ".github/workflows/cloud-quick.yml").read_text(encoding="utf8")
-        self.check_workflow(source, scheduled="cloud_dispatch.py" in source)
-
-    def test_owner_scheduler_template_keeps_harbor_outside_the_queue_lock(self):
-        source = (flow.ROOT / "docs/cloud-quick.yml.example").read_text(encoding="utf8")
-        self.check_workflow(source, scheduled=True)
-
-    def check_workflow(self, source, *, scheduled):
         self.assertIn("issue_comment:\n    types: [created]", source)
         self.assertIn(f"github.event.issue.number == {cloud_client.SPONSOR_ISSUE}", source)
         self.assertIn("QUICK_USERS: ${{ vars.HACK_AF_QUICK_USERS }}", source)
@@ -688,16 +681,14 @@ class WorkflowTests(unittest.TestCase):
         upload, = [s for s in source.split("      - name: ") if "secrets.HARBOR_API_KEY" in s]
         self.assertNotIn("github.token", upload)
         self.assertNotIn("--auto-pr", source)
-        if not scheduled:
-            self.assertIn("vars.HACK_AF_QUICK_PAUSED != 'true'", source)
-            self.assertIn("steps.reserve.outputs.ready == 'true'", upload)
-            self.assertIn("cloud_workflow.py launch", upload)
-            return
+        self.assertIn("steps.prepare.outputs.ready == 'true'", upload)
+        self.assertIn("cloud_worker.py evaluate", upload)
+
+    def test_scheduler_keeps_harbor_outside_the_queue_lock(self):
+        source = (flow.ROOT / ".github/workflows/cloud-quick.yml").read_text(encoding="utf8")
         for key in ("HACK_AF_USER_CONCURRENCY", "HACK_AF_PROJECT_CONCURRENCY"):
             self.assertIn("  " + key + ": ${{ vars." + key + " }}\n", source)
         self.assertIn("QUICK_PAUSED: ${{ vars.HACK_AF_QUICK_PAUSED }}", source)
-        self.assertIn("steps.prepare.outputs.ready == 'true'", upload)
-        self.assertIn("cloud_worker.py evaluate", upload)
         lock = "group: hack-af-sponsored-quick\n"
         self.assertEqual(source.count(lock), 2)
         before, worker = source.split("\n  worker:\n")
@@ -714,25 +705,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("actions: write", source.split("\n  refill:\n")[0])
         refill = source.split("\n  refill:\n")[1].split("\n  paused:\n")[0]
         self.assertNotIn("checkout", refill.split("steps:")[1])
-        self.check_pause_job(source)
+        self.assertIn("needs.worker.outputs.released == 'true'", refill)
+        self.assertIn("cloud-quick.yml/dispatches -f ref=dev", refill)
 
-    def test_owner_patch_is_an_isolated_pause_job_before_and_after_rollout(self):
-        path = Path(".github/workflows/cloud-quick.yml")
-        target = self.root / path
-        target.parent.mkdir(parents=True)
-        source = (flow.ROOT / path).read_text(encoding="utf-8")
-        target.write_bytes(source.encode())
-        if "\n  paused:\n" not in source:
-            env = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT", "TEMP", "TMP") if k in os.environ}
-            env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="")
-            subprocess.run(["git", "apply", "--whitespace=error-all", "-"], cwd=self.root, check=True,
-                           input=(flow.ROOT / "docs/cloud-paused.patch").read_bytes(), env=env)
-        patched = target.read_text(encoding="utf-8")
-        self.assertTrue(patched.startswith(source))
-        self.check_pause_job(patched)
-
-    def check_pause_job(self, patched):
-        paid, paused = patched.split("\n  paused:\n")
+    def test_paused_job_is_isolated(self):
+        source = (flow.ROOT / ".github/workflows/cloud-quick.yml").read_text(encoding="utf-8")
+        paid, paused = source.split("\n  paused:\n")
         self.assertIn("vars.HACK_AF_QUICK_PAUSED != 'true'", paid)
         for check in ("vars.HACK_AF_QUICK_PAUSED == 'true'", "github.event.issue.number == 32",
                       "github.repository == 'zhoubay/hack-af'", "github.ref == 'refs/heads/dev'",
