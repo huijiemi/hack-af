@@ -13,7 +13,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools import attempts, credits, dev_branch, evidence, history, milestone, tiers
+from tools import attempts, credits, dev_branch, evidence, history, lineage, milestone, tiers
 
 
 # Public-safe text and patch excerpts require explicit review before release.
@@ -76,6 +76,7 @@ def _study(path, commits):
 
 def _attempts(commits, rows=None):
     """Do not expose a branch of the research graph with missing ancestry."""
+    from tools import replay
     visible = set()
     records = []
     # reviewed() checks the archive and puts every parent before its children.
@@ -102,6 +103,8 @@ def _attempts(commits, rows=None):
                 "evaluation_tier", "result", "candidate_commit", "patch_sha256", "task_digest",
                 "base_score", "candidate_score", "base_valid_rate", "candidate_valid_rate",
                 "delta", "total_cases", "wins", "ties", "losses", "pr") if key in measurements}
+            if row["attempt_id"] in replay.REVIEWED:
+                row["replay_available"] = True
         records.append(dict(row, ranked=False))
         visible.add(row["attempt_id"])
     return records
@@ -127,7 +130,13 @@ def build(repo, base):
             "evaluations": [{k: item[k] for k in ("panel", "total_cases", "score", "valid_rate",
                                                   "receipt_sha256")} for item in row["evaluations"]],
         })
-    commits = {v["commit"] for v in versions}
+    return {"format": 1, "base_commit": base, "versions": versions, "catalogs": catalogs,
+            **_notes([v["commit"] for v in versions])}
+
+
+def _notes(line):
+    """Reviewed research queries do not need to repackage historical submissions."""
+    commits = set(line)
     studies = []
     # These reviewed records are part of the trusted generator, like
     # the instruction template. Never load files from an arbitrary --repo.
@@ -136,9 +145,8 @@ def build(repo, base):
         if study:
             studies.append(study)
     reviewed = attempts.reviewed()
-    directory = credits.build([v["commit"] for v in versions], rows=reviewed)
-    return {"format": 1, "base_commit": base, "versions": versions,
-            "catalogs": catalogs, "experiments": studies, "attempts": _attempts(commits, reviewed),
+    directory = credits.build(line, rows=reviewed)
+    return {"experiments": studies, "attempts": _attempts(commits, reviewed),
             "credits": directory}
 
 
@@ -163,7 +171,18 @@ def main():
     args = parser.parse_args()
     try:
         base = milestone._ref(args.repo, dev_branch.ref(args.branch))
-        viewer.display(build(args.repo, base), args)
+        if sys.platform == "win32":
+            if args.rule or args.commit or args.diff:
+                parser.error("Rule and revision audits need Linux (WSL2). Try --task or --experiments.")
+            line = lineage.first_parent(args.repo, None, base)
+            notes = dict(base_commit=base, versions=[], catalogs={}, **_notes(line))
+            result = viewer.select(notes, args)
+            if "versions" in result:
+                del result["versions"]
+                result["scope"] = "reviewed research only"
+            print(json.dumps(result, indent=2, sort_keys=True, allow_nan=False))
+        else:
+            viewer.display(build(args.repo, base), args)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
 

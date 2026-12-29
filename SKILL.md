@@ -44,6 +44,25 @@ Claims, merges and changes to access are outside this workflow.
 
 ## Choose the participation level
 
+For an explicit request to replay a specific archived attempt with
+`replay_available`, follow [the replay guide](docs/replay.md). Use a
+trusted, full Linux amd64 checkout (including configured WSL2) for
+both inspection and execution. Inspect the pinned materials before
+launching a fresh, authorized local measurement. Use the original tier,
+keep the citation and report any disagreement.
+Never infer patch disclosure consent from permission to share a summary.
+Inspection, aggregate agreement and reviewed replication credit are separate.
+
+On native Windows with a checkout, use [the Windows entry point](docs/windows.md)
+(`.\bin\hack-af.cmd`) for supported review and planning commands.
+Run `contribute plan --level auto` for general participation.
+A Windows plan can select a Level 1 review without WSL or Docker.
+Use `attempts preview T001 --file "draft.md"` with the actual task ID
+to check a local UTF-8 draft before an authorized comment.
+For a required experiment or live session, use a configured Linux amd64
+host (including WSL2). If unavailable, report the blocker and keep the
+user's scope.
+
 1. Honor a requested clone. For a specific run, required trial, replication
    or PR-only request, follow the experiment path and report any blocker.
    Do not substitute a review for required work.

@@ -37,6 +37,8 @@ def check(branch=None):
             if item.get("kind") == "static_review":
                 static_review.verify_sources(ROOT, item)
     credits.build(list(line) if line is not None else None, rows=records, check=True)
+    from tools import replay
+    replay.check(records, line)
     return {"status": "checked", "attempts": len(records)}
 
 
@@ -117,6 +119,7 @@ def main():
     verify.add_argument("--branch", help="Also check against the local first-parent history of remote/dev")
     review = subs.add_parser("preview", allow_abbrev=False, help="Check a browser review on stdin without posting")
     review.add_argument("task")
+    review.add_argument("--file", type=Path, help="Read a UTF-8 draft from this file instead of stdin")
     review.add_argument("--branch", default=dev_branch.DEFAULT)
     prepare = subs.add_parser("stage", allow_abbrev=False, help="Read one source comment for manual review")
     prepare.add_argument("task")
@@ -135,7 +138,14 @@ def main():
         if args.action == "check":
             result = check(args.branch)
         elif args.action == "preview":
-            text = sys.stdin.buffer.read(static_review.LIMIT + 1).decode("utf-8")
+            if args.file is None:
+                raw = sys.stdin.buffer.read(static_review.LIMIT + 1)
+            else:
+                require(args.file.is_file() and not args.file.is_symlink(), "Select a regular UTF-8 draft file")
+                with args.file.open("rb") as stream:
+                    raw = stream.read(static_review.LIMIT + 1)
+            require(len(raw) <= static_review.LIMIT, "Expected a short UTF-8 review")
+            text = raw.decode("utf-8-sig")
             result = preview(args.task, text, branch=args.branch)
         elif args.action == "stage-pr":
             require((args.proposal is None) == (args.reason is None), "Provide --proposal and --reason together")

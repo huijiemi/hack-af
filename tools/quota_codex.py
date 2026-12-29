@@ -1,7 +1,7 @@
 """Opt-in, account-wide Codex quota read over a short-lived app-server pipe."""
 from __future__ import annotations
 
-from contextlib import closing
+from contextlib import closing, nullcontext
 import hashlib
 import json
 import os
@@ -71,16 +71,40 @@ def parse(data: dict, observed_at: float) -> Snapshot:
     return Snapshot(tuple(windows), observed_at, scope=scope)
 
 
+def _windows_ready(pipe, deadline):
+    """Windows selectors only handle sockets. Wait for pipe bytes without consuming them."""
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
+
+    peek = ctypes.WinDLL("kernel32", use_last_error=True).PeekNamedPipe
+    peek.argtypes = [wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD, wintypes.LPDWORD,
+                     wintypes.LPDWORD, wintypes.LPDWORD]
+    peek.restype = wintypes.BOOL
+    handle = msvcrt.get_osfhandle(pipe.fileno())
+    count = wintypes.DWORD()
+    while time.monotonic() < deadline:
+        if not peek(handle, None, 0, None, ctypes.byref(count), None):
+            return False
+        if count.value:
+            return True
+        time.sleep(0.01)
+    return False
+
+
 def _messages(pipe):
     """Bound the entire exchange, even if a line never ends or events keep arriving."""
     deadline = time.monotonic() + _TIMEOUT
     remaining = _MAX_OUTPUT
     pending = b""
-    with selectors.DefaultSelector() as selector:
-        selector.register(pipe, selectors.EVENT_READ)
+    with (nullcontext() if os.name == "nt" else selectors.DefaultSelector()) as selector:
+        if selector is not None:
+            selector.register(pipe, selectors.EVENT_READ)
         while remaining:
             timeout = deadline - time.monotonic()
-            if timeout <= 0 or not selector.select(timeout):
+            if timeout <= 0:
+                break
+            if not (selector.select(timeout) if selector is not None else _windows_ready(pipe, deadline)):
                 break
             chunk = os.read(pipe.fileno(), min(remaining, 16384))
             if not chunk:
@@ -126,6 +150,8 @@ def _environment():
     # startup options, or a relative PATH that could select checkout code.
     allow = {"HOME", "CODEX_HOME", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR",
              "LANG", "LC_ALL", "SSL_CERT_FILE"}
+    if os.name == "nt":
+        allow.update(("SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP"))
     # The user's Codex CLI can require an egress proxy even for read-only
     # account checks. Only pass the standard routing settings to this process.
     for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"):
@@ -134,8 +160,9 @@ def _environment():
     if any(key in env and not os.path.isabs(env[key]) for key in ("HOME", "CODEX_HOME")):
         raise QuotaError(_UNKNOWN)
     root = Path(__file__).resolve().parents[1]
+    binary = "codex.exe" if os.name == "nt" else "codex"
     paths = [p for p in os.get_exec_path() if os.path.isabs(p)
-             and not (Path(p) / "codex").resolve().is_relative_to(root)]
+             and not (Path(p) / binary).resolve().is_relative_to(root)]
     if not paths:
         raise QuotaError(_UNKNOWN)
     env["PATH"] = os.pathsep.join(paths)
@@ -145,9 +172,20 @@ def _environment():
 def probe() -> Snapshot:
     """Read the default Codex profile without creating a thread or running a model."""
     try:
-        with subprocess.Popen(["codex", "app-server"], cwd="/", env=_environment(),
+        env = _environment()
+        executable, cwd = "codex", "/"
+        options = {"start_new_session": True}
+        if os.name == "nt":
+            # Windows does not use the child PATH to resolve the executable.
+            executable = next((str(p / "codex.exe") for p in map(Path, env["PATH"].split(os.pathsep))
+                               if (p / "codex.exe").is_file()), None)
+            if not executable or not os.path.isabs(env.get("SYSTEMROOT", "")):
+                raise QuotaError(_UNKNOWN)
+            cwd = env["SYSTEMROOT"]
+            options = {"creationflags": subprocess.CREATE_NO_WINDOW}
+        with subprocess.Popen([executable, "app-server"], cwd=cwd, env=env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL, start_new_session=True, bufsize=0) as proc:
+                              stderr=subprocess.DEVNULL, bufsize=0, **options) as proc:
             try:
                 return _exchange(proc)
             finally:
@@ -155,6 +193,9 @@ def probe() -> Snapshot:
                 try:
                     proc.wait(timeout=0.5)
                 except subprocess.TimeoutExpired:
-                    os.killpg(proc.pid, signal.SIGKILL)
+                    if os.name == "nt":
+                        proc.kill()
+                    else:
+                        os.killpg(proc.pid, signal.SIGKILL)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         raise QuotaError("Could not read Codex quota. Check the CLI and signed-in profile.") from None

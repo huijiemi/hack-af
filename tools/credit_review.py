@@ -22,7 +22,8 @@ ARCHIVE = ROOT / "records/credits/reviews"
 REVIEWED = {}
 ROLES = {"rule_proposal": {"proposal"}, "independent_replication": {"target", "outcome"},
          "valuable_negative": set(), "audit_finding": {"finding"}}
-INPUTS = ("submission", "rules/catalog.json", "benchmark", "tools/compare.py", "tools/paired.py", "tools/tiers.py")
+EVALUATOR_INPUTS = ("benchmark", "tools/compare.py", "tools/paired.py", "tools/tiers.py")
+INPUTS = ("submission", "rules/catalog.json", *EVALUATOR_INPUTS)
 
 
 def _template(row):

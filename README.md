@@ -21,6 +21,10 @@ repository's own `dev` branch. See the [branch policy](docs/branch-policy.md).
 
 Use a coding agent with repository access. No global skill installation is required.
 
+On Windows, run `.\bin\hack-af.cmd contribute plan --level auto` in PowerShell.
+Native Windows supports Level 1 reviews. See the [Windows guide](docs/windows.md)
+for draft validation, research history and the Linux experiment requirements.
+
 **Recommended · Submit one contribution**
 
 > Follow SKILL.md on the dev branch of zhoubay/hack-af. Choose a task and submit one contribution in this session with a 30-minute agent budget.
@@ -55,6 +59,10 @@ of the 12, 100 and 1,000 case evaluation panels.
 > Follow SKILL.md and spend up to 30 minutes on T001 in this session. Read prior reviewed attempts first, explain what remains to test and credit the attempts you build on. Even if scores fall, prepare a private report and show me the sharing preview. Do not post it.
 
 [First-time setup](docs/improve.md) · [Research tasks](docs/community.md) · [Research handoffs](docs/attempts.md) · [Agent instructions](SKILL.md)
+
+When a reviewed attempt has `replay_available`, use `bin/hack-af replay inspect ID`
+to verify the original patch offline. See [experiment replay](docs/replay.md)
+for opt-in export and a fresh, isolated measurement, including negative results.
 
 To inspect the queue and check readiness without starting a trial, run
 

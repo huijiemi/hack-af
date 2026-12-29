@@ -14,6 +14,10 @@
 
 在有仓库访问权限的 Codex 等编程助手中发送一句即可。可从空目录开始，也可使用已有的可信完整克隆。无需全局安装技能。
 
+**Windows 用户** 可以直接在 PowerShell 运行 `.\bin\hack-af.cmd contribute plan --level auto`。
+原生 Windows 支持选题、历史查询和中文审查草稿校验，完整实验仍需 Linux amd64。
+见 [Windows 快速开始](docs/windows.md#中文)。
+
 **推荐 · 一句话投稿**
 
 > 请按 zhoubay/hack-af 的 dev 分支上的 SKILL.md，用当前会话自选课题投稿一轮，Agent 限时 30 分钟。
@@ -42,6 +46,9 @@
 提案、复现、有价值的负结果和审计发现分别呈现。即使没有提交 PR，也能通过审核后的研究记录获得署名。
 
 [首次环境准备](docs/improve.zh-CN.md) · [社区任务与认领](docs/community.md#中文) · [研究接力](docs/attempts.md#中文) · [Agent 操作说明](SKILL.md)
+
+已审核记录带有 `replay_available` 时，可用 `bin/hack-af replay inspect ID` 离线核验原始补丁。
+负结果也可以经作者授权后归档，再由其他参与者独立复测。详见[实验重放指南](docs/replay.md#中文)。
 
 也可以先查看课题和环境，不启动实验。
 

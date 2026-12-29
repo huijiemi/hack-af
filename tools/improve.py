@@ -356,6 +356,9 @@ def main():
     os.umask(0o077)
     parser = options()
     args = parser.parse_args()
+    if os.name == "nt":
+        from tools.doctor import WINDOWS_TRIAL
+        parser.error(WINDOWS_TRIAL)
     try:
         print(json.dumps(run(args, supervised=globals().get("_SUPERVISED", False)), indent=2, allow_nan=False))
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError, RuntimeError, OSError, subprocess.SubprocessError) as e:
