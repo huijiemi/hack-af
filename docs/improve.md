@@ -98,7 +98,7 @@ bin/hack-af improve --branch "$branch" --from-commit "$A" --from-commit "$B" \
 cat build/combined/hack-af-improve/environment/research/selection.json
 ```
 
-The first input supplies the working predictor. Each later `--from-commit`
+The first `--from-commit` supplies the working predictor. Each later `--from-commit`
 applies its changes relative to its own parent, in order. A conflict stops
 preparation. To resolve it yourself, use one starting commit and pass the
 others as `--reference-commit`. These inputs are available for inspection

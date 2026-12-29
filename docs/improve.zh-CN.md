@@ -56,6 +56,10 @@ harbor run --task "zhoubay/hack-af-improve@0.1.0-g$base" --agent oracle --dry-ru
 
 ### 在宿主机选取前人的提交
 
+也可用 [`--reference-pr 编号@完整提交号`](collaboration.md#中文) 参考尚未合并的 PR。
+只给参考版本时，工作区使用最新 dev。准备任务后运行 `bin/hack-af combination-review`
+检查两份本地提交是否修改同一函数。来源读取记录与实际贡献署名分开审核。
+
 Hub 上发布的是固定快照，任务运行时无法联网检索新提交、写标签或发 PR。要选择其他起点，先在有上游读取权限的可信主机上配置 GitHub 凭据，执行 `bin/hack-af experiments list`。用三个不同提交的完整 SHA 或记录 ID 设置 `A`、`B`、`C`。要定位某次具体测量时用记录 ID。
 
 ```bash

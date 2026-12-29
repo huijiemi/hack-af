@@ -6,6 +6,27 @@ read, test and revise. Produce a single backbone in PDB format.
 
 [中文指南](README.zh-CN.md) · [Your first PR](docs/first-pr.md) · [Rules](rules/README.md) · [Leaderboard](records/README.md) · [Contribution guide](CONTRIBUTING.md)
 
+## Improve the community record
+
+| Start here | What to look for |
+| --- | --- |
+| **[Full development record](records/README.md)** | Baseline **0.1908349** on **1,000 / 1,000** valid cases at [`d85b106`](https://github.com/zhoubay/hack-af/commit/d85b1065d9dfb53b1c4c43c8c7380ede51db0224). Select `dev1000-c11379833b6d` in the history for comparable records. |
+| **[Open experiments](https://github.com/zhoubay/hack-af/pulls?q=is%3Apr+is%3Aopen+base%3Adev)** | Compare [#8](https://github.com/zhoubay/hack-af/pull/8) and [#28](https://github.com/zhoubay/hack-af/pull/28). They change the same ranking decision. Which behavior should survive? |
+| **[Research archive](docs/experiment-archive.md)** | Reproduce a result, learn from a regression or reuse an idea. Track the [people who built on it](docs/credits.md). |
+
+Start with current `dev`. Read other people's open PRs **before waiting for a merge**.
+Keep, rewrite or replace their ideas and credit the exact versions. The integrator
+chooses the behavior, tests it and reports the new gain against current `dev`.
+An earlier contributor keeps their place in history even if their code is replaced.
+See [how to collaborate](docs/collaboration.md) for the worked example and the
+[inspiration from modded-nanogpt](https://github.com/KellerJordan/modded-nanogpt#rules).
+
+```sh
+bin/hack-af brief                 # local full record and versioned candidate evidence
+bin/hack-af brief --online        # live open PRs, pinned heads and shared files
+make history                      # build/history/history.html in a full Linux clone
+```
+
 Original hack-af code and documentation, including the project's own
 evaluation kit, use the [MIT License](LICENSE.md). See [NOTICE.md](NOTICE.md)
 for data, derived tables and third-party terms. Keep private data out of Git.
@@ -26,7 +47,11 @@ Native Windows supports Level 1 reviews and `.\bin\hack-af.cmd experiments list`
 See the [Windows guide](docs/windows.md)
 for draft validation, research history and the Linux experiment requirements.
 
-**Recommended · Continue an experiment**
+**Recommended · Investigate a change privately**
+
+> Follow SKILL.md in zhoubay/hack-af. Spend up to 30 minutes starting from dev. Review relevant open PRs and archived attempts. Reproduce, combine or challenge one idea. Cite what you used and what you discarded, compare on the same inputs and keep the report local.
+
+**Share a complete experiment**
 
 > Follow SKILL.md in zhoubay/hack-af. Use this session for up to 30 minutes to explore one or more archived commits, starting from dev if none exist. After a privacy check, submit the complete candidate, attribution and measurement for archival even if it loses. Do not open a PR.
 
