@@ -809,7 +809,6 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("issue_comment:\n    types: [created]", source)
         self.assertIn(f"github.event.issue.number == {cloud_client.SPONSOR_ISSUE}", source)
         self.assertIn("QUICK_USERS: ${{ vars.HACK_AF_QUICK_USERS }}", source)
-        self.assertIn("vars.HACK_AF_QUICK_PAUSED != 'true'", source)
         self.assertIn("group: hack-af-sponsored-quick", source)
         self.assertIn("queue: max", source)
         self.assertIn("github.ref_protected", source)
@@ -821,28 +820,60 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("${{ github.event.comment.body", source)
         self.assertEqual(source.count("secrets."), 1)
         upload, = [s for s in source.split("      - name: ") if "secrets.HARBOR_API_KEY" in s]
-        self.assertIn("steps.reserve.outputs.ready == 'true'", upload)
-        self.assertIn("cloud_workflow.py launch", upload)
         self.assertNotIn("github.token", upload)
         self.assertNotIn("--auto-pr", source)
+        self.assertIn("steps.prepare.outputs.ready == 'true'", upload)
+        self.assertIn("cloud_worker.py evaluate", upload)
 
-    def test_owner_patch_is_an_isolated_pause_job_before_and_after_rollout(self):
+    def test_scheduler_keeps_harbor_outside_the_queue_lock(self):
+        source = (flow.ROOT / ".github/workflows/cloud-quick.yml").read_text(encoding="utf8")
+        for key in ("HACK_AF_USER_CONCURRENCY", "HACK_AF_PROJECT_CONCURRENCY"):
+            self.assertIn("  " + key + ": ${{ vars." + key + " }}\n", source)
+        self.assertIn("QUICK_PAUSED: ${{ vars.HACK_AF_QUICK_PAUSED }}", source)
+        lock = "group: hack-af-sponsored-quick\n"
+        self.assertEqual(source.count(lock), 2)
+        before, worker = source.split("\n  worker:\n")
+        enqueue, rest = before.split("\n  screen:\n")
+        screen, schedule = rest.split("\n  schedule:\n")
+        for job in (enqueue, schedule):
+            self.assertIn(lock, job)
+            self.assertIn("queue: max", job)
+        self.assertNotIn(lock, screen + worker)
+        self.assertIn("fail-fast: false", worker)
+        self.assertIn("fromJSON(needs.schedule.outputs.jobs)", worker)
+        self.assertIn("github.event_name == 'workflow_dispatch'", schedule)
+        self.assertIn("github.event_name == 'schedule'", schedule)
+        self.assertNotIn("actions: write", source.split("\n  refill:\n")[0])
+        refill = source.split("\n  refill:\n")[1].split("\n  paused:\n")[0]
+        self.assertNotIn("checkout", refill.split("steps:")[1])
+        self.assertIn("needs.worker.outputs.released == 'true'", refill)
+        self.assertIn("cloud-quick.yml/dispatches -f ref=dev", refill)
+
+    def test_full_rollout_switches_both_gates_without_changing_the_workers(self):
         path = Path(".github/workflows/cloud-quick.yml")
-        target = self.root / path
-        target.parent.mkdir(parents=True)
         source = (flow.ROOT / path).read_text(encoding="utf-8")
-        target.write_bytes(source.encode())
-        if "\n  paused:\n" not in source:
+        quick = "startsWith(github.event.comment.body, '/hack-af quick ')"
+        full = "startsWith(github.event.comment.body, '/hack-af full ')"
+        if full not in source:
+            target = self.root / path
+            target.parent.mkdir(parents=True)
+            target.write_bytes(source.encode())
             env = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT", "TEMP", "TMP") if k in os.environ}
             env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="")
             subprocess.run(["git", "apply", "--whitespace=error-all", "-"], cwd=self.root, check=True,
-                           input=(flow.ROOT / "docs/cloud-paused.patch").read_bytes(), env=env)
-        patched = target.read_text(encoding="utf-8")
-        self.assertTrue(patched.startswith(source))
-        paid, paused = patched.split("\n  paused:\n")
+                           input=(flow.ROOT / "docs/cloud-full.patch").read_bytes(), env=env)
+            patched = target.read_text(encoding="utf-8")
+            self.assertEqual(patched, source.replace(quick, f"({quick} ||\n       {full})"))
+            source = patched
+        for job in (source.split("\n  screen:\n")[0], source.split("\n  paused:\n")[1]):
+            self.assertIn(quick, job)
+            self.assertIn(full, job)
+
+    def test_paused_job_is_isolated(self):
+        source = (flow.ROOT / ".github/workflows/cloud-quick.yml").read_text(encoding="utf-8")
+        paid, paused = source.split("\n  paused:\n")
         self.assertIn("vars.HACK_AF_QUICK_PAUSED != 'true'", paid)
-        for tier in ("quick", "full"):
-            self.assertIn(f"startsWith(github.event.comment.body, '/hack-af {tier} ')", paused)
+        self.assertIn("startsWith(github.event.comment.body, '/hack-af quick ')", paused)
         for check in ("vars.HACK_AF_QUICK_PAUSED == 'true'", "github.event.issue.number == 32",
                       "github.repository == 'zhoubay/hack-af'", "github.ref == 'refs/heads/dev'",
                       "github.ref_protected", "github.run_attempt == '1'", "!github.event.issue.pull_request",
