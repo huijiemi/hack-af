@@ -11,8 +11,10 @@ span many files or replace the algorithm. Each measurement has its own ID.
 Only share after reviewing the full commit, its Git metadata and the proposed
 record. Permission to share an Issue summary is separate.
 
-For a [project-funded quick comparison](docs/cloud.md), push the candidate
-to a readable topic branch and request feedback in #32 before opening a PR.
+For a [project-funded comparison](docs/cloud.md), check availability in #32
+and run `bin/hack-af cloud quota` before sharing the candidate. Quick and full
+each use one slot from the same allowance. With authorization and capacity,
+push to a readable topic branch and request feedback in #32.
 This optional path uses GitHub Actions for the full independent PR check.
 
 Use an authorized branch or fork. The [milestone guide](docs/milestones.md)
@@ -142,6 +144,10 @@ maintenance changes on their own merits. A higher mean by itself does not
 qualify a record. A lower mean is a reason to investigate trade-offs.
 
 ## Request a larger comparison
+
+Before opening a PR, check [#32 and the sponsored guide](docs/cloud.md#choose-a-panel)
+for full availability. Use `bin/hack-af cloud plan --tier full` to preview a direct
+candidate comparison. It does not require an earlier score or an open PR.
 
 The required check for a predictor PR compares the live `dev` tip with the
 exact proposed merge on all 1,000 public cases. Both sides must be entirely

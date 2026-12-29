@@ -23,6 +23,51 @@ PATH = "/tmp/hosted-123/task"
 STAMP = "2026-12-29T00:00:00Z"
 
 
+def comparison(limit, digest):
+    dataset, cases = hub.evidence.panel(limit)
+    report = dict(base_commit=BASE, official=False, split="development", seed=42, dataset=dataset,
+                  total_cases=limit, delta=.25, reward=.25)
+    for side, score, sha in (("base", .25, SOURCE), ("candidate", .5, digest)):
+        rows = [dict(id=name, status="ok", score=score) for name, _ in cases]
+        report[side] = dict(submission_sha256=sha, valid_rate=1, mean_tm_fixed=score, cases=rows)
+    return report
+
+
+class FullMetricsTests(unittest.TestCase):
+    def test_cumulative_results_include_failures_and_sign_changes(self):
+        report = comparison(1000, DIGEST)
+        side = report["candidate"]
+        for row in side["cases"][12:100]:
+            row["score"] = 0
+        side["cases"][12]["status"] = "timeout"
+        side["cases"][-1]["score"] = .25
+        mean = (912 * .5 - .25) / 1000
+        side.update(mean_tm_fixed=mean, valid_rate=.999)
+        report.update(delta=mean - .25, reward=0)
+        scores = hub._metrics(report, BASE, SOURCE, DIGEST, 0, "full")
+        self.assertEqual(scores["panels"], [
+            dict(limit=12, base_mean=.25, candidate_mean=.5, delta=.25,
+                 base_valid=12, candidate_valid=12, win=12, tie=0, loss=0),
+            dict(limit=100, base_mean=.25, candidate_mean=.06, delta=.06 - .25,
+                 base_valid=100, candidate_valid=99, win=12, tie=0, loss=88),
+            dict(limit=1000, base_mean=.25, candidate_mean=mean, delta=mean - .25,
+                 base_valid=1000, candidate_valid=999, win=911, tie=1, loss=88),
+        ])
+
+    def test_reject_truncation_wrong_identity_and_unverified_tail(self):
+        report = comparison(1000, DIGEST)
+        side = report["base"]
+        rows = side["cases"]
+        for where, change in [(report, dict(seed=41)), (report, dict(total_cases=12)),
+                              (report, dict(official=True)), (side, dict(cases=rows[:100])),
+                              (side, dict(valid_rate=.999)), (rows[-1], dict(id=rows[0]["id"])),
+                              (rows[-1], dict(score=1)), (rows[-1], dict(status="timeout"))]:
+            with self.subTest(field=list(change)), patch.dict(where, change), self.assertRaises(ValueError):
+                hub._metrics(report, BASE, SOURCE, DIGEST, .25, "full")
+        with self.assertRaises(ValueError):
+            hub._metrics(comparison(12, DIGEST), BASE, SOURCE, DIGEST, .25, "full")
+
+
 @unittest.skipUnless(os.name == "posix", "Linux proposal capture")
 class CloudHubTests(unittest.TestCase):
     def setUp(self):
@@ -55,19 +100,14 @@ class CloudHubTests(unittest.TestCase):
                        n_errors=0, n_retries=0, finished_at=STAMP, rollouts=Row(n_total=1, n_finished=1))
         self.lock = dict(task=dict(name="task", path=PATH, digest="sha256:" + DIGEST, type="local",
                                    version="0.1.0-g" + HEAD))
-        self.result = dict(id=TRIAL, task_name=hub.cloud_task.TASK, config=dict(job_id=JOB, task=dict(path=PATH)),
+        self.result = dict(id=TRIAL, task_name="zhoubay/hack-af-quick", config=dict(job_id=JOB, task=dict(path=PATH)),
                            task_id=dict(path=PATH), finished_at=STAMP, exception_info=None, reward_valid=True,
                            verifier_environment_mode="separate", verifier_result=dict(rewards=dict(reward=.25)))
         self.trial = Row(id=TRIAL, job_id=JOB, state="finished", finished_at=STAMP, retry_ids=[],
                          task=Row(name=PACKAGE, digest=DIGEST), agent=Row(name="oracle"), model=Row(name=None),
                          storage_error=None, error_type=None, artifacts={"archive": "redacted"},
                          lock=deepcopy(self.lock), result=deepcopy(self.result), rewards={"reward": .25})
-        dataset, cases = hub.evidence.panel(12)
-        self.report = dict(base_commit=BASE, official=False, split="development", seed=42, dataset=dataset,
-                           total_cases=12, delta=.25, reward=.25)
-        for side, score, sha in (("base", .25, SOURCE), ("candidate", .5, self.digest)):
-            rows = [dict(id=name, status="ok", score=score) for name, _ in cases]
-            self.report[side] = dict(submission_sha256=sha, valid_rate=1, mean_tm_fixed=score, cases=rows)
+        self.report = comparison(12, self.digest)
         client = self.client = MagicMock()
         client.__aenter__.return_value = client
         client.organizations.get_by_name = AsyncMock(return_value=self.owner)
@@ -126,7 +166,8 @@ class CloudHubTests(unittest.TestCase):
         self.assertNotEqual(self.client.jobs.submit.await_args.kwargs["idempotency_key"], a.kwargs["idempotency_key"])
 
     def test_invalid_request_or_missing_key_fails_before_sdk(self):
-        for change in (dict(request_id="0"), dict(request_id="12\n"), dict(organization="other"),
+        for change in (dict(tier="full"), dict(tier="extended"), dict(request_id="0"),
+                       dict(request_id="12\n"), dict(organization="other"),
                        dict(base=HEAD), dict(candidate="dev"), dict(submission_sha256="e" * 64)):
             self.reject(**change)
         with patch.dict(os.environ, HARBOR_API_KEY=" "):
@@ -134,6 +175,29 @@ class CloudHubTests(unittest.TestCase):
         (self.task / "solution/solve.sh").write_bytes(b"modified")
         self.reject()
         self.sdk.assert_not_called()
+
+    def test_full_uses_one_pinned_trial_and_archive(self):
+        (self.task / "task.toml").write_bytes(hub.cloud_task._config(BASE, HEAD, self.digest, "full"))
+        self.reject(tier="full")  # Quick manifest cannot authorize a full trial.
+        (self.task / "environment/base.json").write_text(json.dumps(
+            dict(tier="full", base_commit=BASE, limit=1000, seed=42, submission_sha256=SOURCE)))
+        self.reject(tier="quick")
+        self.sdk.assert_not_called()
+        self.result["task_name"] = "zhoubay/hack-af-full"
+        self.trial.result = deepcopy(self.result)
+        self.report = comparison(1000, self.digest)
+        scores = self.check(tier="full")
+        self.assertEqual(scores["panels"], [
+            dict(limit=n, base_mean=.25, candidate_mean=.5, delta=.25,
+                 base_valid=n, candidate_valid=n, win=n, tie=0, loss=0)
+            for n in (12, 100, 1000)])
+        self.publish.assert_awaited_once()
+        self.client.jobs.submit.assert_awaited_once()
+        self.download.assert_awaited_once()
+        config = self.client.jobs.submit.await_args.kwargs["config"]
+        self.assertEqual(config["job_name"], "hack-af-full-123")
+        self.assertEqual(config["n_attempts"], 1)
+        self.assertEqual(config["retry"], {"max_retries": 0})
 
     def test_wrong_package_prevents_spend(self):
         for attr, value in (("archive_path", "other"), ("visibility", "public"), ("content_hash", "f" * 64)):

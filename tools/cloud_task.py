@@ -1,16 +1,17 @@
-"""Build an offline, oracle-only quick comparison from pinned Git objects."""
+"""Build an offline, oracle-only sponsored comparison from pinned Git objects."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 
-from tools import dev_branch
+from tools import dev_branch, tiers
 from tools.improve_contract import _oid
 from tools.improve_review import _git
 
 
-TASK = "zhoubay/hack-af-quick"
+VERIFIER_TIMEOUT = {"quick": 600, "full": 1200}
 DEV = dev_branch.ref(dev_branch.DEFAULT)
 _DEVICE = re.compile(rb"(?:CON|NUL|AUX|PRN|COM[0-9]|LPT[0-9])(?:\..*)?", re.I)
 
@@ -39,7 +40,7 @@ def _dir(repo, entry):
 def _scope(repo, base, candidate):
     old, new = _tree(repo, base), _tree(repo, candidate)
     if old.get(b"submission") == new.get(b"submission"):
-        raise ValueError("Change submission/ before requesting a quick comparison")
+        raise ValueError("Change submission/ before requesting a comparison")
     before = _dir(repo, old.pop(b"rules", None))
     after = _dir(repo, new.pop(b"rules", None))
     before.pop(b"catalog.json", None)
@@ -118,14 +119,20 @@ cp -R "$(dirname "$0")/proposal/." /app/proposal/
 """
 
 
-def _config(base, candidate, digest):
+def task_name(tier):
+    if tier not in VERIFIER_TIMEOUT:
+        raise ValueError("Expected a quick or full comparison")
+    return f"zhoubay/hack-af-{tier}"
+
+
+def _config(base, candidate, digest, tier="quick"):
     return f"""schema_version = "1.4"
 artifacts = ["/app/proposal"]
 
 [task]
-name = "{TASK}"
+name = "{task_name(tier)}"
 version = "0.1.0-g{candidate}"
-description = "Compare a pinned predictor with dev on 12 public cases."
+description = "Compare a pinned predictor with dev on {tiers.SIZES[tier]} public cases."
 
 [metadata]
 base_commit = "{base}"
@@ -146,7 +153,7 @@ build_timeout_sec = 600
 [verifier]
 environment_mode = "separate"
 user = "root"
-timeout_sec = 600
+timeout_sec = {VERIFIER_TIMEOUT[tier]}
 
 [verifier.environment]
 network_mode = "no-network"
@@ -156,12 +163,14 @@ build_timeout_sec = 600
 """.encode("ascii")
 
 
-def build(repo: Path, base: str, candidate: str, out: Path) -> dict:
+def build(repo: Path, base: str, candidate: str, out: Path, *, tier="quick") -> dict:
     """Use the trusted generator checkout and origin/dev. Never load a candidate module."""
     from benchmark.evaluator.submission import freeze_submission
     from tools import improve_task, replay
     from tools.improve_contract import collect
 
+    if tier not in VERIFIER_TIMEOUT:
+        raise ValueError("Expected a quick or full comparison")
     if out.exists() or out.is_symlink() or out.resolve().is_relative_to((repo / "submission").resolve()):
         raise ValueError("Choose a new output directory outside submission/")
     if (not _oid(base) or _git(repo, "show-ref", "--verify", "--hash", DEV).strip() != base.encode()
@@ -169,7 +178,7 @@ def build(repo: Path, base: str, candidate: str, out: Path) -> dict:
         raise ValueError("Use the current origin/dev commit in a full trusted clone")
     files = validate(repo, base, candidate)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=out.parent, prefix=".quick-") as tmp:
+    with TemporaryDirectory(dir=out.parent, prefix=".cloud-") as tmp:
         raw = Path(tmp) / "input"
         for path, (oid, size) in files.items():
             data = _git(repo, "cat-file", "blob", oid)
@@ -185,18 +194,23 @@ def build(repo: Path, base: str, candidate: str, out: Path) -> dict:
             # Static parser diagnostics can include arbitrary contributor text.
             raise ValueError("Candidate failed the submission audit") from None
         pin = improve_task.build(repo, base, task)
-        if pin["limit"] != 12 or pin["seed"] != 42 or pin["submission_sha256"] == digest:
-            raise ValueError("Expected a changed predictor on the pinned 12-case panel")
+        if pin["seed"] != 42 or pin["submission_sha256"] == digest:
+            raise ValueError("Expected a changed predictor on the pinned development panel")
+        # The shared improvement task defaults to quick. The offline verifier
+        # reads this manifest once and scores both predictors on its prefix.
+        pin.update(tier=tier, limit=tiers.SIZES[tier])
+        (task / "environment/base.json").write_bytes(
+            (json.dumps(pin, sort_keys=True, indent=2) + "\n").encode())
         proposal.mkdir()
         proposal.chmod(0o755)
         frozen.rename(proposal / "submission")
         improve_task._write(proposal / "base_commit.txt", (base + "\n").encode())
-        improve_task._write(proposal / "proposal.md", b"Public quick comparison only.\n")
-        improve_task._write(proposal / "experiments.json", b'{"tier":"quick"}\n')
+        improve_task._write(proposal / "proposal.md", f"Public {tier} comparison only.\n".encode())
+        improve_task._write(proposal / "experiments.json", f'{{"tier":"{tier}"}}\n'.encode())
         improve_task._write(proposal / "ablation.json", b'{"performed":false}\n')
         collect(proposal, base)
         (task / "solution/solve.sh").write_bytes(_ORACLE)
-        (task / "task.toml").write_bytes(_config(base, candidate, digest))
+        (task / "task.toml").write_bytes(_config(base, candidate, digest, tier))
         (task / "instruction.md").write_bytes(
             b"Use the oracle to transfer the fixed proposal for separate verification.\n")
         if _git(repo, "show-ref", "--verify", "--hash", DEV).strip() != base.encode():
