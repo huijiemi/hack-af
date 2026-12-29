@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import unicodedata
 
 from tools import attempt_evidence, improve_contract
@@ -52,6 +53,24 @@ def decode(data):
 
 def read(directory, name, *, limit=LIMIT):
     require(directory.resolve(strict=True) == directory, "Unexpected link in attempt directory")
+    if os.name == "nt":
+        # Only reviewed archive records use this Windows path. Session data
+        # and untrusted proposals still require the Linux descriptor checks.
+        require(re.fullmatch(r"(?:A[0-9a-f]{20}|[1-9][0-9]*)\.json", name),
+                "Expected a research archive filename")
+        path = directory / name
+        info = path.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                and not info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                and path.resolve(strict=True) == path, "Unexpected link in research record")
+        with path.open("rb") as stream:
+            current = os.fstat(stream.fileno())
+            require(os.path.samestat(info, current) and current.st_nlink == 1,
+                    "Research record changed during read")
+            data = stream.read(LIMIT + 1)
+        require(len(data) <= LIMIT and b"\0" not in data and data.decode().strip(),
+                "Expected a bounded, nonempty UTF-8 research record")
+        return data
     fd = os.open(directory, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
     try:
         return improve_contract._read(fd, name, limit)

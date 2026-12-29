@@ -1,5 +1,9 @@
 """Browser contribution acceptance without a Harbor run, remote access or a model."""
 from copy import deepcopy
+from contextlib import redirect_stdout
+import io
+import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -166,8 +170,13 @@ class StaticReviewTests(unittest.TestCase):
         source = self.repo / "records/experiments/pr-8.json"
         source.unlink()
         missing = self.commit()
-        source.symlink_to("../private")
-        linked = self.commit()
+        # Create the actual Git symlink object without OS symlink privileges.
+        source.write_bytes(b"../private")
+        blob = self.git("hash-object", "-w", str(source))
+        self.git("update-index", "--add", "--cacheinfo", "120000", blob, source.relative_to(self.repo).as_posix())
+        self.git("commit", "-qm", "Symlink")
+        self.git("update-ref", "refs/remotes/origin/dev", "HEAD")
+        linked = self.git("rev-parse", "HEAD")
         source.unlink()
         source.write_bytes(b"line\nsecond\n")
         for sha in (missing, linked):
@@ -216,9 +225,25 @@ class StaticReviewTests(unittest.TestCase):
         self.assertIsNone(community.brief(self.gh)["suggested_review"])
 
     def test_cli_preview_checks_input_without_accessing_github(self):
-        tool = community.ROOT / "bin/hack-af"
-        result = subprocess.run([tool, "attempts", "preview", "T001"], input=self.text, text=True,
-                                env={"PATH": str(Path(sys.executable).parent) + ":/bin:/usr/bin"},
+        if sys.platform == "win32":
+            cmd = [sys.executable, "-IB", "-X", "utf8", community.ROOT / "bin/hack-af.py"]
+            env = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT")}
+        else:
+            cmd = [community.ROOT / "bin/hack-af"]
+            env = {"PATH": str(Path(sys.executable).parent) + ":/bin:/usr/bin"}
+        result = subprocess.run([*cmd, "attempts", "preview", "T001"], input=self.text,
+                                text=True, encoding="utf-8", env=env,
                                 capture_output=True, cwd=self.repo)
         self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Traceback", result.stderr)
         self.assertNotIn("只读观察", result.stderr)
+
+    def test_utf8_draft_file_with_windows_line_endings(self):
+        path = self.repo / "审查 draft.md"
+        path.write_bytes(self.text.replace("\n", "\r\n").encode("utf-8-sig"))
+        out = io.StringIO()
+        with patch.object(sys, "argv", ["hack-af", "preview", "T001", "--file", str(path)]), \
+                patch.object(community.improve_publish, "GitHub", side_effect=AssertionError), \
+                redirect_stdout(out):
+            archive.main()
+        self.assertEqual(json.loads(out.getvalue()), archive.preview("T001", self.text))

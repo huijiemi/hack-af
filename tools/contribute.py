@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 from dataclasses import asdict
-import fcntl
 import io
 import json
 import os
@@ -21,7 +20,10 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from tools import attempt_sharing, community, dev_branch, doctor, improve, improve_publish, publish_preflight
-from tools import quota, quota_host, research_refs, session_client, session_supervisor as supervisor
+from tools import quota, quota_host, research_refs, session_client
+
+if os.name == "posix":
+    from tools import session_supervisor as supervisor
 
 PROJECT = publish_preflight.UPSTREAM
 RUN_ID = re.compile(r"[0-9a-f]{12}")
@@ -174,6 +176,8 @@ def _prepare(args, decision=None):
         reason = doctor.trial_gap()
         if reason:
             return _static_plan(args, reason)
+    if os.name == "nt":
+        return dict(status="blocked", reason=doctor.WINDOWS_TRIAL)
     try:
         branch = official(args.branch)
     except ValueError:
@@ -267,6 +271,7 @@ def runs(folder):
 def launch(plan):
     if plan["status"] != "planned":
         return plan
+    import fcntl
     folder = workspace()
     # Only one identical request may start at a time, even after a client timeout.
     fd = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
@@ -367,6 +372,8 @@ def dispatch(args):
     if args.action in ("plan", "start"):
         plan = prepare(args)
         return plan if args.action == "plan" else launch(plan)
+    if os.name == "nt":
+        return dict(status="blocked", reason=doctor.WINDOWS_TRIAL)
     folder = workspace()
     if args.action == "list":
         return {"runs": sorted(runs(folder), key=lambda row: row["started_at"], reverse=True)}

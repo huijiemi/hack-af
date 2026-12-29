@@ -80,7 +80,13 @@ class ReviewTests(unittest.TestCase):
         path = self.archive / (self.key + ".json")
         other = self.archive / "other.json"
         path.rename(other)
-        path.symlink_to(other)
+        try:
+            path.symlink_to(other)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1314:
+                raise
+            # A non-admin Windows account can still test the no-links rule.
+            path.hardlink_to(other)
         with self.assertRaises(ValueError):
             review.reviewed([self.first])
         path.unlink()

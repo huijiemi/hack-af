@@ -80,7 +80,7 @@ def _read(directory, name):
         _require(len(obj) == len(pairs))
         return obj
 
-    fd = os.open(directory, contract._FLAGS | os.O_DIRECTORY)
+    fd = os.open(directory, contract._read_flags() | os.O_DIRECTORY)
     try:
         raw = contract._read(fd, name, 1 << 20)
     finally:
