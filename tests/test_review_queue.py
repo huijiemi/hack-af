@@ -6,7 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools import attempts, community, review_queue as queue
+from test_attempt_evidence import receipts
+from tools import attempt_evidence, attempts, community, improve_publish, review_queue as queue
 
 
 BASE = "a" * 40
@@ -31,13 +32,16 @@ def comment(cid=7001, body=BODY, actor=47):
 class Board:
     def __init__(self, *comments):
         self.comments = list(comments)
+        self.pr_client = None
         self.issue = dict(user={"login": community.OWNER}, number=ISSUE, state="open", locked=False,
                           title=community.issue_title("T001"),
                           repository_url=f"https://api.github.com/repos/{community.PROJECT}")
 
-    def api(self, path):
+    def api(self, path, *, missing=False):
         url = path.split("?")[0]
         root = community.ISSUES
+        if url == f"repos/{community.PROJECT}/pulls/18" and self.pr_client is not None:
+            return self.pr_client.api(path, missing=missing)
         if url == root:
             return [self.issue]
         if url == f"{root}/{ISSUE}":
@@ -62,6 +66,43 @@ class QueueTests(unittest.TestCase):
 
     def states(self, reviewed=()):
         return {v["comment"]: v["status"] for v in self.scan(reviewed)["entries"]}
+
+    def add_pr_report(self):
+        # Exercise the real HTTP status handling, including the missing=True contract.
+        conn = self.enterContext(patch("tools.improve_publish.http.client.HTTPSConnection")).return_value
+        with patch("tools.improve_publish.os.getenv", return_value="offline-test"):
+            self.board.pr_client = improve_publish.GitHub()
+        _, _, review = receipts(auto=True, change=0.125)
+        evidence = {k: review[k] for k in attempt_evidence.METRICS}
+        evidence.update(evaluation_tier=review["tier"], result=review["status"], pr=18,
+                        trial_id=review["harbor"]["trial_id"], task_digest=review["harbor"]["task_digest"])
+        report = dict(format=1, attempt_id="A" + "1"*20, task="T001", base_commit=BASE,
+                      parent_attempts=[], status="positive_result", evidence=evidence,
+                      hypothesis="Test the control.", experiments=["Paired run."],
+                      findings=["Observed a gain."], limitations=["One panel."], next_steps=["Repeat."])
+        self.board.comments.insert(0, comment(7000, attempts.body(report)))
+        return conn.getresponse
+
+    def test_missing_pull_request_only_blocks_its_own_report(self):
+        self.add_pr_report().return_value.status = 404
+        result = self.scan()
+        by_id = {e["comment"]: e for e in result["entries"]}
+        self.assertEqual(by_id[7000], dict(task="T001", issue=ISSUE, comment=7000,
+                                          status="needs-evidence", reason="reference"))
+        self.assertEqual(by_id[7001]["status"], "pending")
+        self.assertIn(by_id[7001]["digest"], queue.rehearse(self.board, result))
+        with self.assertRaisesRegex(ValueError, "PR"):
+            queue.archive.stage(self.board, "T001", ISSUE, 7000)
+
+    def test_pr_access_and_service_failures_abort_scan(self):
+        getresponse = self.add_pr_report()
+        for status in (401, 403, 429, 503):
+            getresponse.return_value.status = status
+            with self.subTest(status=status), self.assertRaises(improve_publish.PublishError):
+                self.scan()
+        getresponse.side_effect = TimeoutError()
+        with self.assertRaises(improve_publish.PublishError):
+            self.scan()
 
     def test_per_comment_no_raw_body_or_claims(self):
         self.board.comments.extend([comment(7002, "## T001 · old note"), comment(7003, "chat"),

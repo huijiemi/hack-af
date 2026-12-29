@@ -15,7 +15,7 @@
 | --- | --- |
 | `pending` | 已通过结构、来源及引用检查，仍要人工核对研究内容。 |
 | `needs-format` | 模板错误、旧版题头或已编辑。用新评论补交。 |
-| `needs-evidence` | 检查基线、父记录先后顺序、行号范围或关联 PR 凭证。 |
+| `needs-evidence` | 检查基线、父记录先后顺序、行号范围或关联 PR 凭证。查询所引用的 PR 返回 404 时，仅该条投稿需要补充证据，原因列显示 `reference`，其余投稿继续审核。 |
 | `conflict` | 待审项中有重复 ID、同一人同内容静态投稿或同一 Trial。整组转人工处理，不依据先后顺序选赢家。 |
 | `duplicate` | 与已固定记录重复。打开原记录核对。 |
 | `archived` | 当前评论匹配已固定的研究记录。 |
@@ -48,6 +48,8 @@ git apply --check "$PATCH_PATH"
 
 ## 权限和范围
 
+若 GitHub 明确拒绝访问、触发限流、服务异常或网络超时，整轮扫描会停止。请先检查访问权限或稍后重试，避免将系统故障归因于投稿者。
+
 工作流文件进入官方 dev 后，任务评论增删改和相关归档文件更新会触发只读扫描。手动运行时默认不开草稿。草稿功能需要仓库已允许 Actions 创建 PR，且令牌能写入分支和 PR。若未开启，请保留只读模式，使用本地补丁走原有人工流程。由机器人创建的 PR 可能需维护者另行允许运行 CI。参考 [GitHub 工作流权限](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#allowing-github-actions-to-create-or-approve-pull-requests)和 [GitHub 触发规则](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)。
 
-工作流把状态放在每次运行的 Summary 中。尚未做跨运行的认领、持久化驳回或请求复现。草稿尚未合入时，对应评论在再次扫描中仍可能显示为待审。它不设置整个 Issue 的 Label，不改动原归档器，也不直接操作 Harbor。
+工作流把状态放在每次运行的 Summary 中。尚未做跨运行的认领、持久化驳回或请求复现。草稿尚未合入时，对应评论在再次扫描中仍可能显示为待审。它不设置整个 Issue 的 Label，也不直接操作 Harbor。手动归档仍会拒绝缺少有效 PR 凭证的引用。
