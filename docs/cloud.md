@@ -14,15 +14,17 @@ trial setup. With a trusted full clone but no local trial runtime it returns
 `cloud_quick` from cached official dev. Add `--online` for a read-only allowance
 estimate or use `bin/hack-af cloud quota` with GitHub CLI or a host token.
 Neither reserves a slot. The estimate uses the default policy and local reviewed
-records. The workflow checks private overrides and rechecks capacity before launch.
+records. It cannot read repository settings or pending requests. Only
+`unlimited: true` indicates no estimated cap. A null `available` alone does
+not establish capacity. The workflow rechecks policy and capacity before launch.
 
 | Access under the default policy | Allowance |
 | --- | --- |
 | Public repository, no reviewed credits | One reservation **ever** per numeric GitHub account ID |
-| Public repository, at least one reviewed credit | 1 + reviewed credits per UTC day, up to 5 |
-| Owner, private collaborators and members, or explicitly listed accounts | 5 per UTC day |
+| Public repository, at least one reviewed credit | No daily limit |
+| Owner, private collaborators and members, or explicitly listed accounts | No daily limit |
 
-All accounts share **6 reservations per UTC day**. A credit is a research attempt
+The project has no daily limit by default. A credit is a research attempt
 (including a browser review) or PR attribution accepted by maintainers and pinned
 on official dev. A posted comment or quick score by itself earns no credit.
 Use [the browser guide](browser.md) to contribute after the introductory run.
@@ -95,9 +97,9 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
   only in #32 on protected default branch dev in zhoubay/hack-af. By default,
   the owner and GitHub-classified collaborators or members of this private
   repository can participate. Public visibility enables the introductory and
-  reviewed tiers above. A nonempty Actions variable `HACK_AF_QUICK_USERS`
-  replaces **both** defaults with a strict list of comma-separated numeric GitHub
-  IDs without spaces. The owner retains access. Keep this override for a limited pilot.
+  reviewed tiers above. A list of comma-separated numeric GitHub IDs without
+  spaces in `HACK_AF_QUICK_USERS` replaces **both** defaults. The owner retains
+  access. Keep this list for a limited pilot.
 - Set `HACK_AF_QUICK_PAUSED=true` to pause new requests. Close #32 to block
   pending requests at the live check. Check Hub separately before cancelling
   any previously submitted job. On a timeout, look up `hack-af-quick-COMMENT_ID`
@@ -114,6 +116,29 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
   counts limit use but do not guarantee a dollar ceiling. Monitor both the
   [Hub balance](https://hub.harborframework.com/pricing) and Actions minutes.
 
+### Optional daily limits
+
+In **Settings → Secrets and variables → Actions → Variables**, edit the
+[repository variable](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)
+`HACK_AF_QUICK_USERS`. Keep the existing ID list if access is restricted.
+Use the literal `default` prefix only to select the default access policy.
+
+| Value | Access | Daily limits (user / project) |
+| --- | --- | --- |
+| Unset | Default | None / none |
+| `27,41` | Owner and IDs 27 and 41 | None / none |
+| `27,41;user=0;project=50` | Same list and owner | None / 50 |
+| `default;user=5;project=0` | Default | 5 / none |
+| `default;user=5;project=50` | Default | 5 / 50 |
+
+Include both fields in this order, without spaces. Use `0` to disable either
+cap or a positive decimal integer without leading zeros to enable it. Invalid
+settings decline requests before reservation. New runs count all reservations
+since 00:00 UTC, including failures and reservations made while limits were off.
+The user cap includes the owner. When enabled, reviewed public contributors
+receive the smaller of that cap and one plus their reviewed credit count.
+The one-time public introduction and same-day duplicate checks always apply.
+
 ## 中文
 
 用自己已登录的编程助手写规则，用项目的 Harbor 账号跑实验。你的电脑只需 Git、
@@ -123,12 +148,13 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
 本地实验工具齐全时优先本地运行，缺少 Docker 等工具时返回 `cloud_quick`。
 加 `--online` 或单独运行 `bin/hack-af cloud quota` 可只读估算名额，Windows
 请把命令入口换成 `.\bin\hack-af.cmd`。估算使用本地已审核记录和默认规则，
-无法确认私有白名单、暂停开关或排队中的请求。最终以机器人复查为准。
+无法确认后台上限、白名单、暂停开关或排队中的请求。仅当 `unlimited` 为 `true`
+时才表示按默认规则估算不限次。`available` 为空也可能是查询失败。最终以机器人复查为准。
 
 公开仓库默认每个 GitHub 账号可体验一次，按用户 ID 计数，跨天不重置。获得首条审核记录后，
-每日名额为 1 加已审核贡献数，最多 5 次。只计算官方 dev 已核准并固定的研究记录
-（含网页审查）和 PR 署名记录。单独发评论或跑快评不增加额度。私有仓库仍限所有者、
-协作者和成员。设置非空 `HACK_AF_QUICK_USERS` 后，两种仓库均只允许所有者和名单内账号。
+默认不设每日上限。只计算官方 dev 已核准并固定的研究记录（含网页审查）和 PR 署名记录。
+单独发评论或跑快评不增加审核记录。私有仓库仍限所有者、协作者和成员。
+设置 ID 白名单后，两种仓库均只允许所有者和名单内账号。
 
 若返回 `cloud_deferred` 或名额为零，保留本地分支，记下分支名、基线和候选提交号，
 不要推送或发申请。每日名额在 UTC 零点重置。体验机会用完后可先做[网页审查](browser.md#中文)，
@@ -149,8 +175,23 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
 
 仓库读者可以看到你的 GitHub 身份、分支、提交号和分数。项目把候选预测器送到私有
 Harbor 任务，单独核验开发集前 12 条。你的 Agent 留在本机，使用原有订阅。
-每人每天最多 5 次，全项目每天最多 6 次，按 UTC 日期计算。预约后即占用名额，
-相同提交当天不会重复运行。未经授权不要重复试验、开 PR 或归档。
+个人和项目默认均不设每日上限。申请仍排队执行，相同请求或提交在同一 UTC 日内
+只接受一次预约。未经授权不要重复试验、开 PR 或归档。
 
 想合入时向 `dev` 发普通 PR。GitHub Actions 独立比较最新基线和拟合并版本的
 1,000 条结果。双方必须全部有效，候选均分严格提高。快速评测只帮助判断下一步改什么。
+
+### 维护者设置每日上限
+
+在仓库 **Settings → Secrets and variables → Actions → Variables** 中编辑
+`HACK_AF_QUICK_USERS`。已有白名单时保留原数字 ID 列表，在末尾追加
+`;user=5;project=50`。例如 `27,41;user=5;project=50` 仍只允许所有者和列出的两个账号，
+每个账号每天最多 5 次，全项目最多 50 次。采用默认访问规则时写 `default;user=5;project=50`。
+**不要用 `default` 替换需要保留的白名单。**
+
+两项按顺序填写，不加空格。填 `0` 关闭对应上限，或填不带前导零的正整数启用。
+只保留原 ID 列表也可关闭两项上限。格式错误时拒绝预约。设置对新触发的工作流生效，
+统计从当天 UTC 00:00（北京时间 08:00）起的全部预约，包括不限次期间和预约后失败的任务。
+个人上限也适用于所有者。启用个人上限时，公开参与者在首次贡献审核通过后，
+每日可用次数取个人上限和「1 加已审核贡献数」中的较小值。暂停新申请仍使用
+`HACK_AF_QUICK_PAUSED=true`。

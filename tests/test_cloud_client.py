@@ -104,13 +104,14 @@ class ClientTests(unittest.TestCase):
         old["created_at"] = "2020-01-01T00:00:00Z"
         with patch.object(cloud, "GitHub") as auth, patch.object(cloud, "_git", side_effect=AssertionError):
             api = auth.return_value.api
-            for private, account, remaining in ((False, 27, 0), (False, 28, 1), (True, 27, 5), (False, 8, 5)):
+            for private, account, remaining in ((False, 27, 0), (False, 28, 1), (True, 27, None), (False, 8, None)):
                 api.side_effect = [dict(USER, id=account), dict(project, private=private),
                                    self.responses()[ISSUE], [old]]
                 code, output = self.run_cli("quota")
                 self.assertEqual(code, 0, output)
                 budget = json.loads(output)
-                self.assertEqual((budget["available"], budget["project_remaining"]), (remaining, 6))
+                self.assertEqual((budget["available"], budget["project_remaining"]), (remaining, None))
+                self.assertEqual(budget["unlimited"], remaining is None)
                 self.assertTrue(budget["advisory"])
                 self.assertNotIn(HEAD, output)
             api.side_effect = [dict(USER, id=27), project, dict(self.responses()[ISSUE], locked=True)]

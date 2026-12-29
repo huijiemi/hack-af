@@ -21,6 +21,7 @@ if __name__ == "__main__":
 
 from tools import attempt_sharing, cloud_client, community, dev_branch, doctor, improve, improve_publish, publish_preflight
 from tools import experiment_inputs, pr_inputs, quota, quota_host, research_refs, session_client
+from tools.cloud_quota import can_reserve
 
 if os.name == "posix":
     from tools import session_supervisor as supervisor
@@ -151,7 +152,7 @@ def _cloud_plan(args, reason, branch):
     if task and community.task_spec(task)["kind"] == "review":
         return _static_plan(args, "Read-only task.", item)
     estimate = cloud_client.estimate_quota() if args.online else None
-    deferred = estimate is not None and not estimate["available"]
+    deferred = estimate is not None and not can_reserve(estimate)
     return dict(level=2, status="cloud_deferred" if deferred else "cloud_quick",
                 reason=estimate["reason"] if deferred else reason, branch=branch, base_commit=base,
                 task=task, assignment=community.task_prompt(task) if task else "Explore a complete predictor commit.",

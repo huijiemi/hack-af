@@ -238,6 +238,8 @@ class PlanTests(unittest.TestCase):
             self.assertEqual(app.launch(plan), plan)
             quota.return_value = {"available": 1}
             self.assertEqual(app.dispatch(cli("plan", "--level", "auto", "--online"))["status"], "cloud_quick")
+            quota.return_value = {"available": None, "unlimited": True}
+            self.assertEqual(app.dispatch(cli("plan", "--level", "auto", "--online"))["status"], "cloud_quick")
             quota.side_effect = ValueError("private details")
             plan = app.dispatch(cli("plan", "--level", "auto", "--online"))
             self.assertEqual(plan["status"], "cloud_deferred")

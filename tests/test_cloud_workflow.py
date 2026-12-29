@@ -194,19 +194,23 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(flow.Declined, "one-time"):
             flow.check_limit(self, self.event, self.env, "c" * 40)
 
-    def test_reviewed_history_upgrades_public_daily_quota_without_raising_project_cap(self):
+    def test_reviewed_history_scales_only_when_capped_and_respects_project_cap(self):
         self.public()
         own = {"author_id": USER["id"]}
         with patch.object(cloud_quota.attempts, "reviewed", return_value=[own, {"author_id": 72}]), \
                 patch.object(cloud_quota.pr_credit, "reviewed", return_value=[]) as prs:
-            self.assertEqual(cloud_quota.allowance(27, True), 2)
+            self.assertEqual(cloud_quota.allowance(27, True, None), (False, None))
             self.ledger = [slot(i, 27, f"{i:040x}") for i in (1, 2)]
+            self.assertEqual(flow.check_limit(self, self.event, self.env, HEAD), COMMENTS)
+            self.env["QUICK_USERS"] = "default;user=5;project=6"
+            self.assertTrue(flow.public_pool(self.event, self.env))
+            self.assertEqual(cloud_quota.allowance(27, True, 5), (False, 2))
             with self.assertRaisesRegex(flow.Declined, "daily limit"):
                 flow.check_limit(self, self.event, self.env, HEAD)
             prs.return_value = [own]
             self.assertEqual(flow.check_limit(self, self.event, self.env, HEAD), COMMENTS)
             prs.return_value = [own] * 10
-            self.assertEqual(cloud_quota.allowance(27, True), 5)
+            self.assertEqual(cloud_quota.allowance(27, True, 5), (False, 5))
             self.ledger += [slot(i, 45, f"{i:040x}") for i in range(3, 7)]
             with self.assertRaisesRegex(flow.Declined, "daily limit"):
                 flow.check_limit(self, self.event, self.env, HEAD)
@@ -323,6 +327,79 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaises(flow.Declined):
             list(cloud_quota.reservations(self, COMMENTS, midnight))
 
+    def test_unlimited_defaults_keep_reservations_and_duplicate_checks(self):
+        self.ledger = [slot(i, 27, f"{i:040x}") for i in range(1, 9)]
+        for value in ("", "0"):
+            env = dict(self.env, HACK_AF_USER_LIMIT=value, HACK_AF_PROJECT_LIMIT=value)
+            self.assertEqual(flow.check_limit(self, self.event, env, HEAD), COMMENTS)
+        self.work.mkdir()
+        (self.work / "pin.json").write_text(json.dumps(PIN))
+        flow.reserve(self, self.event, self.env, self.work)
+        self.assertEqual(len(self.writes), 1)
+        for cid, head in ((500, BASE), (501, HEAD)):
+            with patch.dict(self.event["comment"], id=cid), self.assertRaisesRegex(flow.Declined, "already"):
+                flow.check_limit(self, self.event, self.env, head)
+
+    def test_independent_limits_count_earlier_reservations_when_enabled(self):
+        self.ledger = [slot(1, 27, "1" * 40), slot(2, 31, "2" * 40)]
+        for project, user, reason in (("0", "1", "user"), ("2", "0", "project"),
+                                      ("3", "1", "user"), ("1", "2", "project")):
+            for env in (dict(self.env, HACK_AF_PROJECT_LIMIT=project, HACK_AF_USER_LIMIT=user),
+                        dict(self.env, QUICK_USERS=f"27,41;user={user};project={project}")):
+                with self.subTest(project=project, user=user), self.assertRaisesRegex(flow.Declined, reason):
+                    flow.check_limit(self, self.event, env, HEAD)
+        for setting in ("27;user=0;project=0", "27;user=2;project=3", "27;user=0;project=3", "27;user=2;project=0"):
+            env = dict(self.env, QUICK_USERS=setting)
+            self.assertEqual(flow.check_limit(self, self.event, env, HEAD), COMMENTS)
+
+    def test_limit_settings_do_not_widen_access_or_bypass_intro(self):
+        default = dict(self.env, QUICK_USERS="default;user=0;project=0")
+        with self.assertRaises(flow.Declined):
+            flow.authorize(self.event, default)
+        self.event["comment"]["author_association"] = "COLLABORATOR"
+        self.assertEqual(flow.authorize(self.event, default)[0], FORK)
+        restricted = dict(self.env, QUICK_USERS="127;user=0;project=9")
+        with self.assertRaises(flow.Declined):
+            flow.authorize(self.event, restricted)
+        self.public()
+        with self.assertRaises(flow.Declined):
+            flow.authorize(self.event, restricted)
+        self.assertEqual(flow.authorize(self.event, default)[0], FORK)
+        self.ledger = [slot(uid=27, head=BASE, created="2025-12-31T23:59:59Z")]
+        with self.assertRaisesRegex(flow.Declined, "one-time"):
+            flow.check_limit(self, self.event, default, HEAD)
+        listed = dict(self.env, QUICK_USERS="27,41;user=0;project=9")
+        self.assertEqual(flow.authorize(self.event, listed)[0], FORK)
+        self.assertEqual(flow.check_limit(self, self.event, listed, HEAD), COMMENTS)
+
+    def test_project_cap_applies_to_intro_and_user_cap_applies_to_owner(self):
+        self.public()
+        env = dict(self.env, QUICK_USERS="default;user=1;project=1")
+        self.ledger = [slot(uid=41, head=BASE)]
+        with self.assertRaisesRegex(flow.Declined, "project daily limit"):
+            flow.check_limit(self, self.event, env, HEAD)
+        self.ledger[0]["created_at"] = "2025-12-31T23:59:59Z"
+        self.assertEqual(flow.check_limit(self, self.event, env, HEAD), COMMENTS)
+        self.event["repository"]["owner"]["id"] = USER["id"]
+        self.ledger = [slot(uid=27, head=BASE)]
+        env["QUICK_USERS"] = "default;user=1;project=0"
+        with self.assertRaisesRegex(flow.Declined, "user daily limit"):
+            flow.check_limit(self, self.event, env, HEAD)
+
+    def test_malformed_limits_decline_before_fetch_without_echoing_values(self):
+        invalid = [("QUICK_USERS", value) for value in
+                   (";user=0;project=0", "default;user=-1;project=3", "27;user=1", "27,;user=1;project=2",
+                    "27;user=1;project=2;project=0", "default;user=0;project=untrusted")]
+        invalid.extend((name, value) for name in ("HACK_AF_PROJECT_LIMIT", "HACK_AF_USER_LIMIT")
+                       for value in ("-1", "  ", "0.5", "00", "1e2", "untrusted\ntext"))
+        for name, value in invalid:
+            with self.subTest(name=name, value=value), patch.object(flow.publish, "_git") as git, \
+                    self.assertRaisesRegex(flow.Declined, name) as caught:
+                flow.prepare(self, self.event, {**self.env, name: value}, self.work)
+            git.assert_not_called()
+            self.assertNotIn(value, str(caught.exception))
+        self.assertFalse(self.writes)
+
     def test_reserve_rechecks_revision_and_limits_before_any_write(self):
         self.work.mkdir()
         pin = self.work / "pin.json"
@@ -334,8 +411,9 @@ class WorkflowTests(unittest.TestCase):
         with patch.dict(self.rows, {COMMENT: dict(self.rows[COMMENT], body="edited")}), \
                 self.assertRaises(flow.Declined):
             flow.reserve(self, self.event, self.env, self.work)
-        other = [slot(i, 31, f"{i:040x}") for i in range(1, cloud_quota.PROJECT_LIMIT + 1)]
-        own = [slot(i, 27, f"{i:040x}") for i in range(1, cloud_quota.PERSON_LIMIT + 1)]
+        self.env["QUICK_USERS"] = "27;user=5;project=6"
+        other = [slot(i, 31, f"{i:040x}") for i in range(1, 7)]
+        own = [slot(i, 27, f"{i:040x}") for i in range(1, 6)]
         for rows in ([slot(cid=500, head=BASE)], [slot()], other, own):
             self.ledger = rows
             with self.assertRaises(flow.Declined):
@@ -402,6 +480,9 @@ class WorkflowTests(unittest.TestCase):
         source = (flow.ROOT / ".github/workflows/cloud-quick.yml").read_text(encoding="utf8")
         self.assertIn("issue_comment:\n    types: [created]", source)
         self.assertIn(f"github.event.issue.number == {cloud_client.SPONSOR_ISSUE}", source)
+        self.assertIn("QUICK_USERS: ${{ vars.HACK_AF_QUICK_USERS }}", source)
+        self.assertIn("vars.HACK_AF_QUICK_PAUSED != 'true'", source)
+        self.assertIn("group: hack-af-sponsored-quick", source)
         self.assertIn("queue: max", source)
         self.assertIn("github.ref_protected", source)
         self.assertIn("github.run_attempt == '1'", source)

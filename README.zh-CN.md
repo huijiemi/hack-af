@@ -36,8 +36,8 @@ make history                     # Linux 完整克隆，打开 build/history/his
 
 只有浏览器时，可以[核对一项研究结论](docs/browser.md#中文)并提出验证方法。
 在完整克隆里运行 `bin/hack-af contribute plan --level auto` 可预览实验方式，
-用 `bin/hack-af cloud quota` 只读估算名额。公开仓库默认每个新人可体验一次，
-贡献审核通过后可获得每日额度，全项目每天共 6 次。
+用 `bin/hack-af cloud quota` 只读估算名额。个人和项目默认均不设[每日上限](docs/cloud.md#中文)。
+公开仓库的新用户在首次贡献通过审核前仍只有一次体验机会。
 
 **直接指定云端快评**
 

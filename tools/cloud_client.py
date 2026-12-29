@@ -139,7 +139,7 @@ def quota(client):
         raise ValueError("Sponsor issue unavailable. Keep the candidate commit locally.")
     estimate = availability(client, path + "/comments", datetime.now(timezone.utc), uid, public=public)
     return dict(**estimate, advisory=True, issue=SPONSOR_ISSUE,
-                note="Default policy only. Actions rechecks access, allowlist overrides and capacity.")
+                note="Default policy only. Actions rechecks access, configured daily limits and capacity.")
 
 
 def estimate_quota():

@@ -48,9 +48,9 @@ Use a coding agent with repository access. No global skill installation is requi
 
 Only a browser? [Review a claim](docs/browser.md) and suggest a test. With a
 full clone, `bin/hack-af contribute plan --level auto` selects a route without
-publishing. Use `bin/hack-af cloud quota` for a read-only estimate. In a public
-repository, the default is one introductory run, then a daily allowance for
-reviewed contributions. All participants share six reservations per UTC day.
+publishing. Use `bin/hack-af cloud quota` for a read-only estimate. Daily limits
+are [optional](docs/cloud.md#optional-daily-limits) for individuals and the project.
+Public newcomers still get one introductory run until their first reviewed credit.
 
 **Request cloud evaluation directly**
 
