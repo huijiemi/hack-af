@@ -16,6 +16,7 @@ from tools import cloud_client as cloud, cloud_policy, cloud_quota, contribute
 
 BASE, HEAD = "a" * 40, "b" * 40
 BODY = f"/hack-af quick alex/hack-af rules/turn {BASE} {HEAD}"
+FULL = BODY.replace("quick", "full")
 ISSUE = f"{cloud.ISSUES}/32"
 URL = f"https://api.github.com/{ISSUE}"
 BOT = {"type": "Bot", "login": "github-actions[bot]", "id": 41898282}
@@ -29,8 +30,9 @@ def comment(number=500, body=BODY, user=USER):
             "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
 
 
-def result(state="completed", name="Run on Harbor"):
-    return comment(600, f"<!-- hack-af-quick:500 -->\n{name} · {state}\n12 pairs", BOT)
+def result(state="completed", number=600, *, tier="quick"):
+    count = 12 if tier == "quick" else 1000
+    return comment(number, f"<!-- hack-af-{tier}:500 -->\nHack-AF {tier} · {state}\n{count} pairs", BOT)
 
 
 def reference(branch, sha):
@@ -44,12 +46,14 @@ class ClientTests(unittest.TestCase):
         return code, out.getvalue() + err.getvalue()
 
     def test_grammar_rejects_ambiguous_refs_and_multiline_comments(self):
-        self.assertEqual(cloud.parse_request(BODY), ("alex/hack-af", "rules/turn", BASE, HEAD))
+        for tier, body in (("quick", BODY), ("full", FULL)):
+            self.assertEqual(cloud.parse_request(body), ("alex/hack-af", "rules/turn", BASE, HEAD, tier))
         for name in ("dev", "main", "a..b", "p/.z", "foo.lock/b", "foo./b", "a/", "a//b",
                      "a%2Fb", "a@{b", "-branch", "a&b", "a\nb", "b" * 129, "例子"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 cloud.parse_request(BODY.replace("rules/turn", name))
-        for invalid in (None, BODY + "\n", "\t" + BODY, BODY + "\r\n" + BODY, BODY.replace(HEAD, BASE),
+        for invalid in (None, BODY + "\n", "\t" + BODY, BODY + "\r\n" + FULL, BODY.replace(HEAD, BASE),
+                        FULL + "\n", FULL.replace("full", "FULL"), BODY.replace("quick", "blind"),
                         BODY.replace("alex", "github.com/other"), BODY.replace("alex", "a" * 40),
                         BODY.replace("alex", "-a"), BODY.replace(BASE, "0" * 40), BODY.replace(HEAD, "ABC")):
             with self.assertRaises(ValueError):
@@ -87,6 +91,12 @@ class ClientTests(unittest.TestCase):
             self.assertIn("hack-af harbor quota", output)
             self.assertIn("hack-af harbor submit --confirm", output)
             self.assertIn("Harbor credits", output)
+            code, output = self.run_cli("plan", "--tier", "full")
+            self.assertEqual(code, 0, output)
+            self.assertIn(f"/hack-af full alex/hack-af rules/turn {base} {head}", output.splitlines())
+            self.assertIn("hack-af harbor submit --tier full --confirm", output)
+            self.assertIn("check #32 for full availability", output)
+            self.assertIn("each use one shared slot", output)
             git("remote", "set-url", "upstream", "https://github.com.example/zhoubay/hack-af")
             self.assertEqual(self.run_cli("plan", "--issue", "32")[0], 1)
             self.assertEqual(self.run_cli("plan", "--issue", "32", "--base", base)[0], 0)
@@ -164,6 +174,15 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(budget["project_unlimited"], cap is None)
             self.assertFalse(budget["unlimited"])
 
+    def test_quick_and_full_share_one_balance_and_results_do_not_spend_slots(self):
+        quick = comment(110, f"<!-- hack-af-slot:v1 109 27 {HEAD} -->\nReserved.", BOT)
+        full = comment(112, f"<!-- hack-af-slot:v1 111 27 {HEAD} -->\n{cloud_quota.FULL_MARKER}\nReserved.", BOT)
+        rows = self.policy() + [quick, full, result("completed", tier="full")]
+        budget = self.check_quota(rows)
+        self.assertEqual((budget["user_daily_used"], budget["project_daily_used"]), (2, 2))
+        self.assertEqual((budget["user_daily_remaining"], budget["project_remaining"],
+                          budget["lifetime_remaining"], budget["available"]), (18, 998, 3, 3))
+
     def test_lifetime_and_daily_balances_private_accounts_and_disabled_limits(self):
         old = comment(99, f"<!-- hack-af-slot:v1 98 27 {HEAD} -->\nReserved.", BOT)
         old["created_at"] = "2020-01-01T00:00:00Z"
@@ -239,6 +258,7 @@ class ClientTests(unittest.TestCase):
     def test_confirmation_cannot_be_omitted_or_abbreviated(self):
         with patch.object(cloud, "GitHub") as auth:
             for args in (SUBMIT[:-1], SUBMIT[:-1] + ["--con"], SUBMIT + ["--intro-limit", "5"],
+                         ["submit", "--tier", "full"], SUBMIT + ["--tier", "blind"],
                          ["quota", "--intro-limit", "01"], ["plan", "--issue", "1000000000"],
                          STATUS + ["--request", "9" * 21], STATUS + ["--timeout", "0"]):
                 with self.assertRaises(SystemExit):
@@ -274,6 +294,26 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(calls, [(ISSUE + "/comments", {"body": body})])
             self.assertIn("hack-af harbor status --issue 32 --request 500 --wait", output.splitlines())
 
+    def test_submit_full_directly_without_a_pr_or_an_earlier_run(self):
+        responses = self.responses()
+        posts = []
+
+        def api(path, data=None):
+            if data is None:
+                return responses[path]
+            posts.append((path, data))
+            return comment(body=FULL)
+
+        with patch.object(cloud, "GitHub") as github, patch.object(cloud, "_git", return_value=HEAD), \
+                patch("tools.cloud_task.validate") as validate:
+            github.return_value.api.side_effect = api
+            code, output = self.run_cli(*SUBMIT, "--tier", "full", "--repo", "alex/hack-af",
+                                        "--branch", "rules/turn", "--base", BASE)
+        self.assertEqual(code, 0, output)
+        validate.assert_called_once_with(cloud.ROOT, BASE, HEAD)
+        self.assertEqual(posts, [(ISSUE + "/comments", {"body": FULL})])
+        self.assertIn("hack-af harbor status --issue 32 --request 500 --wait --timeout 3000", output.splitlines())
+
     def test_wrong_owner_fork_issue_or_moving_refs_never_post(self):
         for path, changes in (("user", {"login": "other"}),
                               ("repos/alex/hack-af", {"parent": {"full_name": "other/hack-af"}}),
@@ -299,13 +339,23 @@ class ClientTests(unittest.TestCase):
         page += [comment()] * (100 - len(page))
         with patch.object(cloud, "GitHub") as github:
             client = github.return_value
-            client.api.side_effect = [comment(), page, [result(name="Hack-AF quick")]]
+            client.api.side_effect = [comment(), page, [result()]]
             code, output = self.run_cli("status", "--request", "500")
             self.assertEqual(code, 0, output)
             self.assertIn("Run on Harbor · completed\n12 pairs", output)
             self.assertNotIn("forged", output)
             self.assertIn("page=2", client.api.call_args.args[0])
             self.assertIn("since=2025-12-31", client.api.call_args.args[0])
+
+    def test_harbor_heading_without_a_tier_is_quick_only(self):
+        reply = result()
+        reply["body"] = reply["body"].replace("Hack-AF quick", "Run on Harbor")
+        with patch.object(cloud, "GitHub") as github:
+            github.return_value.api.side_effect = [comment(), [reply]]
+            code, output = self.run_cli(*STATUS)
+            self.assertEqual(code, 0, output)
+            self.assertIn("Run on Harbor · completed", output)
+        self.assertIsNone(cloud.status_state("Run on Harbor · completed", "full"))
 
     def test_status_rejects_an_unrelated_request_or_wrong_issue(self):
         for row in (comment(499), comment(body="other"), {**comment(), "issue_url": URL + "9"},
@@ -315,21 +365,80 @@ class ClientTests(unittest.TestCase):
                 self.assertEqual(self.run_cli(*STATUS)[0], 1)
                 self.assertEqual(github.return_value.api.call_count, 1)
 
+    def test_status_reports_latest_trusted_progress_or_terminal_reply_across_pages(self):
+        page = [result("queued", 501)] + [comment(i) for i in range(502, 601)]
+        running = result("running", 601)
+        forged = [dict(result(number=602), updated_at="2026-01-01T00:00:01Z"),
+                  dict(result(number=603), user=USER), dict(result(number=604), issue_url=URL + "9")]
+        for tail, state, number in ((forged, "queued", 501),
+                                    ([running] + forged, "running", 601),
+                                    ([running, result(number=602)], "completed", 602)):
+            with self.subTest(state=state), patch.object(cloud, "GitHub") as github:
+                github.return_value.api.side_effect = [comment(), page, tail]
+                code, output = self.run_cli(*STATUS)
+                self.assertEqual(code, 0, output)
+                self.assertIn(f"Run on Harbor · {state}", output)
+                self.assertEqual(output.count("Run on Harbor ·"), 1)
+                self.assertIn(f"#issuecomment-{number}", output)
+                self.assertNotIn("No matching result", output)
+
+    def test_wait_reports_transitions_once_and_does_not_exit_on_progress(self):
+        queue = [result("queued", 501)]
+        active = queue + [result("running", 502)]
+        recovery = active + [result("running", 503)]
+        with patch.object(cloud, "GitHub") as github, patch.object(cloud.time, "sleep") as sleep:
+            github.return_value.api.side_effect = [comment(), queue, queue, active, recovery, recovery + [result()]]
+            code, output = self.run_cli(*STATUS, "--wait")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(sleep.call_count, 4)
+        self.assertEqual([line for line in output.splitlines() if line.startswith("Run on Harbor · ")],
+                         ["Run on Harbor · queued", "Run on Harbor · running", "Run on Harbor · completed"])
+
+    def test_full_wait_follows_the_queue_across_pages_until_incomplete(self):
+        page = [result("queued", 501, tier="full"), result("completed", 502)]
+        page += [comment(i) for i in range(503, 601)]
+        running = result("running", 601, tier="full")
+        done = result("incomplete", 602, tier="full")
+        with patch.object(cloud, "GitHub") as github, patch.object(cloud.time, "sleep") as sleep:
+            github.return_value.api.side_effect = [
+                comment(body=FULL), page, [], page, [running], page, [running, done]]
+            code, output = self.run_cli(*STATUS, "--wait")
+        self.assertEqual(code, 1, output)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual([line for line in output.splitlines() if line.startswith("Run on Harbor ")],
+                         ["Run on Harbor · Full · queued", "Run on Harbor · Full · running", "Run on Harbor · Full · incomplete"])
+        self.assertIn("#issuecomment-602", output)
+
+    def test_status_uses_original_tier_for_both_marker_and_heading(self):
+        wrong_heading = result()
+        wrong_heading["body"] = wrong_heading["body"].replace("hack-af-quick:", "hack-af-full:")
+        wrong_marker = result()
+        wrong_marker["body"] = wrong_marker["body"].replace("Hack-AF quick", "Hack-AF full")
+        with patch.object(cloud, "GitHub") as github:
+            for state in ("completed", "incomplete", "declined", "failed", "cancelled"):
+                github.return_value.api.side_effect = [
+                    comment(body=FULL), [result(), wrong_heading, wrong_marker, result(state, tier="full")]]
+                code, output = self.run_cli(*STATUS)
+                self.assertEqual(code, int(state != "completed"), output)
+                self.assertIn(f"Run on Harbor · Full · {state}", output)
+                self.assertNotIn("12 pairs", output)
+
     def test_wait_and_terminal_failures(self):
         with patch.object(cloud, "GitHub") as github, patch.object(cloud.time, "sleep") as sleep:
             client = github.return_value
-            for state in ("failed", "declined", "completed"):
+            for state in ("failed", "declined", "cancelled", "completed"):
                 client.api.side_effect = [comment(), [], [result(state)]]
                 code, output = self.run_cli(*STATUS, "--wait")
                 self.assertEqual(code, int(state != "completed"), output)
                 self.assertIn(f"Run on Harbor · {state}", output)
                 if state == "declined":
                     self.assertIn(f"Keep rules/turn at {HEAD}", output)
-            self.assertEqual(sleep.call_count, 3)
-            client.api.side_effect = [comment(), []]
+            self.assertEqual(sleep.call_count, 4)
+            client.api.side_effect = [comment(), [result("running")]]
             with patch.object(cloud.time, "monotonic", side_effect=[0, 5]):
                 code, output = self.run_cli(*STATUS, "--wait", "--timeout", "1")
             self.assertEqual(code, 1)
+            self.assertIn("running", output)
             self.assertIn("Timed out", output)
 
     def test_no_redirects_credentials_or_api_output_in_errors(self):

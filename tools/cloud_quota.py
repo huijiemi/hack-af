@@ -9,6 +9,8 @@ from tools import attempts, pr_credit
 
 BOT_ID = 41898282
 SLOT = re.compile(r"<!-- hack-af-slot:v1 ([1-9][0-9]{0,19}) ([1-9][0-9]{0,19}) ([a-f0-9]{40}) -->")
+# Keep the first line readable by older clients so full runs also spend shared slots.
+FULL_MARKER = "<!-- hack-af-tier:full -->"
 
 
 class Declined(ValueError):
@@ -58,32 +60,40 @@ def actions_bot(author):
             and author.get("type") == "Bot")
 
 
-def reservations(api, path, midnight, *, lifetime=False):
+def reservations(api, path, midnight, *, lifetime=False, ledger=None):
     # An introductory run needs the whole ledger, including earlier UTC days.
-    rows = comments(api, path, since=None if lifetime else midnight, pages=100 if lifetime else 10)
+    rows = ledger if ledger is not None else comments(
+        api, path, since=None if lifetime else midnight, pages=100 if lifetime else 10)
     for row in rows:
         if not actions_bot(row.get("user") or {}):
             continue
-        match = SLOT.fullmatch(row["body"].splitlines()[0]) if row.get("body") else None
+        lines = (row.get("body") or "").splitlines()
+        match = SLOT.fullmatch(lines[0]) if lines else None
         if match:
             today = datetime.fromisoformat(row["created_at"]) >= midnight
             if lifetime or today:
-                yield today, *match.groups()
+                tier = "full" if len(lines) > 1 and lines[1] == FULL_MARKER else "quick"
+                yield today, *match.groups(), tier
 
 
 def availability(api, path, now, uid, *, public, cid=None, head=None,
-                 user_limit=None, project_limit=None, intro_limit=1):
+                 user_limit=None, project_limit=None, intro_limit=1, tier="quick", ledger=None):
+    """Each reservation spends one shared slot. The tier only distinguishes duplicates."""
     if type(uid) is not int or not 0 < uid < 10**20:
         raise ValueError("Invalid GitHub user ID")
+    if tier not in ("quick", "full"):
+        raise ValueError("Invalid sponsored tier")
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     introductory, limit = allowance(uid, public, user_limit, intro_limit)
     lifetime = introductory and limit is not None and limit > 0
     project = personal_today = personal_total = 0
     # Always scan for duplicates, even if neither daily limit is enabled.
-    for today, request, actor, candidate in reservations(api, path, midnight, lifetime=lifetime):
+    rows = reservations(api, path, midnight, lifetime=lifetime, ledger=ledger)
+    for today, request, actor, candidate, reserved_tier in rows:
         if today:
-            if request == str(cid) or candidate == head:
-                raise Declined("This request or candidate already has a reservation today. Check the earlier result.")
+            if request == str(cid) or (candidate == head and reserved_tier == tier):
+                raise Declined("This request or candidate already has a reservation for this tier today. "
+                               "Check the earlier result.")
             project += 1
         if actor == str(uid):
             personal_total += 1

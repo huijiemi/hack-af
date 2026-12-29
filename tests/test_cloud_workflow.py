@@ -29,15 +29,21 @@ SCORE = dict(base_mean=0.25, candidate_mean=0.375, delta=0.125, base_valid=12,
              candidate_valid=11, win=7, tie=3, loss=2, job_id="internal-only")
 PIN = dict(base_commit=BASE, candidate_commit=HEAD, limit=12, seed=42,
            submission_sha256="c" * 64, base_submission_sha256="d" * 64, tier="quick")
+FULL_PIN = dict(PIN, tier="full", limit=1000)
+FULL_SCORE = dict(panels=[dict(limit=n, base_mean=.25, candidate_mean=.25 + delta, delta=delta,
+                               base_valid=n, candidate_valid=n, win=w, tie=t, loss=n - w - t)
+                          for n, delta, w, t in ((12, .125, 7, 3), (100, -.025, 35, 15), (1000, .001, 405, 200))],
+                  job_id="internal-only")
 
 
 def tip(branch, sha):
     return {"ref": "refs/heads/" + branch, "object": {"type": "commit", "sha": sha}}
 
 
-def slot(cid=105, uid=44, head=HEAD, created=DATE):
+def slot(cid=105, uid=44, head=HEAD, created=DATE, tier="quick"):
+    marker = "<!-- hack-af-tier:full -->\n" if tier == "full" else ""
     return dict(id=cid + 1, user=BOT, issue_url=HOST + THREAD, created_at=created,
-                updated_at=DATE, body=f"<!-- hack-af-slot:v1 {cid} {uid} {head} -->\nReserved.")
+                updated_at=DATE, body=f"<!-- hack-af-slot:v1 {cid} {uid} {head} -->\n{marker}Reserved.")
 
 
 class WorkflowTests(unittest.TestCase):
@@ -60,9 +66,9 @@ class WorkflowTests(unittest.TestCase):
         clock.start().now.return_value = datetime(2026, 1, 1, 1, tzinfo=timezone.utc)
         self.addCleanup(clock.stop)
 
-    def populate(self, base, head, repo=FORK):
+    def populate(self, base, head, repo=FORK, tier="quick"):
         self.env["GITHUB_SHA"] = base
-        comment = dict(id=500, user=USER, body=f"/hack-af quick {repo} {BRANCH} {base} {head}",
+        comment = dict(id=500, user=USER, body=f"/hack-af {tier} {repo} {BRANCH} {base} {head}",
                        issue_url=HOST + THREAD, created_at=DATE, updated_at=DATE, author_association="NONE")
         self.event = dict(action="created", sender=USER, comment=comment,
                           issue=dict(number=32, state="open", locked=False, url=HOST + THREAD),
@@ -135,6 +141,26 @@ class WorkflowTests(unittest.TestCase):
         args = Mock(request=500, issue=32, wait=True, timeout=10)
         with patch.object(cloud_client.time, "sleep", side_effect=AssertionError), redirect_stdout(StringIO()):
             self.assertEqual(cloud_client.status(self, args), 1)
+
+    def test_paused_full_declines_once_and_stops_the_shared_pool(self):
+        self.populate(BASE, HEAD, tier="full")
+        with patch.dict(self.env, QUICK_PAUSED="true"):
+            self.phase("paused")
+            self.phase("paused")
+        reply, = self.writes
+        self.assertEqual(reply["body"], flow.cloud_policy.paused_reply(500, "full"))
+        self.assertNotIn("hack-af-slot", reply["body"])
+        self.assertFalse(self.work.exists())
+        policy = flow.cloud_policy.read(self, THREAD, 8, datetime.fromisoformat(DATE))
+        self.assertEqual(policy["status"], "paused")
+        args = Mock(request=500, issue=32, wait=True, timeout=10)
+        with patch.object(cloud_client.time, "sleep", side_effect=AssertionError), redirect_stdout(StringIO()):
+            self.assertEqual(cloud_client.status(self, args), 1)
+        with patch.object(flow.publish, "_git", side_effect=AssertionError):
+            self.phase("prepare")
+            self.phase("reply")
+        self.assertEqual(self.writes, [reply])
+        self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
 
     def test_reopening_requires_a_fresh_comment_even_for_the_same_commit(self):
         with patch.dict(self.env, QUICK_PAUSED="true"):
@@ -230,7 +256,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
 
     def test_only_trusted_created_events_and_explicit_accounts(self):
-        self.assertEqual(flow.authorize(self.event, self.env), (FORK, BRANCH, BASE, HEAD))
+        self.assertEqual(flow.authorize(self.event, self.env), (FORK, BRANCH, BASE, HEAD, "quick"))
         for key, other in (("GITHUB_REF_PROTECTED", "false"), ("GITHUB_REPOSITORY", FORK),
                            ("GITHUB_EVENT_NAME", "pull_request"), ("GITHUB_RUN_ATTEMPT", "2"),
                            ("GITHUB_REF", "refs/heads/main"), ("GITHUB_ACTOR_ID", "28"),
@@ -273,7 +299,7 @@ class WorkflowTests(unittest.TestCase):
             flow.live(self, self.event, self.env)
         self.populate(BASE, HEAD, flow.PROJECT)
         del self.rows["repos/" + FORK]
-        self.assertEqual(flow.live(self, self.event, self.env), (flow.PROJECT, BRANCH, BASE, HEAD))
+        self.assertEqual(flow.live(self, self.event, self.env), (flow.PROJECT, BRANCH, BASE, HEAD, "quick"))
         self.assertFalse(self.writes)
 
     def test_public_pool_is_separate_from_private_members_and_explicit_allowlist(self):
@@ -470,11 +496,12 @@ class WorkflowTests(unittest.TestCase):
             self.assertTrue(self.writes[0]["body"].startswith(f"<!-- hack-af-slot:v1 500 27 {head} -->\n"))
             launch.assert_not_called()
             self.phase("launch")
-            launch.assert_called_once_with(self.work / flow.TASK, organization="zhoubay", request_id="500",
-                                           base=base, candidate=head, submission_sha256=pin["submission_sha256"])
+            launch.assert_called_once_with(self.work / "hack-af-quick", organization="zhoubay", request_id="500",
+                                           base=base, candidate=head, submission_sha256=pin["submission_sha256"],
+                                           tier="quick")
             self.phase("reply")
         self.assertEqual(len(self.writes), 2)
-        self.assertIn("Run on Harbor · completed", self.writes[1]["body"])
+        self.assertIn("Hack-AF quick · completed", self.writes[1]["body"])
         with redirect_stdout(StringIO()) as out:
             self.assertEqual(cloud_client._result(self, 32, 500, DATE), "completed")
         for expected in (base, head, "11/12", "+0.1250000", "7 wins", "3 ties", "2 losses"):
@@ -495,7 +522,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse((self.work / "pin.json").exists())
         self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
         self.phase("reply")
-        self.assertIn("Run on Harbor · declined", self.writes[0]["body"])
+        self.assertIn("Hack-AF quick · declined", self.writes[0]["body"])
         self.assertNotIn("private code", self.writes[0]["body"])
 
     def test_only_real_bot_reservations_count_across_midnight_and_pages(self):
@@ -505,7 +532,7 @@ class WorkflowTests(unittest.TestCase):
         midnight = datetime(2026, 1, 1, tzinfo=timezone.utc)
         api = Mock()
         api.api.side_effect = self.api
-        self.assertEqual(list(cloud_quota.reservations(api, COMMENTS, midnight)), [(True, "105", "44", HEAD)])
+        self.assertEqual(list(cloud_quota.reservations(api, COMMENTS, midnight)), [(True, "105", "44", HEAD, "quick")])
         self.assertEqual(api.api.call_count, 2)
         query = parse_qs(api.api.call_args.args[0].split("?", 1)[1])
         self.assertEqual(query["since"], ["2025-12-31T23:59:59+00:00"])
@@ -652,7 +679,7 @@ class WorkflowTests(unittest.TestCase):
             self.phase("reply")
             run.assert_called_once()
         self.assertNotIn("private failure", self.writes[0]["body"])
-        self.assertIn("Run on Harbor · failed", self.writes[0]["body"])
+        self.assertIn("Hack-AF quick · failed", self.writes[0]["body"])
 
     def test_reject_invalid_public_summary(self):
         for invalid in (dict(loss=0), dict(win=True), dict(candidate_valid=13), dict(base_valid=-1),
@@ -668,12 +695,125 @@ class WorkflowTests(unittest.TestCase):
         self.phase("reply")
         self.assertIn("already has a reservation", self.writes[0]["body"])
 
+    def test_direct_full_has_one_reservation_and_one_advisory_report(self):
+        self.populate(BASE, HEAD, tier="full")
+        self.public()  # The first introductory reservation can be full.
+        with patch.object(flow.publish, "_git", side_effect=[BASE.encode(), b"", HEAD.encode()]), \
+                patch.object(flow.cloud_task, "build", return_value=FULL_PIN) as build, \
+                patch.object(cloud_hub, "run", return_value=FULL_SCORE) as run:
+            self.phase("prepare")
+            build.assert_called_once_with(flow.ROOT, BASE, HEAD, self.work / "hack-af-full", tier="full")
+            self.phase("reserve")
+            self.assertTrue(self.writes[0]["body"].startswith(
+                f"<!-- hack-af-slot:v1 500 27 {HEAD} -->\n<!-- hack-af-tier:full -->\n"))
+            self.phase("launch")
+            run.assert_called_once_with(self.work / "hack-af-full", organization="zhoubay", request_id="500",
+                                        base=BASE, candidate=HEAD, submission_sha256=PIN["submission_sha256"],
+                                        tier="full")
+            self.phase("reply")
+        self.assertEqual(len(self.writes), 2)
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(cloud_client._result(self, 32, 500, DATE, "full"), "completed")
+            self.assertIsNone(cloud_client._result(self, 32, 500, DATE))
+        for value in (BASE, HEAD, "seed 42", "cumulative", "independent", "12/12", "100/100", "1000/1000",
+                      "+0.1250000", "-0.0250000", "+0.0010000", "405 wins", "200 ties", "395 losses"):
+            self.assertIn(value, out.getvalue())
+        self.assertNotIn("internal-only", out.getvalue())
+
+    def test_quick_then_full_spends_two_shared_slots_on_the_same_day(self):
+        self.populate(BASE, HEAD, tier="full")
+        self.env["QUICK_USERS"] = "27;user=2;project=3"
+        self.work.mkdir()
+        (self.work / "pin.json").write_text(json.dumps(FULL_PIN))
+        self.ledger = [slot(uid=27), slot(uid=27, tier="full", created="2025-12-31T23:59:59Z"),
+                       dict(slot(tier="full"), user=USER)]
+        self.phase("reserve")
+        self.assertEqual(len(self.writes), 1)
+        with patch.dict(self.event["comment"], id=700):
+            for tier in ("quick", "full"):
+                with self.assertRaisesRegex(flow.Declined, "already"):
+                    flow.check_limit(self, self.event, self.env, HEAD, tier)
+                with self.assertRaisesRegex(flow.Declined, "user daily"):
+                    flow.check_limit(self, self.event, self.env, BASE, tier)
+                with self.assertRaisesRegex(flow.Declined, "project daily"):
+                    flow.check_limit(self, self.event, dict(self.env, QUICK_USERS="27;user=0;project=2"), BASE, tier)
+                unlimited = dict(self.env, QUICK_USERS="27")
+                self.assertEqual(flow.check_limit(self, self.event, unlimited, BASE, tier), COMMENTS)
+        # The comment ID cannot be reused across tiers or candidates.
+        with self.assertRaisesRegex(flow.Declined, "already"):
+            flow.check_limit(self, self.event, self.env, BASE)
+
+    def test_full_rechecks_shared_project_limit_after_quick_takes_last_slot(self):
+        self.populate(BASE, HEAD, tier="full")
+        self.env["QUICK_USERS"] = "27,41;user=0;project=1"
+        with patch.object(flow.publish, "_git", side_effect=[BASE.encode(), b"", HEAD.encode()]), \
+                patch.object(flow.cloud_task, "build", return_value=FULL_PIN):
+            self.phase("prepare")
+        self.assertTrue((self.work / "pin.json").exists())
+        self.ledger = [slot(uid=41, head=BASE, tier="quick")]
+        self.phase("reserve")
+        self.assertFalse(self.writes)
+        self.assertFalse((self.work / "reserved").exists())
+        self.phase("reply")
+        self.assertIn("Hack-AF full · declined", self.writes[0]["body"])
+        self.assertIn("project daily", self.writes[0]["body"])
+
+    def test_upgrade_never_bypasses_intro_or_shared_limits(self):
+        self.populate(BASE, HEAD, tier="full")
+        self.public()
+        self.ledger = [slot(uid=27)]
+        for settings, reason in (("", "one-time"), ("default;user=1;project=2;intro=2", "user daily"),
+                                 ("default;user=2;project=1;intro=2", "project daily")):
+            with self.assertRaisesRegex(flow.Declined, reason):
+                flow.check_limit(self, self.event, dict(self.env, QUICK_USERS=settings), HEAD, "full")
+        self.ledger = [slot(uid=27, tier="full", created="2025-12-31T23:59:59Z")]
+        with self.assertRaisesRegex(flow.Declined, "one-time"):
+            flow.check_limit(self, self.event, self.env, HEAD)
+
+    def test_full_rejects_wrong_tier_or_panel_before_reservation_and_launch(self):
+        self.populate(BASE, HEAD, tier="full")
+        self.work.mkdir()
+        for change in (dict(tier="quick"), dict(limit=12), dict(seed=41), dict(candidate_commit=BASE)):
+            (self.work / "pin.json").write_text(json.dumps(dict(FULL_PIN, **change)))
+            with self.assertRaisesRegex(flow.Declined, "Prepared inputs"):
+                flow.reserve(self, self.event, self.env, self.work)
+            (self.work / "reserved").write_text("500")
+            with patch.object(cloud_hub, "run") as run, self.assertRaisesRegex(flow.Declined, "Prepared inputs"):
+                self.phase("launch")
+            run.assert_not_called()
+        self.assertFalse(self.writes)
+
+    def test_incomplete_full_flags_invalid_and_withholds_unverified_scores(self):
+        self.populate(BASE, HEAD, tier="full")
+        self.work.mkdir()
+        (self.work / "reserved").write_text("500")
+
+        def incomplete_reply():
+            # Each score fixture represents a separate first delivery.
+            self.ledger.clear()
+            self.writes.clear()
+            self.phase("reply")
+            self.phase("reply")
+            reply, = self.writes
+            self.assertIn("Hack-AF full · incomplete", reply["body"])
+            return reply["body"]
+
+        self.assertNotIn("+0.125", incomplete_reply())
+        result = deepcopy(FULL_SCORE)
+        result["panels"][-1]["candidate_valid"] = 999
+        score = self.work / "score.json"
+        score.write_text(json.dumps(result))
+        self.assertIn("999/1000", incomplete_reply())
+        for bad in (result["panels"][:-1], result["panels"][::-1],
+                    [*result["panels"][:-1], dict(result["panels"][-1], win=True)]):
+            score.write_text(json.dumps(dict(panels=bad)))
+            self.assertNotIn("+0.125", incomplete_reply())
+
     def test_issue_workflow_only_exposes_the_project_secret_to_launch(self):
         source = (flow.ROOT / ".github/workflows/cloud-quick.yml").read_text(encoding="utf8")
         self.assertIn("issue_comment:\n    types: [created]", source)
         self.assertIn(f"github.event.issue.number == {cloud_client.SPONSOR_ISSUE}", source)
         self.assertIn("QUICK_USERS: ${{ vars.HACK_AF_QUICK_USERS }}", source)
-        self.assertIn("vars.HACK_AF_QUICK_PAUSED != 'true'", source)
         self.assertIn("group: hack-af-sponsored-quick", source)
         self.assertIn("queue: max", source)
         self.assertIn("github.ref_protected", source)
@@ -685,26 +825,60 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("${{ github.event.comment.body", source)
         self.assertEqual(source.count("secrets."), 1)
         upload, = [s for s in source.split("      - name: ") if "secrets.HARBOR_API_KEY" in s]
-        self.assertIn("steps.reserve.outputs.ready == 'true'", upload)
-        self.assertIn("cloud_workflow.py launch", upload)
         self.assertNotIn("github.token", upload)
         self.assertNotIn("--auto-pr", source)
+        self.assertIn("steps.prepare.outputs.ready == 'true'", upload)
+        self.assertIn("cloud_worker.py evaluate", upload)
 
-    def test_owner_patch_is_an_isolated_pause_job_before_and_after_rollout(self):
+    def test_scheduler_keeps_harbor_outside_the_queue_lock(self):
+        source = (flow.ROOT / ".github/workflows/cloud-quick.yml").read_text(encoding="utf8")
+        for key in ("HACK_AF_USER_CONCURRENCY", "HACK_AF_PROJECT_CONCURRENCY"):
+            self.assertIn("  " + key + ": ${{ vars." + key + " }}\n", source)
+        self.assertIn("QUICK_PAUSED: ${{ vars.HACK_AF_QUICK_PAUSED }}", source)
+        lock = "group: hack-af-sponsored-quick\n"
+        self.assertEqual(source.count(lock), 2)
+        before, worker = source.split("\n  worker:\n")
+        enqueue, rest = before.split("\n  screen:\n")
+        screen, schedule = rest.split("\n  schedule:\n")
+        for job in (enqueue, schedule):
+            self.assertIn(lock, job)
+            self.assertIn("queue: max", job)
+        self.assertNotIn(lock, screen + worker)
+        self.assertIn("fail-fast: false", worker)
+        self.assertIn("fromJSON(needs.schedule.outputs.jobs)", worker)
+        self.assertIn("github.event_name == 'workflow_dispatch'", schedule)
+        self.assertIn("github.event_name == 'schedule'", schedule)
+        self.assertNotIn("actions: write", source.split("\n  refill:\n")[0])
+        refill = source.split("\n  refill:\n")[1].split("\n  paused:\n")[0]
+        self.assertNotIn("checkout", refill.split("steps:")[1])
+        self.assertIn("needs.worker.outputs.released == 'true'", refill)
+        self.assertIn("cloud-quick.yml/dispatches -f ref=dev", refill)
+
+    def test_full_rollout_switches_both_gates_without_changing_the_workers(self):
         path = Path(".github/workflows/cloud-quick.yml")
-        target = self.root / path
-        target.parent.mkdir(parents=True)
         source = (flow.ROOT / path).read_text(encoding="utf-8")
-        target.write_bytes(source.encode())
-        if "\n  paused:\n" not in source:
+        quick = "startsWith(github.event.comment.body, '/hack-af quick ')"
+        full = "startsWith(github.event.comment.body, '/hack-af full ')"
+        if full not in source:
+            target = self.root / path
+            target.parent.mkdir(parents=True)
+            target.write_bytes(source.encode())
             env = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT", "TEMP", "TMP") if k in os.environ}
             env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="")
             subprocess.run(["git", "apply", "--whitespace=error-all", "-"], cwd=self.root, check=True,
-                           input=(flow.ROOT / "docs/cloud-paused.patch").read_bytes(), env=env)
-        patched = target.read_text(encoding="utf-8")
-        self.assertTrue(patched.startswith(source))
-        paid, paused = patched.split("\n  paused:\n")
+                           input=(flow.ROOT / "docs/cloud-full.patch").read_bytes(), env=env)
+            patched = target.read_text(encoding="utf-8")
+            self.assertEqual(patched, source.replace(quick, f"({quick} ||\n       {full})"))
+            source = patched
+        for job in (source.split("\n  screen:\n")[0], source.split("\n  paused:\n")[1]):
+            self.assertIn(quick, job)
+            self.assertIn(full, job)
+
+    def test_paused_job_is_isolated(self):
+        source = (flow.ROOT / ".github/workflows/cloud-quick.yml").read_text(encoding="utf-8")
+        paid, paused = source.split("\n  paused:\n")
         self.assertIn("vars.HACK_AF_QUICK_PAUSED != 'true'", paid)
+        self.assertIn("startsWith(github.event.comment.body, '/hack-af quick ')", paused)
         for check in ("vars.HACK_AF_QUICK_PAUSED == 'true'", "github.event.issue.number == 32",
                       "github.repository == 'zhoubay/hack-af'", "github.ref == 'refs/heads/dev'",
                       "github.ref_protected", "github.run_attempt == '1'", "!github.event.issue.pull_request",

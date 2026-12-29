@@ -21,7 +21,8 @@ command = sys.argv[1] if len(sys.argv) > 1 else "--help"
 if command in ("-h", "--help"):
     print("usage: hack-af.cmd {" + ",".join(commands) + "} ...")
     print("Start with: hack-af.cmd contribute plan --level auto")
-    print("Run on Harbor (quota, plan, submit, status). Try hack-af.cmd harbor plan without local Docker.")
+    print("Run on Harbor (quota, plan, submit, status). No local Docker required.")
+    print("Try hack-af.cmd harbor plan for 12 cases or hack-af.cmd harbor plan --tier full for 1,000.")
     print("Use experiments list or experiments fetch SHA for archived commits.")
     print("Local Harbor trials require Linux amd64 (WSL2).")
     sys.exit(0)

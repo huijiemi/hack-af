@@ -3,8 +3,10 @@
 [中文](#中文)
 
 Use [Run on Harbor](cloud.md) to compare your committed predictor with the
-baseline on 12 cases. Hack-AF pays for the run. You don't need WSL, Docker
+baseline on 12 cases by default. Hack-AF pays for the run. You don't need WSL, Docker
 or a Harbor account. Preview locally with `.\bin\hack-af.cmd harbor plan --issue 32`.
+For 1,000 cases, add `--tier full` to both plan and submit. Wait for #32 to
+announce full availability before submitting.
 
 Use a full trusted clone, Git for Windows and Python 3.11+ with SQLite
 deserialize. In PowerShell, run the commands from the repository root.
@@ -72,7 +74,8 @@ The Windows launcher never installs a distribution or starts a trial.
 `.\bin\hack-af.cmd harbor quota` 可只读估算名额。请看输出中的可信上限，预约数只表示已用次数。
 若评测暂停、名额未知或已用完，保留本地候选分支。确认开放且有名额时，在候选提交上运行
 `.\bin\hack-af.cmd harbor plan --issue 32`，先在本地预览，再按指南发送请求。
-项目承担 12 个样本的评测费用，无需 WSL、Docker 或 Harbor 账号。
+默认快评 12 个样本。完整评测 1,000 个样本，预览和提交都加 `--tier full`，等 #32 公布开放后再提交。
+费用由项目承担，无需 WSL、Docker 或 Harbor 账号。
 
 只想做网页审查可用 `--level 1`。
 按照[网页任务卡](browser.md#中文)选择题目，使用同一

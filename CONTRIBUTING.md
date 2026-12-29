@@ -12,10 +12,11 @@ Only share after reviewing the full commit, its Git metadata and the proposed
 record. Permission to share an Issue summary is separate.
 
 For feedback before opening a PR, use [Run on Harbor](docs/cloud.md).
-Check availability with `bin/hack-af harbor quota`, preview the request with
-`bin/hack-af harbor plan` and follow the guide to share your branch in #32.
-Hack-AF pays for the 12-case comparison. GitHub Actions still runs the full
-independent PR check.
+Check availability in #32 and run `bin/hack-af harbor quota`. Preview the
+request with `bin/hack-af harbor plan`. Quick and full each use one slot
+from the same allowance. With authorization and capacity, push to a readable
+topic branch and request a project-funded comparison in #32. GitHub Actions
+still runs the full independent PR check.
 
 Use an authorized branch or fork. The [milestone guide](docs/milestones.md)
 explains how to freeze a reviewed version for a contest round.
@@ -144,6 +145,10 @@ maintenance changes on their own merits. A higher mean by itself does not
 qualify a record. A lower mean is a reason to investigate trade-offs.
 
 ## Request a larger comparison
+
+Before opening a PR, check [#32 and the sponsored guide](docs/cloud.md#choose-a-panel)
+for full availability. Use `bin/hack-af harbor plan --tier full` to preview a direct
+candidate comparison. It does not require an earlier score or an open PR.
 
 The required check for a predictor PR compares the live `dev` tip with the
 exact proposed merge on all 1,000 public cases. Both sides must be entirely

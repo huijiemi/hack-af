@@ -2,11 +2,32 @@
 
 [中文](#中文) · [Request thread #32](https://github.com/zhoubay/hack-af/issues/32)
 
-Compare your change against the baseline on 12 cases. Hack-AF pays for a private
+Compare your change against the baseline. Hack-AF pays for a private
 Harbor job that runs without a model. Your signed-in coding agent stays on
 your machine to edit the predictor and read the result.
 Use a trusted clone, Git and Python 3.11+ on Windows, macOS or Linux. No Docker,
 Harbor account, Linux VM or model API key is required on your machine.
+
+## Choose a panel
+
+**The workflow in this revision accepts Quick only.** You can preview Full
+locally. Wait for the owner to [enable Full](cloud-rollout.md) separately and
+announce availability in [#32](https://github.com/zhoubay/hack-af/issues/32)
+before posting a Full request. An `open` quota response alone cannot confirm
+that Full is enabled. Both tiers share access rules, a queue and quotas.
+Neither requires a PR, a previous run or a positive score.
+
+| Choice | Preview | Cases reported from one paired run |
+| --- | --- | --- |
+| Debug quickly (default) | `bin/hack-af harbor plan` | First 12 |
+| Measure the whole panel | `bin/hack-af harbor plan --tier full` | First 12, first 100, all 1,000 |
+
+For full, the exact single-line form is `/hack-af full OWNER/hack-af BRANCH BASE40 HEAD40`.
+Use the preview to fill in both 40-character commit IDs. Choose `quick` in
+place of `full` for a short run. The two predictors use the same public
+development cases in ID order and seed 42. The three full rows overlap.
+Each reports mean fixed TM-scores, candidate minus dev, valid counts and
+wins/ties/losses. The sign can change as more cases are included.
 
 ## Check availability before sharing
 
@@ -55,33 +76,45 @@ for a daily limit. Refresh dev and preview again before a later request.
    The project must be able to read the branch. A private fork may be inaccessible
    to Actions. Use an authorized topic branch in the project in that case.
    Keep private repositories private.
-4. Paste the preview line starting with `/hack-af quick` in [#32](https://github.com/zhoubay/hack-af/issues/32)
+4. Paste the preview line starting with `/hack-af quick` or `/hack-af full` in [#32](https://github.com/zhoubay/hack-af/issues/32)
    **once**. Alternatively, authenticate to GitHub.com using `gh` or a GitHub
    token (`GH_TOKEN` or `GITHUB_TOKEN`) and run the submit command below.
-   Use one submission method per candidate. An edited comment cannot start a run.
+   Use one submission method per candidate and tier. An edit cannot start a run.
+   Once Full is available, add `--tier full` to both plan and submit.
 
 ```sh
 bin/hack-af harbor plan
 bin/hack-af harbor submit --confirm
-bin/hack-af harbor status --request COMMENT_ID --wait
+bin/hack-af harbor status --request COMMENT_ID --wait --timeout 3000
 ```
 
-Use the number after `#issuecomment-` in the request link. If the wait expires,
-check #32 or run status again. The job can continue. Use `--timeout 1800`
-to wait up to 30 minutes. You can read the answer entirely on GitHub.
+Use the number after `#issuecomment-` in the request link. With
+[fair scheduling](cloud-scheduling.md), `queued` covers validation and waiting
+for capacity. `running` covers launch, execution and checks on an interrupted
+job. Keep your branch unchanged until launch. `--wait` continues until
+`completed`, `incomplete`, `declined`, `failed` or `cancelled`. If the wait expires,
+check #32 or run status again. The job can continue.
 
-With [pause replies enabled](#enable-pause-replies), a new request during a
-pause gets one `declined` reply. The wait exits with code 1. Nothing was queued
+A Full result marked `incomplete` has invalid predictions (scored zero) or
+lacks a verified report. Missing or unverified cases prevent publication
+of any scores. Check with a maintainer before resubmitting. A negative
+delta with all cases valid is a completed result.
+
+During a [pause](#verify-pause-replies), each valid new request for an enabled
+tier gets one `declined` reply. The wait exits with code 1. Nothing was queued
 or charged. Keep the commit. After reopening, check the quota, refresh dev and
-submit a fresh request. Old requests never restart automatically.
+submit a fresh request. Declined requests never restart automatically.
 
-The bot reports the means, signed difference, valid counts and wins/ties/losses
-on the first 12 development cases with seed 42. A negative result is useful.
-A second authorized attempt needs a new candidate commit. Keep the branch
-unchanged until the bot has reserved its slot. If dev changes first, update
-your branch and preview again. A request shares your GitHub identity, branch,
-commit IDs and summary with repository readers. The pushed branch also exposes
-its contents and author metadata to those with access.
+Once Full is available, you may upgrade the same candidate on the same UTC day
+with a **new request** if authorized and within quota. Quick and full share
+personal and project daily limits and the cumulative newcomer allowance.
+Each reservation uses one slot, even if the run fails. Quick followed by full
+uses two slots. With only one slot left, you can choose full directly.
+The bot rejects duplicate candidate/tier pairs for that day. If dev changes
+before launch, update your branch and preview again. A request shares your
+GitHub identity, branch, commit IDs and summary with repository readers.
+The pushed branch also exposes its contents and author metadata to those
+with access.
 
 ## From feedback to a PR
 
@@ -94,14 +127,17 @@ and grades both predictors in a separate, offline verifier. Project credentials
 stay on the Actions runner. This workflow never calls a hosted model or needs
 access to your agent subscription.
 
-When authorized, open a regular predictor PR against dev. Link the 12-case result
+When authorized, open a regular predictor PR against dev. Link the Harbor result
 and explain the change. [GitHub Actions](../.github/workflows/compare.yml) tests
 the proposed merge against its base on 1,000 cases. Both must be fully valid
-and the candidate mean must improve. The 12-case results do not count towards
+and the candidate mean must improve. Both tiers are advisory and do not count towards
 the leaderboard, archive, blind evaluation or automatic promotion. No local
 `improve --auto-pr` step is needed for this route.
 
 ## Maintainers
+
+See [fair scheduling](cloud-scheduling.md) for both required concurrency
+variables, the queue and timeout recovery. Set both variables before reopening.
 
 - [The workflow](../.github/workflows/cloud-quick.yml) accepts new requests
   only in #32 on protected default branch dev in zhoubay/hack-af. By default,
@@ -113,15 +149,16 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
 - Set `HACK_AF_QUICK_PAUSED=true` to pause new requests. Close #32 to block
   pending requests at the live check. Check Hub separately before cancelling
   any previously submitted job. On a timeout, look up `hack-af-quick-COMMENT_ID`
-  in the project account before considering a new attempt.
+  or `hack-af-full-COMMENT_ID` in the project account before considering a new attempt.
 - Reuse the dev-only [harbor-private environment](hub-sync.md). Its
   `HARBOR_API_KEY` needs access to the project's private temporary packages,
-  hosted jobs and trial downloads in `zhoubay`. Only the launch step receives
+  hosted jobs and trial downloads in `zhoubay`. Only the worker evaluation step receives
   it. Never put this key in a fork, comment, client, candidate or model agent.
 - Keep the bot's reservation comments intact, including old ones. They count
-  even on failure. A positive newcomer cap requires the entire issue history.
-  Incomplete scans stop the request (100 pages for history, 10 for a day).
-  The workflow serializes reservations and rejects duplicate candidate commits for the day.
+  even on failure. The scheduler requires the entire issue history and stops
+  on an incomplete scan. It serializes admissions and reservations across
+  both tiers. Workers run in parallel within the shared concurrency limits.
+  Legacy reservations count as Quick.
   Each accepted request authorizes one trial without retries. Time limits and
   counts limit use but do not guarantee a dollar ceiling. Monitor both the
   [Hub balance](https://hub.harborframework.com/pricing) and Actions minutes.
@@ -131,34 +168,30 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
 1. On first use, after changing settings or reopening, and before the snapshot
    reaches 24 hours, the **repository owner** posts exactly `/hack-af quick policy`
    as a new comment in #32. Wait for the matching GitHub Actions reply. The
-   existing job checks trusted dev and may need environment approval. It reads
-   `sponsor_settings` and publishes only access mode and limits. It never fetches
-   a candidate, reserves a slot, receives the Harbor key or launches a trial.
+   admission job checks trusted dev, reads `sponsor_settings` and publishes
+   only access mode and limits. It never fetches a candidate, reserves a slot,
+   receives the Harbor key or launches a trial.
 2. Before pausing or changing limits, post `/hack-af policy paused` as the owner
    to invalidate the old estimate. Set `HACK_AF_QUICK_PAUSED=true` to actually
    stop new paid jobs. Changing a variable alone does not publish a signal.
-   Once pause replies are enabled, a verified pause decline also supersedes
-   an earlier open estimate. A late reply to a request from before a newer
-   refresh cannot override that refresh.
+   A verified pause decline also supersedes an earlier open estimate.
+   A delayed response to an older request cannot override a newer refresh.
 3. Leave these comments intact. The latest owner instruction takes precedence.
    A pending refresh supersedes any older reply. Age starts at GitHub's creation
    time for the instruction, so waiting in the queue cannot extend freshness.
    Restricted access hides the list of IDs. Online plans defer for non-owners
    whose membership cannot be checked.
 
-### Enable pause replies
+### Verify pause replies
 
-After the handler reaches `dev`, the owner applies [cloud-paused.patch](cloud-paused.patch)
-in a separate workflow PR. On a new branch from current `dev`, run
-`git apply --check docs/cloud-paused.patch`, then `git apply docs/cloud-paused.patch`.
-Review the diff and submit only `.github/workflows/cloud-quick.yml` to `dev`.
-The patch appends a sibling job called `paused`. Leave the paid `quick` gate
-intact. Until this lands, paused requests still get skipped.
+The [workflow](../.github/workflows/cloud-quick.yml) includes a separate
+`paused` job for Quick. The [Full rollout](cloud-rollout.md) extends both
+the admission and pause checks to Full.
 
 To verify without a trial, post `/hack-af quick policy` as owner in #32.
 While paused, check for a `paused` response. After reopening, post that line
 again and check for a fresh `open` response with limits. Neither check fetches
-a candidate or spends a Harbor slot. To roll back, remove the `paused` job first.
+a candidate or spends a Harbor slot.
 
 ### Optional daily limits
 
@@ -181,7 +214,7 @@ settings decline requests before reservation. New runs count all reservations
 since 00:00 UTC, including failures and reservations made while limits were off.
 The user cap includes the owner. When enabled, reviewed public contributors
 receive the smaller of that cap and one plus their reviewed credit count.
-Same-day duplicate checks apply even when all limits are off.
+Same-day duplicate checks apply even when both shared limits are off.
 
 ### Newcomer allowance
 
@@ -206,7 +239,7 @@ After the first reviewed credit, only the reviewed policy applies.
 
 **Optional separate variable.** The existing workflow forwards only
 `HACK_AF_QUICK_USERS` for these limits. To use a standalone repository variable,
-the owner must first add this line next to `QUICK_USERS` under `jobs.quick.env`
+the owner must first add this line under the top-level `env`
 in [cloud-quick.yml](../.github/workflows/cloud-quick.yml) on `dev`.
 
 ```yaml
@@ -218,9 +251,19 @@ Conflicting values or malformed settings decline new requests before reservation
 
 ## 中文
 
-用 **Run on Harbor** 在 12 个样本上对比你的改动和基线，费用由项目承担。
+用 **Run on Harbor** 对比你的改动和基线，费用由项目承担。
 用自己已登录的编程助手写规则。你的电脑只需 Git、
 Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 账号或模型 API 密钥。
+
+**本版工作流只接受快评（Quick）申请**，默认使用开发集前 12 条排查问题。
+目前可在本地预览完整评测（Full），请等所有者另行[启用完整评测](cloud-rollout.md#中文)
+并在 [#32](https://github.com/zhoubay/hack-af/issues/32) 公布开放后再申请。
+`harbor quota` 返回 `open` 只能说明共享池开放。两档共用参与资格、队列和额度，
+均无需先开 PR、跑快评或取得正向结果。
+完整请求格式为 `/hack-af full OWNER/hack-af BRANCH BASE40 HEAD40`，用预览生成两个
+40 位提交号。两版预测器按相同 ID 顺序、随机种子 42 各跑 1,000 条公开开发样本。
+机器人从这一次运行中分别汇总前 12 条、前 100 条和全部 1,000 条。每行给出双方
+固定对应 TM-score 均值、候选减基线的差值、有效数和胜平负。三行样本重叠，不能相加。
 
 在完整克隆中运行 `bin/hack-af contribute plan --level auto --budget 30m`。
 本地实验工具齐全时优先本地运行，缺少 Docker 等工具时返回 `cloud_quick`。
@@ -247,54 +290,62 @@ Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 
 1. 从最新的官方 `dev` 新建工作分支。修改 `submission/`，在 `RULES.md` 说明依据。
    检查全部改动和 Git 署名，确认没有密钥或私人资料后提交。只评已提交的 HEAD。
 2. 在 Windows 运行 `.\bin\hack-af.cmd harbor plan`。在 macOS 或 Linux 上用
-   `bin/hack-af harbor plan`。这步只在本地预览。
+   `bin/hack-af harbor plan`。这步只在本地预览。完整评测加 `--tier full`。
 3. 核对名额和分享授权。公开体验及贡献额度只能使用本人直接创建的公开 fork。
    如果 origin 指向主仓库，预览和提交都加 `--repo 用户名/hack-af`。
    私库协作者、白名单账号和所有者也可推到有权限的项目分支。
    如果项目读取不到私有 fork，改用获准的主仓库工作分支，保持仓库私有。
-4. 把预览输出中以 `/hack-af quick` 开头的整行贴到 [#32](https://github.com/zhoubay/hack-af/issues/32)。
-   也可以登录 GitHub CLI 后运行 `bin/hack-af harbor submit --confirm`。二选一，每次只发一条。
+4. 把预览输出中以 `/hack-af quick` 或 `/hack-af full` 开头的整行贴到 [#32](https://github.com/zhoubay/hack-af/issues/32)。
+   也可以登录 GitHub CLI 后运行 `bin/hack-af harbor submit --confirm`，完整评测用
+   `bin/hack-af harbor submit --tier full --confirm`。二选一，每次只发一条。
 5. 等待机器人回复。用 `bin/hack-af harbor status --request 评论编号 --wait` 也能查询。
    评论编号是申请链接中 `#issuecomment-` 后的数字。
-   等待超时后可重复查询，切勿直接重复申请。
+   完整评测可加 `--timeout 3000` 等待 50 分钟。超时后可重复查询，切勿直接重复申请。
 
-启用暂停回复后，暂停期间的每条有效新申请会收到一次 `declined` 回复，
+[公平调度](cloud-scheduling.md#中文)下，`queued` 表示正在排队或校验，
+`running` 表示已开始执行或正在核实 Harbor 状态。启动前不要修改分支。
+`--wait` 会等到完成、结果不完整、拒绝、失败或取消。维护者须设置两项并发变量。
+
+暂停期间，已启用档位的每条有效新申请会收到一次 `declined` 回复，
 等待命令以退出码 1 结束。申请未排队、未扣费。请保留提交，恢复开放后重新查名额、
-更新 dev、预览并发起新申请。旧申请不会自动执行。
+更新 dev、预览并发起新申请。已拒绝的申请不会自动执行。
 
 仓库读者可以看到你的 GitHub 身份、分支、提交号和分数。项目把候选预测器送到私有
-Harbor 任务，单独核验开发集前 12 条。你的 Agent 留在本机，使用原有订阅。
-个人和项目默认均不设每日上限。申请仍排队执行，相同请求或提交在同一 UTC 日内
-只接受一次预约。未经授权不要重复试验、开 PR 或归档。
+Harbor 任务中，由独立验证器评测。你的 Agent 留在本机，使用原有订阅。
+有无效预测时按零分计，并在完整评测中标记 `incomplete`。报告缺失或核验失败时不发布分数。
+双方全部有效且差值为负，仍是一次完成的评测。
+
+两档共用个人和项目的每日额度及新人累计额度。每次预约占一个名额，预约后失败也计数。
+同一 UTC 日内，同一个候选提交每档只能预约一次。获得授权且名额充足时，可以先跑快评，
+再用同一提交发一条新的完整评测申请，合计占两个名额。只剩一个名额时也可直接选完整评测。
+旧版预约按快评计入。
 
 想合入时向 `dev` 发普通 PR。GitHub Actions 独立比较最新基线和拟合并版本的
-1,000 条结果。双方必须全部有效，候选均分严格提高。12 个样本的结果只帮助判断下一步改什么。
+1,000 条结果。双方必须全部有效，候选均分严格提高。两档 Harbor 结果只供参考，
+均不计入排行榜、归档、盲评或自动晋级。
 
 ### 维护者刷新公开额度
 
 首次启用、修改配置后、重新开放时以及快照满 24 小时前，仓库所有者在 #32 单独发一条
-`/hack-af quick policy`，等待对应的 Actions 回复。工作流可能需要环境审批。
+`/hack-af quick policy`，等待对应的 Actions 回复。
 机器人从 `sponsor_settings` 读取并仅公布准入模式和上限，不公布名单或原始设置，
 不拉取候选代码、不预约、不接收 Harbor 密钥，也不启动评测。启用白名单时，
 客户端无法核实非所有者的资格，在线计划会暂缓分享。
 
 暂停或修改限额前，所有者先单独发 `/hack-af policy paused` 使旧估算失效。
 实际暂停仍需设置 `HACK_AF_QUICK_PAUSED=true`。单改变量不会发布公开状态。
-启用暂停回复后，可信的暂停回执也会让先前的开放估算失效。恢复时以新指令为准，
+可信的暂停回执也会让先前的开放估算失效。恢复时以新指令为准，
 旧申请的迟到回执不会覆盖新指令。请保留原评论。发出新指令后，
 等待回复期间旧策略即失效。有效期从 GitHub 记录的指令发布时间算起。
 
-### 启用暂停回复
+### 验证暂停回复
 
-处理程序合入 `dev` 后，所有者从最新 `dev` 新建分支，依次运行
-`git apply --check docs/cloud-paused.patch` 和 `git apply docs/cloud-paused.patch`。
-核对差异后，单独向 `dev` 提交 `.github/workflows/cloud-quick.yml` 的 PR。
-[补丁](cloud-paused.patch) 只在 `quick` 旁新增同级的 `paused` 任务，保留原付费任务的暂停条件。
-它合入前，暂停期间的申请仍会被跳过。
+[工作流](../.github/workflows/cloud-quick.yml)已包含独立的快评暂停回复任务。
+[启用完整评测](cloud-rollout.md#中文)时，受理和暂停回复两处都会增加对完整评测的支持。
 
 所有者可在 #32 发 `/hack-af quick policy` 验证。暂停时应收到 `paused`，
 恢复后重新发一条，应收到带最新上限的 `open`。两次验证都不会获取候选代码或消耗
-Harbor 评测名额。如需回退，先移除 `paused` 任务。
+Harbor 评测名额。
 
 ### 维护者设置每日上限
 

@@ -26,13 +26,16 @@ First determine the requested work and time limit, before any local command.
 
 For a `cloud_quick` plan or an explicit request to use Run on Harbor, follow
 [the guide](docs/cloud.md) for [issue #32](https://github.com/zhoubay/hack-af/issues/32).
-Hack-AF pays for a 12-case comparison. On native Windows, replace `bin/hack-af`
+Hack-AF pays for the comparison. On native Windows, replace `bin/hack-af`
 with `.\bin\hack-af.cmd` in the commands below.
 
 Keep the signed-in agent on the contributor's machine. Refresh
 official dev in a trusted clone. Read relevant prior work and choose one change.
 Commit it on a separate local branch after reviewing the entire diff and Git
 metadata. Never run untrusted code there. Preview locally with `bin/hack-af harbor plan`.
+The default is quick (12 cases). When the user requests a full comparison, check that
+#32 lists full as available. Use `--tier full` on both
+`harbor plan` and `harbor submit`. No PR, prior run or score is required.
 For the public pool use the contributor's own direct fork as the target
 (`--repo LOGIN/hack-af` on both plan and submit if origin is upstream).
 
@@ -55,17 +58,22 @@ budget and current dev before resuming. After the introductory grant is spent,
 wait for reviewed credit or explicit maintainer access.
 
 With permission to share the branch and request one project-funded run, push that
-topic branch and use `bin/hack-af harbor submit --issue 32 --confirm`
-once, or post the preview line once via a connected GitHub account. Record the
-comment ID, then use `bin/hack-af harbor status --issue 32 --request ID --wait` or read the
+topic branch and use `bin/hack-af harbor submit --issue 32 --confirm` with the
+same tier as the preview, or post the preview line once via a connected GitHub
+account. Keep the branch unchanged until launch. Record the comment ID, then
+use `bin/hack-af harbor status --issue 32 --request ID --wait` or read the
 matching Actions reply on GitHub. A timeout does not cancel the job. A declined
 request leaves the commit on its branch. Keep it and report why the run stopped.
 
 Report the signed score change, valid counts, wins, ties and losses. Respect
-any limit on iterations. Request each additional authorized run on a new
-commit. The 12-case result is advisory. If the user also authorized a PR, open
+any limit on iterations. Quick and full share personal, project and newcomer
+limits. Each reservation uses one slot. A separately authorized full run may
+reuse a quick candidate on the same UTC day if another slot remains. The two
+runs use two slots in total. For full, report cumulative
+12/100/1,000 results from the same run and flag incomplete evidence.
+Both tiers are advisory. If the user also authorized a PR, open
 it against dev and let GitHub Actions independently check all 1,000 cases.
-Do not require a local trial or claim a full gain based on these 12 cases.
+Do not require a local trial or claim a full gain based on the quick result.
 Never upload subscription credentials. End the round here. Do not run
 `contribute start` or treat the Harbor result as a local trial report.
 

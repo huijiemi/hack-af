@@ -1,4 +1,4 @@
-"""Offline quick-task checks. Submitted Python remains inert, even in the verifier test."""
+"""Offline cloud-task checks. Submitted Python remains inert, even in the verifier test."""
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
@@ -11,7 +11,7 @@ import tomllib
 import unittest
 from unittest.mock import patch
 
-from tools import cloud_task
+from tools import cloud_hub, cloud_task
 
 
 class CloudTaskTests(unittest.TestCase):
@@ -85,8 +85,21 @@ class CloudTaskTests(unittest.TestCase):
             with self.subTest(paths=list(bad)), self.assertRaises(ValueError):
                 cloud_task.validate(self.repo, self.base, self.commit(first, bad))
 
+    def test_only_quick_and_full_are_sponsored(self):
+        for tier in ("extended", "1000", "full\n"):
+            with self.subTest(tier=tier), self.assertRaisesRegex(ValueError, "quick or full"):
+                cloud_task.build(self.repo, self.base, self.base, self.out, tier=tier)
+            self.assertFalse(self.out.exists())
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux submission audit")
     def test_offline_package_and_separate_verifier(self):
+        self.check_verifier("quick", 12, 600)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux submission audit")
+    def test_full_package_and_separate_verifier(self):
+        self.check_verifier("full", 1000, 1200)
+
+    def check_verifier(self, tier, limit, timeout):
         from tools import experiment_archive, improve_task
         import install_dev
 
@@ -99,11 +112,13 @@ class CloudTaskTests(unittest.TestCase):
         self.commit(self.base, {"submission/predict.py": b"import os\n"})
         (self.repo / "submission").mkdir()
         (self.repo / "submission/predict.py").write_bytes(b"must not enter task")
-        receipt = cloud_task.build(self.repo, self.base, candidate, self.out)
+        receipt = cloud_task.build(self.repo, self.base, candidate, self.out, tier=tier)
         self.assertEqual(receipt["base_commit"], self.base)
         self.assertEqual(receipt["candidate_commit"], candidate)
+        self.assertEqual((receipt["tier"], receipt["limit"], receipt["seed"]), (tier, limit, 42))
         env = self.out / "environment"
         pin = json.loads((env / "base.json").read_text())
+        self.assertEqual((pin["tier"], pin["limit"], pin["seed"]), (tier, limit, 42))
         self.assertEqual(pin["submission_sha256"], receipt["base_submission_sha256"])
         self.assertNotEqual(pin["submission_sha256"], receipt["submission_sha256"])
         self.assertTrue((env / "base/submission/old.py").is_file())
@@ -113,6 +128,7 @@ class CloudTaskTests(unittest.TestCase):
                     "submission/nested/a.json": b"{}"}
         self.assertEqual(receipt["submission_sha256"], experiment_archive.submission_digest(expected))
         proposal = self.out / "solution/proposal"
+        self.assertEqual(json.loads((proposal / "experiments.json").read_text()), {"tier": tier})
         self.assertEqual({p.relative_to(proposal).as_posix(): p.read_bytes()
                           for p in (proposal / "submission").rglob("*") if p.is_file()}, expected)
         self.assertEqual({p.name for p in proposal.iterdir()}, {
@@ -121,15 +137,16 @@ class CloudTaskTests(unittest.TestCase):
         subprocess.run(["sh", "-n", str(script)], check=True)
         self.assertEqual(script.stat().st_mode & 0o777, 0o755)
         config = tomllib.loads((self.out / "task.toml").read_text())
-        self.assertEqual(config["task"]["name"], "zhoubay/hack-af-quick")
+        self.assertEqual(config["task"]["name"], f"zhoubay/hack-af-{tier}")
         self.assertEqual(config["metadata"], dict(base_commit=self.base, candidate_commit=candidate,
                                                    candidate_submission_sha256=receipt["submission_sha256"]))
         self.assertEqual(config["agent"], {"user": "contestant", "timeout_sec": 120})
         self.assertEqual(config["verifier"]["environment_mode"], "separate")
-        self.assertEqual(config["verifier"]["timeout_sec"], 600)
+        self.assertEqual(config["verifier"]["timeout_sec"], timeout)
         for role in (config, config["verifier"]):
             self.assertEqual(role["environment"]["network_mode"], "no-network")
             self.assertEqual(role["environment"]["build_timeout_sec"], 600)
+        cloud_hub._inputs(self.out, self.base, candidate, receipt["submission_sha256"], tier)
         # Real AFDB archive, verifier, pin checks and report. No predictor subprocess.
         data = self.out.parent / "data"
         install_dev.install(env / "dev.tar.gz", data)
@@ -138,19 +155,31 @@ class CloudTaskTests(unittest.TestCase):
                 patch.dict(sys.modules):
             import feedback
             import verify
+            prediction = dict(status="ok", score=.25, tm_free=.5, geometry={
+                "mean_n_ca_c_deg": 111.234, "phi_psi_bins_60_deg": [[0] * 6 for _ in range(6)]})
             with patch.object(verify, "BASE", env / "base"), patch.object(verify, "DATA", data), \
                     patch.object(verify, "MANIFEST", env / "base.json"), \
                     patch.object(verify.os, "geteuid", return_value=0), \
-                    patch.object(feedback, "_predict", return_value={"status": "ok", "score": 0.25}) as pred:
+                    patch.object(feedback, "_predict", return_value=prediction) as pred:
                 verify.verify(proposal, logs)
-                self.assertEqual(pred.call_count, 24)
-        report = json.loads((logs / "improvement.json").read_text())
+                self.assertEqual(pred.call_count, 2 * limit)
+                self.assertEqual([call.args[3] for call in pred.call_args_list], [42] * (2 * limit))
+                self.assertEqual(len({call.args[4] for call in pred.call_args_list}), 2 * limit)
+        # The full verifier writes diagnostics for 2,000 predictions. Keep the
+        # existing selective archive import limit for this report.
+        report_path = logs / "improvement.json"
+        self.assertLessEqual(report_path.stat().st_size,
+                             cloud_hub.trial_archive._limit("verifier/improvement.json", False))
+        report = json.loads(report_path.read_text())
         self.assertEqual(report["base"]["submission_sha256"], receipt["base_submission_sha256"])
         self.assertEqual(report["candidate"]["submission_sha256"], receipt["submission_sha256"])
-        self.assertEqual(report["total_cases"], 12)
+        self.assertEqual(report["total_cases"], limit)
         self.assertEqual(report["seed"], 42)
         self.assertEqual(report["base"]["cases"], report["candidate"]["cases"])
         self.assertEqual(report["reward"], 0)
+        scores = cloud_hub._metrics(report, self.base, pin["submission_sha256"],
+                                    receipt["submission_sha256"], 0, tier)
+        self.assertEqual((scores["panels"][-1] if tier == "full" else scores)["tie"], limit)
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux submission audit")
     def test_reject_invalid_input_without_echoing_or_publishing(self):

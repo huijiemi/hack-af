@@ -42,11 +42,14 @@ make history                     # Linux 完整克隆，打开 build/history/his
 
 **Run on Harbor**
 
-在 Harbor 上用 12 个样本对比你的改动和基线。费用由项目承担，你无需安装 Docker 或注册 Harbor 账号。写代码仍用你自己的 Agent 和订阅。
+在 Harbor 上默认用 12 个样本对比你的改动和基线。费用由项目承担，你无需安装 Docker 或注册 Harbor 账号。写代码仍用你自己的 Agent 和订阅。
 
 > 从最新 dev 出发改进预测器。检查改动和提交信息，确认没有私有数据，再运行 `bin/hack-af harbor quota`。若评测暂停、名额未知或已用完，保留本地提交。否则推送工作分支，在 [#32](https://github.com/zhoubay/hack-af/issues/32) 申请一次由项目付费的评测。告诉我 12 个样本的分数变化和胜平负，先不重复运行，也不开 PR。
 
 仓库读者可以看到你的分支、提交和结果。详见[操作步骤和名额](docs/cloud.md#中文)。
+
+用 `bin/hack-af harbor plan --tier full` 可在本地预览 1,000 条开发集评测申请，等 #32 公布开放后再提交。
+无需先跑快评或开 PR。两档共用同一份额度，每次预约占一个名额，结果均仅供参考。
 
 **Windows 用户** 可以直接在 PowerShell 运行 `.\bin\hack-af.cmd contribute plan --level auto`。
 原生 Windows 支持 Run on Harbor、选题、用 `.\bin\hack-af.cmd experiments list` 查询归档、取回历史提交和校验中文审查草稿。本地隔离实验仍需 Linux amd64。

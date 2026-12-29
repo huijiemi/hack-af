@@ -55,13 +55,18 @@ allowance does not reset. Never infer limits from reservation counts or old anno
 
 **Run on Harbor**
 
-Compare your change against the baseline on 12 cases. Hack-AF covers the cost.
+By default, compare your change against the baseline on 12 cases. Hack-AF covers the cost.
 You don't need Docker or a Harbor account. Keep your current agent and subscription.
 
-> Start from dev and edit the predictor. Review the diff and commit metadata for private data and run `bin/hack-af harbor quota`. If sponsorship is paused, capacity is unknown or no slots remain, keep the commit locally. Otherwise push a topic branch and request one project-funded comparison in [#32](https://github.com/zhoubay/hack-af/issues/32). Report the score change and wins, ties and losses across the 12 cases. Wait before any further run or PR.
+> Start from dev and edit the predictor. Review the diff and commit metadata for private data and run `bin/hack-af harbor quota`. If sponsorship is paused, capacity is unknown or no slots remain, keep the commit locally. Otherwise push a topic branch and request one project-funded quick comparison in [#32](https://github.com/zhoubay/hack-af/issues/32). Report the score change and wins, ties and losses across the 12 cases. Wait before any further run or PR.
 
 Repository readers can see your branch, commits and results.
 See [access, limits and commands](docs/cloud.md).
+
+Use `bin/hack-af harbor plan --tier full` to preview a request for all 1,000
+development cases. Wait for #32 to announce full availability before submitting.
+You can request it without a PR or an earlier quick run. Both tiers
+are advisory and share the same quota. Each reservation uses one slot.
 
 On Windows, run `.\bin\hack-af.cmd contribute plan --level auto` in PowerShell.
 Native Windows supports Run on Harbor, reviews and `.\bin\hack-af.cmd experiments list`.

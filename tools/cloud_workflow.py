@@ -13,12 +13,15 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from tools import cloud_policy, cloud_task, improve_publish as publish
-from tools.cloud_client import ISSUES, PROJECT, SPONSOR_ISSUE, parse_request
-from tools.cloud_quota import BOT_ID, Declined, actions_bot, availability, can_reserve, comments, parse_intro_limit
+from tools import cloud_policy, cloud_task, improve_publish as publish, tiers
+from tools.cloud_client import ISSUES, PROJECT, SPONSOR_ISSUE, parse_request, status_command
+from tools.cloud_quota import (BOT_ID, FULL_MARKER, Declined, actions_bot, availability,
+                               can_reserve, comments, parse_intro_limit)
 from tools.hub_sync import ORG
 
-TASK = "hack-af-quick"
+
+def task_path(work, tier):
+    return work / cloud_task.task_name(tier).split("/")[-1]
 
 
 def daily_limit(value, name):
@@ -92,6 +95,11 @@ def request(event, env):
 
 def authorize(event, env):
     _, uid = request(event, env)
+    return authorize_request(event, env, uid)
+
+
+def authorize_request(event, env, uid):
+    """Shared policy for validated webhook and scheduler identities."""
     actor = event["comment"]["user"]["login"]
     users = sponsor_settings(env)[0]
     collaborator = (not users and event["repository"].get("private") is True
@@ -100,7 +108,7 @@ def authorize(event, env):
             str(uid) in users.split(","),
             "Ask a maintainer to enable Run on Harbor for your GitHub account.")
     try:
-        repo, branch, base, head = parse_request(event["comment"]["body"])
+        repo, branch, base, head, tier = parse_request(event["comment"]["body"])
     except ValueError:
         raise Declined("Use the single request line printed by `hack-af harbor plan`.") from None
     require(base == env["GITHUB_SHA"], "Refresh dev and submit a new candidate based on that commit.")
@@ -108,7 +116,7 @@ def authorize(event, env):
         require(repo.lower() == actor.lower() + "/hack-af", "Use a topic branch on your own public direct fork.")
     require(repo.lower() in {PROJECT, actor.lower() + "/hack-af"},
             "Use an upstream topic branch or your own direct fork.")
-    return repo, branch, base, head
+    return repo, branch, base, head, tier
 
 
 def live_request(api, event):
@@ -127,7 +135,8 @@ def live_request(api, event):
 def already_handled(api, comment, *, include_slot=True):
     """Match the original comment, even across UTC days or a lost POST response."""
     cid = comment["id"]
-    markers = (f"<!-- hack-af-quick:{cid} -->", f"<!-- hack-af-policy:v1 {cid} -->")
+    markers = (f"<!-- hack-af-quick:{cid} -->", f"<!-- hack-af-full:{cid} -->",
+               f"<!-- hack-af-policy:v1 {cid} -->")
     path = f"{ISSUES}/{SPONSOR_ISSUE}/comments"
     for row in comments(api, path, since=datetime.fromisoformat(comment["created_at"])):
         if not actions_bot(row.get("user") or {}) or row["id"] <= cid:
@@ -152,10 +161,10 @@ def paused(event, env):
         body = cloud_policy.paused_policy(cid, comment["created_at"])
     else:
         try:
-            parse_request(comment["body"])
+            _, _, _, _, tier = parse_request(comment["body"])
         except ValueError:
             return
-        body = cloud_policy.paused_reply(cid)
+        body = cloud_policy.paused_reply(cid, tier)
     api = publish.GitHub()
     if already_handled(api, comment):
         return
@@ -193,23 +202,35 @@ def refresh_policy(mode, event, env, work):
 
 
 def live(api, event, env):
-    repo, branch, base, head = authorize(event, env)
-    live_request(api, event)
+    _, uid = request(event, env)
     require(not already_handled(api, event["comment"]), "This request was already handled. Check the earlier reply.")
+    return live_candidate(api, event, env, uid)
+
+
+def live_candidate(api, event, env, uid):
+    repo, branch, base, head, tier = authorize_request(event, env, uid)
+    live_request(api, event)
     if repo.lower() != PROJECT:
         fork = api.api("repos/" + repo, missing=True)
         require(fork is not None, "The project cannot read that fork. Use an authorized upstream topic branch.")
-        publish._validate_fork(fork, repo, PROJECT)
+        try:
+            publish._validate_fork(fork, repo, PROJECT)
+        except publish.PublishError:
+            raise Declined("The candidate fork changed. Check your fork and submit a new request.") from None
         require(fork["private"] is event["repository"]["private"], "The fork visibility changed.")
         require(fork["owner"]["id"] == event["comment"]["user"]["id"], "Unexpected fork owner.")
-    require(publish._tip(api, PROJECT, "dev") == base and publish._tip(api, repo, branch) == head,
+    require(publish._tip(api, PROJECT, "dev") == base and publish._tip(api, repo, branch, missing=True) == head,
             "The candidate or dev moved. Refresh both branches and submit a new request.")
-    return repo, branch, base, head
+    return repo, branch, base, head, tier
 
 
 def prepare(api, event, env, work):
-    repo, branch, base, head = live(api, event, env)
-    check_limit(api, event, env, head)
+    repo, branch, base, head, tier = live(api, event, env)
+    check_limit(api, event, env, head, tier)
+    stage(env, work, repo, branch, base, head, tier)
+
+
+def stage(env, work, repo, branch, base, head, tier):
     require(publish._git(ROOT, "rev-parse", "HEAD").strip() == base.encode(),
             "The trusted checkout changed.")
     # Fetch a single branch into an internal ref. Do not update HEAD or the index.
@@ -220,34 +241,51 @@ def prepare(api, event, env, work):
     require(publish._git(ROOT, "rev-parse", ref).strip() == head.encode(),
             "The candidate branch moved during fetch.")
     try:
-        pin = cloud_task.build(ROOT, base, head, work / TASK)
+        pin = cloud_task.build(ROOT, base, head, task_path(work, tier), tier=tier)
     except ValueError:
         raise Declined("Candidate rejected. Check the submission audit, file scope and current dev ancestry.") from None
     (work / "pin.json").write_text(json.dumps(pin))
+    return pin
 
 
-def check_limit(api, event, env, head):
+def check_limit(api, event, env, head, tier="quick"):
     cid, uid = request(event, env)
+    return check_budget(api, event, env, cid, uid, head, tier)
+
+
+def check_budget(api, event, env, cid, uid, head, tier, *, ledger=None):
     _, user_limit, project_limit, intro_limit = sponsor_settings(env)
     path = f"{ISSUES}/{env['QUICK_ISSUE']}/comments"
     budget = availability(api, path, datetime.now(timezone.utc), uid,
-                          public=public_pool(event, env), cid=cid, head=head,
-                          user_limit=user_limit, project_limit=project_limit, intro_limit=intro_limit)
+                          public=public_pool(event, env), cid=cid, head=head, tier=tier,
+                          user_limit=user_limit, project_limit=project_limit, intro_limit=intro_limit,
+                          ledger=ledger)
     require(can_reserve(budget), budget["reason"])
     return path
 
 
+def validate_pin(pin, base, head, tier):
+    require(pin["base_commit"] == base and pin["candidate_commit"] == head
+            and pin["tier"] == tier and type(pin["limit"]) is int and pin["limit"] == tiers.SIZES[tier]
+            and type(pin["seed"]) is int and pin["seed"] == 42,
+            "Prepared inputs changed.")
+    return pin
+
+
+def prepared(work, base, head, tier):
+    return validate_pin(json.loads((work / "pin.json").read_text()), base, head, tier)
+
+
 def reserve(api, event, env, work):
     cid, uid = request(event, env)
-    _, _, base, head = live(api, event, env)
-    pin = json.loads((work / "pin.json").read_text())
-    require(pin["base_commit"] == base and pin["candidate_commit"] == head
-            and pin["limit"] == 12 and pin["seed"] == 42, "Prepared inputs changed.")
-    path = check_limit(api, event, env, head)
+    _, _, base, head, tier = live(api, event, env)
+    prepared(work, base, head, tier)
+    path = check_limit(api, event, env, head, tier)
+    marker = FULL_MARKER + "\n" if tier == "full" else ""
     body = (f"<!-- hack-af-slot:v1 {cid} {uid} {head} -->\n"
-            f"Run on Harbor · Reserved one project-funded comparison for [request {cid}]"
+            f"{marker}Run on Harbor · Reserved one project-funded {tier} comparison for [request {cid}]"
             f"(https://github.com/{PROJECT}/issues/{env['QUICK_ISSUE']}#issuecomment-{cid}).\n\n"
-            f"Track it with `hack-af harbor status --request {cid} --wait`.")
+            f"Track it with `{status_command(cid, tier)}`.")
     receipt = api.api(path, {"body": body})
     require(receipt["user"]["id"] == BOT_ID and receipt["body"] == body,
             "Could not verify the project reservation.")
@@ -258,53 +296,71 @@ def launch(event, env, work):
     from tools import cloud_hub
 
     cid, _ = request(event, env)
-    _, _, base, head = authorize(event, env)
-    pin = json.loads((work / "pin.json").read_text())
+    _, _, base, head, tier = authorize(event, env)
+    pin = prepared(work, base, head, tier)
     if ((work / "reserved").read_text() != str(cid)
-            or (pin["base_commit"], pin["candidate_commit"]) != (base, head)
             or not env.get("HARBOR_API_KEY") or env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")):
         raise ValueError("Unsafe launch context")
     try:
-        result = cloud_hub.run(work / TASK, organization=ORG, request_id=str(cid), base=base,
-                               candidate=head, submission_sha256=pin["submission_sha256"])
+        result = cloud_hub.run(task_path(work, tier), organization=ORG, request_id=str(cid),
+                               base=base, candidate=head, submission_sha256=pin["submission_sha256"], tier=tier)
     except cloud_hub.QuickHubError as exc:
         sys.exit(str(exc))
     (work / "score.json").write_text(json.dumps(result, allow_nan=False))
 
 
-def summary(result, base, head):
+def summary(result, base, head, tier="quick"):
     # Never reflect text, logs, file names or links supplied by the sandbox.
-    a, b, delta = (result[k] for k in ("base_mean", "candidate_mean", "delta"))
-    va, vb, w, t, loss = (result[k] for k in ("base_valid", "candidate_valid", "win", "tie", "loss"))
-    if not (all(type(x) in (float, int) and math.isfinite(x) for x in (a, b, delta))
-            and 0 <= a <= 1 and 0 <= b <= 1 and abs(b - a - delta) < 1e-10
-            and all(type(n) is int and 0 <= n <= 12 for n in (va, vb, w, t, loss))
-            and w + t + loss == 12):
-        raise ValueError("Invalid score")
-    counts = " · ".join(f"{n} {one if n == 1 else many}" for n, one, many in
-                        ((w, "win", "wins"), (t, "tie", "ties"), (loss, "loss", "losses")))
-    return (f"Development only · 12 paired cases · seed 42\n\n"
-            f"| Revision | Mean TM-score | Valid |\n| --- | ---: | ---: |\n"
-            f"| dev `{base}` | {a:.7f} | {va}/12 |\n"
-            f"| Candidate `{head}` | {b:.7f} | {vb}/12 |\n\n"
-            f"**Δ {delta:+.7f}** · {counts}\n\n"
-            "Only the independent 1,000-case GitHub Actions check can qualify a predictor PR.")
+    limits = tuple(tiers.SIZES.values()) if tier == "full" else (tiers.SIZES["quick"],)
+    panels = result["panels"] if tier == "full" else [result]
+    advisory = "Only the independent 1,000-case GitHub Actions check can qualify a predictor PR."
+    incomplete = False
+    rows = []
+    for n, panel in zip(limits, panels, strict=True):
+        a, b, delta = (panel[k] for k in ("base_mean", "candidate_mean", "delta"))
+        va, vb, w, t, loss = (panel[k] for k in ("base_valid", "candidate_valid", "win", "tie", "loss"))
+        if not ((tier == "quick" or panel["limit"] == n)
+                and all(type(x) in (float, int) and math.isfinite(x) for x in (a, b, delta))
+                and 0 <= a <= 1 and 0 <= b <= 1 and abs(b - a - delta) < 1e-10
+                and all(type(x) is int and 0 <= x <= n for x in (va, vb, w, t, loss))
+                and w + t + loss == n):
+            raise ValueError("Invalid score")
+        incomplete |= va != n or vb != n
+        counts = " · ".join(f"{x} {one if x == 1 else many}" for x, one, many in
+                            ((w, "win", "wins"), (t, "tie", "ties"), (loss, "loss", "losses")))
+        rows.append(f"| {n:,} | {a:.7f} | {b:.7f} | {delta:+.7f} | {va}/{n} | {vb}/{n} | {counts} |")
+    warning = "**Incomplete.** Invalid predictions count as zero.\n\n" if incomplete else ""
+    scope = "cumulative prefixes of one paired run" if tier == "full" else "12 paired cases"
+    detail = (f"{warning}Public development only · seed 42 · {scope}\n\n"
+              f"dev `{base}` · Candidate `{head}`\n\n"
+              "| First cases | dev mean TM-score | Candidate mean TM-score | Δ | dev valid | Candidate valid | Paired outcomes |\n"
+              "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n"
+              + "\n".join(rows) + "\n\n" + advisory)
+    # Older quick clients know only completed/declined/failed.
+    return ("incomplete" if incomplete and tier == "full" else "completed"), detail
 
 
 def reply(api, event, env, work):
     cid, _ = request(event, env)
     if already_handled(api, event["comment"], include_slot=False):
         return
+    # Even declined requests need a typed reply. Never echo the raw command.
+    tier = "full" if event["comment"]["body"].startswith("/hack-af full ") else "quick"
     state = "failed"
-    detail = "No verified result. Ask a maintainer to check the run before resubmitting."
+    detail = f"No verified {tier} result. Ask a maintainer to check the run before resubmitting."
     if (work / "declined").exists():
         state, detail = "declined", (work / "declined").read_text()
     elif (work / "score.json").exists():
-        _, _, base, head = authorize(event, env)
-        detail = summary(json.loads((work / "score.json").read_text()), base, head)
-        state = "completed"
+        _, _, base, head, tier = authorize(event, env)
+        try:
+            result = json.loads((work / "score.json").read_text())
+            state, detail = summary(result, base, head, tier)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            state = "incomplete" if tier == "full" else "failed"
+    elif tier == "full" and (work / "reserved").exists():
+        state = "incomplete"
     api.api(f"{ISSUES}/{env['QUICK_ISSUE']}/comments", {
-        "body": f"<!-- hack-af-quick:{cid} -->\nRun on Harbor · {state}\n\n{detail}"})
+        "body": f"<!-- hack-af-{tier}:{cid} -->\nHack-AF {tier} · {state}\n\n{detail}"})
 
 
 def main(mode):
