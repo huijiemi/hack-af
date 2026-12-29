@@ -12,9 +12,10 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools import evidence, leaderboard, lineage, paired, revisions, rules, tiers, timeline
+from tools import evidence, leaderboard, lineage, paired, promotions, revisions, rules, tiers, timeline
 
 LEDGER = Path("records/evidence")
+LEDGERS = (LEDGER.as_posix(), promotions.LEDGER.as_posix())
 # Keep the original 12-case filenames and use one canonical path per size.
 SUFFIX = {size: "" if tier == "quick" else f".{size}" for tier, size in tiers.SIZES.items()}
 SIZE_FOR_SUFFIX = {suffix: size for size, suffix in SUFFIX.items()}
@@ -54,29 +55,36 @@ def record(repo: Path, report: Path, revision: str, side: str):
 def _tree(repo, oid):
     """Return object IDs so changes outside the predictor do not trigger a re-audit."""
     tree = revisions._git(repo, "ls-tree", "-z", oid, "--", "submission",
-                          "rules/catalog.json", LEDGER.as_posix())
+                          "rules/catalog.json", *LEDGERS)
     entries = {}
     for item in tree.split(b"\0"):
         if item:
             meta, path = item.split(b"\t", 1)
             entries[path.decode("ascii")] = meta
-    return (entries.get("submission"), entries.get("rules/catalog.json")), entries.get(LEDGER.as_posix())
+    return (entries.get("submission"), entries.get("rules/catalog.json")), tuple(entries.get(p) for p in LEDGERS)
 
 
 def _entries(repo, oid):
-    data = revisions._git(repo, "ls-tree", "-r", "-l", "-z", oid, "--", LEDGER.as_posix())
+    data = revisions._git(repo, "ls-tree", "-r", "-l", "-z", oid, "--", *LEDGERS)
     entries = {}
     for entry in data.split(b"\0"):
         if not entry:
             continue
         meta, path = entry.split(b"\t", 1)
         mode, kind, blob, size = meta.split()
-        match = re.fullmatch(r"records/evidence/(" + evidence.OID + r")(\.[0-9]+)?\.json",
-                             path.decode("ascii"))
-        if (not match or (match[2] or "") not in SIZE_FOR_SUFFIX
-                or mode != b"100644" or kind != b"blob" or int(size) > evidence.MAX_RECEIPT):
+        name = path.decode("ascii")
+        match = re.fullmatch(r"records/evidence/(" + evidence.OID + r")(\.[0-9]+)?\.json", name)
+        promotion = re.fullmatch(r"records/promotions/(" + evidence.OID + r")\.json", name)
+        if mode != b"100644" or kind != b"blob" or int(size) > evidence.MAX_RECEIPT:
+            raise ValueError("Expected a bounded, regular evidence file")
+        if promotion:
+            entries[promotion[1], "promotion"] = blob.decode("ascii")
+        elif match and (match[2] or "") in SIZE_FOR_SUFFIX:
+            entries[match[1], SIZE_FOR_SUFFIX[match[2] or ""]] = blob.decode("ascii")
+        else:
             raise ValueError("Expected regular, bounded evidence JSON named by revision and tier")
-        entries[match[1], SIZE_FOR_SUFFIX[match[2] or ""]] = blob.decode("ascii")
+    if any((rev, promotions.FULL) not in entries for rev, tier in entries if tier == "promotion"):
+        raise ValueError("Missing corresponding Full candidate receipt")
     return entries
 
 
@@ -135,18 +143,24 @@ def build(repo: Path, tip="HEAD"):
                      "valid_rate": None}
         catalog = updated or None
         prior_catalog, prior_submission = inputs[1], source["submission_sha256"]
-    panels = {}
+    panels, promoted = {}, []
     for oid, row in rows.items():
         row["evaluations"] = []
         for size in sorted(SUFFIX):
             blob = known.get((oid, size))
             if blob is not None:
                 receipt = paired._json(revisions._git(repo, "cat-file", "blob", blob).decode())
-                row["evaluations"].append(_classify(row, receipt, size, panels))
+                result = _classify(row, receipt, size, panels)
+                row["evaluations"].append(result)
+                if size == promotions.FULL and (oid, "promotion") in known:
+                    raw = revisions._git(repo, "cat-file", "blob", known[oid, "promotion"])
+                    note = paired._json(raw.decode("utf-8"))
+                    parent = rows[row["parents"][0]] if row["parents"] else None
+                    promoted.append(promotions.summarize(note, row, parent, result, receipt["settings"]))
         if row["evaluations"]:
             # Legacy readers see the first available size, quick first.
             row.update(row["evaluations"][0])
-    return {"format": 1, "panels": panels, "versions": list(rows.values())}
+    return {"format": 1, "panels": panels, "versions": list(rows.values()), "promotions": promoted}
 
 
 def _escape(text):

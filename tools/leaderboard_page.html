@@ -13,6 +13,9 @@ header { padding: 1.35rem 0; border-bottom: 1px solid #cedbd8; color: #4e6466; f
 .brand { gap: .6rem; font-weight: 750; font-size: 1.2rem; color: #102f34 }
 code, .brand, strong { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace }
 h1 { font-size: clamp(1.8rem, 5vw, 3.2rem); line-height: 1.12; letter-spacing: -.045em; margin: 2.4rem 0 1.5rem }
+main > h2 { font-size: 1.35rem; letter-spacing: -.02em; margin: 1.8rem 0 .2rem }
+p { color: #405a60; margin: 0 0 1rem; font-size: .94rem }
+p + fieldset { margin-top: 0 }
 .record { gap: 1rem; flex-wrap: wrap; background: #10363b; color: #fff; border-radius: 14px; padding: clamp(1.2rem, 4vw, 2.2rem) }
 .record span { display: block; font-weight: 600; color: #c4e3df; margin-bottom: .35rem }
 strong { display: block; font-size: clamp(2.1rem, 6.5vw, 3.6rem); letter-spacing: -.04em; line-height: 1.15; color: #79efd0 }
@@ -22,9 +25,10 @@ a { color: #006957; font-weight: 600; text-underline-offset: .2em; text-decorati
 a:hover, a:focus-visible { text-decoration-thickness: 2px }
 .record > div { min-width: 0 }
 .credit { margin-top: .6rem; color: #b0cecc; overflow-wrap: anywhere }
-.credit a { color: #e2fffa }
+.record a { color: #e2fffa }
+.record span a { color: #79efd0; white-space: nowrap }
 fieldset { margin: 2rem 0 1rem; padding: 0; min-width: 0; border: none }
-input, legend, h2 { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden }
+input, legend, fieldset h2 { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden }
 label { display: inline-block; padding: .65rem 1rem; cursor: pointer; font-weight: 600; border-radius: 8px; color: #405a60 }
 label span { font-size: .85em; font-weight: 500 }
 label:hover { background: #e5edec }
@@ -46,6 +50,9 @@ thead { background: #f2f6f5 }
 thead th { font-weight: 600; padding-block: .7rem }
 tbody th { color: #006957 }
 td[data-label="Mean TM-score"] { font-weight: 650 }
+.promotions tr > :nth-child(4) { text-align: right }
+.promotions thead tr { border-top: 0 }
+.promotions td:last-child { color: #006957; font-weight: 650 }
 footer { color: #4b6065; font-size: .92rem; line-height: 1.65 }
 @media (max-width: 850px) {
   table, caption, tbody { display: block }
@@ -57,6 +64,10 @@ footer { color: #4b6065; font-size: .92rem; line-height: 1.65 }
   tbody th { overflow-wrap: anywhere; grid-column: span 1 }
   .people { grid-column: span 4; padding: 0 .4rem }
   tr .prs { text-align: right }
+  .promotions .people { grid-column: span 3 }
+  .promotions .revision { grid-column: span 2; text-align: right }
+  .promotions tr > :nth-child(4) { text-align: left }
+  .promotions td:nth-child(5) { text-align: center }
   .prs a { white-space: normal }
   td[data-label] { grid-column: span 2; font-size: clamp(.7rem, 3.3vw, .95rem) }
   td::before { content: attr(data-label); display: block; color: #506269; font-weight: 400; font-size: .9em }
@@ -85,9 +96,10 @@ footer { color: #4b6065; font-size: .92rem; line-height: 1.65 }
 </header>
 <h1>Development leaderboard</h1>
 <div class="record">
-  <div><span>Best mean TM-score · $cases cases</span><strong>$score</strong></div>
-  <div><span>Record revision</span>$winner<small>$panel</small>$credit</div>
+  <div><span>$score_label · $cases cases</span><strong>$score</strong>$change</div>
+  <div><span>$revision_label</span>$winner<small>$panel</small>$credit</div>
 </div>
+$promotions
 <fieldset>
   <legend>Choose a development tier</legend>
   $controls
