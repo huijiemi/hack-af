@@ -11,9 +11,11 @@ span many files or replace the algorithm. Each measurement has its own ID.
 Only share after reviewing the full commit, its Git metadata and the proposed
 record. Permission to share an Issue summary is separate.
 
-For a [project-funded quick comparison](docs/cloud.md), push the candidate
-to a readable topic branch and request feedback in #32 before opening a PR.
-This optional path uses GitHub Actions for the full independent PR check.
+For feedback before opening a PR, use [Run on Harbor](docs/cloud.md).
+Check availability with `bin/hack-af harbor quota`, preview the request with
+`bin/hack-af harbor plan` and follow the guide to share your branch in #32.
+Hack-AF pays for the 12-case comparison. GitHub Actions still runs the full
+independent PR check.
 
 Use an authorized branch or fork. The [milestone guide](docs/milestones.md)
 explains how to freeze a reviewed version for a contest round.

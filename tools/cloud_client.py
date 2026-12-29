@@ -1,4 +1,4 @@
-"""Request a project-funded, 12-case comparison of a pushed commit via GitHub Issues."""
+"""Run on Harbor. Hack-AF pays to compare your candidate with dev on 12 cases."""
 from __future__ import annotations
 
 import argparse
@@ -80,8 +80,8 @@ def plan(args):
     body = f"/hack-af quick {repo} {branch} {base} {head}"
     parse_request(body)
     validate(ROOT, base, head)
-    print(f"Target https://github.com/{PROJECT}/issues/{args.issue}")
-    print(f"Sponsored runs use issue #{SPONSOR_ISSUE}. Check cloud quota before sharing your branch.")
+    print(f"Run on Harbor · https://github.com/{PROJECT}/issues/{args.issue}")
+    print("Check hack-af harbor quota before sharing your branch.")
     print("Only committed HEAD is evaluated. The remote topic branch must point to it. This command never pushes.")
     print("Use your direct fork or an authorized upstream branch. The project must be able to read it.")
     print("Issue readers will see your GitHub identity, branch, commits and results.")
@@ -142,7 +142,7 @@ def quota(client, *, intro_limit=1):
     issue = client.api(path)
     if (issue["url"] != "https://api.github.com/" + path or "pull_request" in issue
             or issue["state"] != "open" or issue["locked"] is not False):
-        raise ValueError("Sponsor issue unavailable. Keep the candidate commit locally.")
+        raise ValueError("Run on Harbor is unavailable. Keep the candidate commit locally.")
     estimate = availability(client, path + "/comments", datetime.now(timezone.utc), uid,
                             public=public, intro_limit=intro_limit)
     return dict(**estimate, advisory=True, issue=SPONSOR_ISSUE,
@@ -157,7 +157,7 @@ def estimate_quota(*, intro_limit=1):
     except (KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError,
             ValueError, http.client.HTTPException):
         return dict(available=None, advisory=True, issue=SPONSOR_ISSUE,
-                    reason="Cannot verify sponsor capacity. Check GitHub sign-in, access and issue #32. "
+                    reason="Cannot verify Run on Harbor capacity. Check GitHub sign-in, access and issue #32. "
                            "Keep the candidate commit locally.")
 
 
@@ -176,7 +176,7 @@ def _check_comment(row, issue):
 
 def submit(client, issue, body):
     if issue != SPONSOR_ISSUE:
-        raise ValueError(f"Only {PROJECT} issue #{SPONSOR_ISSUE} accepts sponsored requests.")
+        raise ValueError(f"Only {PROJECT} issue #{SPONSOR_ISSUE} accepts Run on Harbor requests.")
     repo, branch, base, head = parse_request(body)
     login = client.api("user")["login"]
     if repo.lower() != PROJECT:
@@ -201,7 +201,7 @@ def submit(client, issue, body):
     except (OSError, http.client.HTTPException, KeyError, TypeError, ValueError):
         raise ValueError("Posting was not confirmed. Check the issue before retrying.") from None
     print(f"https://github.com/{PROJECT}/issues/{issue}#issuecomment-{reply['id']}")
-    print(f"hack-af cloud status --issue {issue} --request {reply['id']} --wait")
+    print(f"hack-af harbor status --issue {issue} --request {reply['id']} --wait")
 
 
 def _result(client, issue, request, since):
@@ -221,9 +221,11 @@ def _result(client, issue, request, since):
                 continue
             text = (row.get("body") or "").replace("\r\n", "\n")
             first, _, rest = text.partition("\n")
-            state = re.fullmatch(r"Hack-AF quick · (completed|declined|failed)", rest.partition("\n")[0])
+            # Results already posted in #32 still carry the old heading.
+            heading, newline, detail = rest.partition("\n")
+            state = re.fullmatch(r"(?:Run on Harbor|Hack-AF quick) · (completed|declined|failed)", heading)
             if first == marker and state and len(rest) <= 8192 and all(c.isprintable() or c == "\n" for c in rest):
-                print(rest)
+                print(f"Run on Harbor · {state[1]}{newline}{detail}")
                 print(f"https://github.com/{PROJECT}/issues/{issue}#issuecomment-{row['id']}")
                 return state[1]
         if len(rows) < 100:
@@ -265,7 +267,7 @@ def _number(digits):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="hack-af cloud", description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(prog="hack-af harbor", description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="action", required=True)
     intro_option(commands.add_parser("quota", help="Estimate capacity without reserving a run", allow_abbrev=False))
     for name, description in (("plan", "Check HEAD offline and preview the exact comment"),
@@ -273,7 +275,7 @@ def main(argv=None):
                               ("status", "Read the Actions reply to a request")):
         sub = commands.add_parser(name, help=description, allow_abbrev=False)
         sub.add_argument("--issue", type=_number(9), default=SPONSOR_ISSUE, choices=[SPONSOR_ISSUE],
-                         help=f"Designated sponsor issue in {PROJECT} (default {SPONSOR_ISSUE})")
+                         help=f"Run on Harbor issue in {PROJECT} (default {SPONSOR_ISSUE})")
         if name == "status":
             sub.add_argument("--request", required=True, type=_number(20), help="Original issue comment ID")
             sub.add_argument("--wait", action="store_true", help="Poll until the bot replies")
@@ -296,10 +298,10 @@ def main(argv=None):
         if args.action == "submit":
             submit(GitHub(), args.issue, body)
         else:
-            print("Offline preview only. After checking the exact comment, use submit with --confirm.")
+            print("Offline preview only. Review the comment before using hack-af harbor submit --confirm.")
         return 0
     except ValueError as error:
-        print(f"Cloud comparison failed. {error}", file=sys.stderr)
+        print(f"Run on Harbor failed. {error}", file=sys.stderr)
     except (KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError, http.client.HTTPException):
         print("Could not verify Git or GitHub. Check your checkout, network and permissions.", file=sys.stderr)
     return 1

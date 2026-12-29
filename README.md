@@ -44,24 +44,27 @@ Use a coding agent with repository access. No global skill installation is requi
 
 **Let your agent choose the setup.** In a trusted checkout, ask your signed-in agent:
 
-> Follow SKILL.md in zhoubay/hack-af. Spend 30 minutes on one change from dev. Prefer an isolated local trial. If local tools are missing, check capacity and privacy, create my direct fork if needed, push the candidate and request one sponsored quick run. If no slots remain, keep the commit locally. Report the result without opening a PR.
+> Follow SKILL.md in zhoubay/hack-af. Spend 30 minutes on one change from dev. Prefer an isolated local trial. If local tools are missing, check capacity and privacy first. If a slot is available, create my direct fork if needed, push the candidate and request one project-funded comparison through Run on Harbor. Otherwise keep the commit locally. Report the result without opening a PR.
 
 Only a browser? [Review a claim](docs/browser.md) and suggest a test. With a
 full clone, `bin/hack-af contribute plan --level auto` selects a route without
-publishing. Use `bin/hack-af cloud quota` for a read-only estimate. Daily limits
+publishing. Use `bin/hack-af harbor quota` for a read-only estimate. Daily limits
 are [optional](docs/cloud.md#optional-daily-limits) for individuals and the project.
 Public newcomers get one run by default before their first reviewed credit.
 Maintainers can [change the introductory allowance](docs/cloud.md#newcomer-allowance).
 
-**Request cloud evaluation directly**
+**Run on Harbor**
 
-> Start from dev and edit the predictor. Review the diff for private data. Push a topic branch and request one project-funded quick comparison in [#32](https://github.com/zhoubay/hack-af/issues/32). Report the 12 paired scores in aggregate and wait before any further run or PR.
+Compare your change against the baseline on 12 cases. Hack-AF covers the cost.
+You don't need Docker or a Harbor account. Keep your current agent and subscription.
 
-Hack-AF pays for the private Harbor sandbox. You keep your current agent and
-subscription. No Harbor account is needed. See [access, limits and commands](docs/cloud.md).
+> Start from dev and edit the predictor. Check availability and review the diff and commit metadata for private data. If a slot is available, push a topic branch and request one project-funded run in [#32](https://github.com/zhoubay/hack-af/issues/32). Report the score change and wins, ties and losses. Wait before any further run or PR.
+
+Repository readers can see your branch, commits and results.
+See [access, limits and commands](docs/cloud.md).
 
 On Windows, run `.\bin\hack-af.cmd contribute plan --level auto` in PowerShell.
-Native Windows supports sponsored quick comparisons, reviews and `.\bin\hack-af.cmd experiments list`.
+Native Windows supports Run on Harbor, reviews and `.\bin\hack-af.cmd experiments list`.
 See the [Windows guide](docs/windows.md)
 for draft validation, research history and the Linux experiment requirements.
 
@@ -90,7 +93,7 @@ Choose full SHAs or measurement IDs. Keep only A to resume one program. B adds i
 
 The agent chooses one way to submit. A qualifying result goes to `dev` as
 a PR, including a fork and topic push if needed. Otherwise the agent shares
-the findings in a comment on the matching Issue. Sponsored spending requires
+the findings in a comment on the matching Issue. Spending project funds requires
 separate permission. With only a browser, [review a claim](docs/browser.md) and post
 the evidence, stating that no new experiment ran. Your GitHub identity
 will be visible. Claims and merges are separate.
@@ -104,7 +107,7 @@ destination. Setup and independent scoring can take additional time.
 | Level | Estimate | Outcome |
 | --- | --- | --- |
 | 1 · Review | 5–15 min | An evidence-backed observation or question with permanent line links |
-| 2 · Experiment | 15–60 min | A local isolated trial, or a sponsored 12-case comparison with a trusted clone, Git and Python 3.11+ |
+| 2 · Experiment | 15–60 min | A local isolated trial or [Run on Harbor](docs/cloud.md) with a trusted clone, Git and Python 3.11+ |
 | 3 · Submit | 1 hour or more | Independent review and submission preflight, followed by a qualifying PR with permission |
 
 For general requests the agent chooses Level 1 with browser-only access, a

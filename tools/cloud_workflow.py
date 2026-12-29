@@ -98,11 +98,11 @@ def authorize(event, env):
                     and event["comment"].get("author_association") in ("COLLABORATOR", "MEMBER"))
     require(uid == event["repository"]["owner"]["id"] or collaborator or public_pool(event, env) or
             str(uid) in users.split(","),
-            "Ask the maintainer to enable sponsored runs for your GitHub account.")
+            "Ask a maintainer to enable Run on Harbor for your GitHub account.")
     try:
         repo, branch, base, head = parse_request(event["comment"]["body"])
     except ValueError:
-        raise Declined("Use the single line printed by cloud plan.") from None
+        raise Declined("Use the single request line printed by `hack-af harbor plan`.") from None
     require(base == env["GITHUB_SHA"], "Refresh dev and submit a new candidate based on that commit.")
     if public_pool(event, env):
         require(repo.lower() == actor.lower() + "/hack-af", "Use a topic branch on your own public direct fork.")
@@ -171,8 +171,9 @@ def reserve(api, event, env, work):
             and pin["limit"] == 12 and pin["seed"] == 42, "Prepared inputs changed.")
     path = check_limit(api, event, env, head)
     body = (f"<!-- hack-af-slot:v1 {cid} {uid} {head} -->\n"
-            f"Reserved one project-funded quick run for [request {cid}]"
-            f"(https://github.com/{PROJECT}/issues/{env['QUICK_ISSUE']}#issuecomment-{cid}).")
+            f"Run on Harbor · Reserved one project-funded comparison for [request {cid}]"
+            f"(https://github.com/{PROJECT}/issues/{env['QUICK_ISSUE']}#issuecomment-{cid}).\n\n"
+            f"Track it with `hack-af harbor status --request {cid} --wait`.")
     receipt = api.api(path, {"body": body})
     require(receipt["user"]["id"] == BOT_ID and receipt["body"] == body,
             "Could not verify the project reservation.")
@@ -219,7 +220,7 @@ def summary(result, base, head):
 def reply(api, event, env, work):
     cid, _ = request(event, env)
     state = "failed"
-    detail = "No verified quick result. Ask a maintainer to check the run before resubmitting."
+    detail = "No verified result. Ask a maintainer to check the run before resubmitting."
     if (work / "declined").exists():
         state, detail = "declined", (work / "declined").read_text()
     elif (work / "score.json").exists():
@@ -227,7 +228,7 @@ def reply(api, event, env, work):
         detail = summary(json.loads((work / "score.json").read_text()), base, head)
         state = "completed"
     api.api(f"{ISSUES}/{env['QUICK_ISSUE']}/comments", {
-        "body": f"<!-- hack-af-quick:{cid} -->\nHack-AF quick · {state}\n\n{detail}"})
+        "body": f"<!-- hack-af-quick:{cid} -->\nRun on Harbor · {state}\n\n{detail}"})
 
 
 def main(mode):
@@ -257,4 +258,4 @@ if __name__ == "__main__":
     try:
         main(sys.argv[1])
     except Exception:
-        sys.exit("Quick evaluation stopped. Check project access, configuration and the run phase.")
+        sys.exit("Run on Harbor stopped. Check project access, configuration and the run phase.")

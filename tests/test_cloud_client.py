@@ -1,4 +1,4 @@
-"""Offline Git and synthetic GitHub checks for the sponsored quick client."""
+"""Offline Git and synthetic GitHub checks for Run on Harbor."""
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
@@ -28,8 +28,8 @@ def comment(number=500, body=BODY, user=USER):
             "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
 
 
-def result(state="completed"):
-    return comment(600, f"<!-- hack-af-quick:500 -->\nHack-AF quick · {state}\n12 pairs", BOT)
+def result(state="completed", name="Run on Harbor"):
+    return comment(600, f"<!-- hack-af-quick:500 -->\n{name} · {state}\n12 pairs", BOT)
 
 
 def reference(branch, sha):
@@ -83,6 +83,8 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(code, 0, output)
             self.assertIn("https://github.com/zhoubay/hack-af/issues/32", output)
             self.assertIn(f"/hack-af quick alex/hack-af rules/turn {base} {head}", output.splitlines())
+            self.assertIn("hack-af harbor quota", output)
+            self.assertIn("hack-af harbor submit --confirm", output)
             self.assertIn("Harbor credits", output)
             git("remote", "set-url", "upstream", "https://github.com.example/zhoubay/hack-af")
             self.assertEqual(self.run_cli("plan", "--issue", "32")[0], 1)
@@ -162,7 +164,7 @@ class ClientTests(unittest.TestCase):
                 code, output = self.run_cli(*(SUBMIT if upstream else ["submit", "--confirm"]))
             self.assertEqual(code, 0, output)
             self.assertEqual(calls, [(ISSUE + "/comments", {"body": body})])
-            self.assertIn("--request 500", output)
+            self.assertIn("hack-af harbor status --issue 32 --request 500 --wait", output.splitlines())
 
     def test_wrong_owner_fork_issue_or_moving_refs_never_post(self):
         for path, changes in (("user", {"login": "other"}),
@@ -189,10 +191,10 @@ class ClientTests(unittest.TestCase):
         page += [comment()] * (100 - len(page))
         with patch.object(cloud, "GitHub") as github:
             client = github.return_value
-            client.api.side_effect = [comment(), page, [result()]]
+            client.api.side_effect = [comment(), page, [result(name="Hack-AF quick")]]
             code, output = self.run_cli("status", "--request", "500")
             self.assertEqual(code, 0, output)
-            self.assertIn("12 pairs", output)
+            self.assertIn("Run on Harbor · completed\n12 pairs", output)
             self.assertNotIn("forged", output)
             self.assertIn("page=2", client.api.call_args.args[0])
             self.assertIn("since=2025-12-31", client.api.call_args.args[0])
@@ -212,7 +214,7 @@ class ClientTests(unittest.TestCase):
                 client.api.side_effect = [comment(), [], [result(state)]]
                 code, output = self.run_cli(*STATUS, "--wait")
                 self.assertEqual(code, int(state != "completed"), output)
-                self.assertIn(state, output)
+                self.assertIn(f"Run on Harbor · {state}", output)
                 if state == "declined":
                     self.assertIn(f"Keep rules/turn at {HEAD}", output)
             self.assertEqual(sleep.call_count, 3)
@@ -244,11 +246,22 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(gh.call_args.args[0], ["gh", "auth", "token", "--hostname", "github.com"])
             self.assertEqual(connection.call_args.args, ("api.github.com",))
 
-    def test_launchers_offer_cloud_without_docker(self):
+    def test_launchers_offer_harbor_and_keep_cloud_as_an_unlisted_alias(self):
         windows = [sys.executable, "-IB", str(cloud.ROOT / "bin/hack-af.py")]
         native = str(cloud.ROOT / ("bin/hack-af.cmd" if os.name == "nt" else "bin/hack-af"))
-        for cmd in (windows, [native]):
-            result = subprocess.run([*cmd, "cloud", "--help"], env={**os.environ, "PYTHON": sys.executable},
-                                    capture_output=True, timeout=15)
+        env = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT", "TEMP", "TMP") if k in os.environ}
+        env["PYTHON"] = sys.executable
+
+        def help_text(cmd, *args):
+            result = subprocess.run([*cmd, *args, "--help"], env=env, capture_output=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(b"hack-af cloud", result.stdout)
+            return result.stdout
+
+        for cmd in (windows, [native]):
+            top = help_text(cmd)
+            self.assertIn(b"Run on Harbor", top)
+            self.assertNotIn(b"cloud", top)
+            self.assertEqual(help_text(cmd, "cloud"), help_text(cmd, "harbor"))
+            for action in ("quota", "plan", "submit", "status"):
+                with self.subTest(launcher=cmd, action=action):
+                    self.assertIn(f"hack-af harbor {action}".encode(), help_text(cmd, "harbor", action))
