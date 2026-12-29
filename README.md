@@ -99,7 +99,9 @@ bin/hack-af experiments list
 bin/hack-af improve --from-commit "$A" --from-commit "$B" --reference-commit "$C" --prepare-only
 ```
 
-Choose full SHAs or measurement IDs. Keep only A to resume one program. B adds its own changes and C is for reading. If changes conflict, pass B as a reference and reconcile them explicitly in the sandbox. For promotion the trusted evaluator compares the proposed merge against current `dev` on all 1,000 public cases. Both versions must be fully valid and the candidate mean TM-score strictly higher. A new base or head requires a fresh check. Archiving alone opens no PR.
+Choose full SHAs or measurement IDs. Keep only A to resume one program. B adds its own changes and C is for reading. If changes conflict, pass B as a reference and reconcile them explicitly in the sandbox. Archiving alone opens no PR.
+
+You can [open a predictor PR](docs/first-pr.md) with a Quick result. The trusted evaluator compares the proposed merge against current `dev` on all 1,000 public cases. Both versions must be fully valid. A higher unrounded mean TM-score passes the score check, an exact tie needs [owner confirmation](docs/branch-policy.md#confirm-a-tie) and a loss blocks merging. A new base or head requires a fresh comparison and, for another tie, a new confirmation.
 
 **Alternative · Guided task or browser review**
 
@@ -295,7 +297,8 @@ each side once on 1,000 inputs. It reports the first 12, first 100 and all
 1,000 scores, plus the disjoint additions at ranks 13–100 and 101–1,000.
 The three totals overlap. Look for gains that reverse on the added cases.
 The JSON fields `tier` and `breakdown` describe the same views. Mixed directions
-prompt review. An incomplete panel, any invalid output, a tie or a loss blocks promotion.
+prompt review. See **Checks → Public paired evaluation** for the Full decision,
+tested revisions and run link. An incomplete panel or any invalid output blocks merging.
 
 To request a larger run, see the [maintainer steps](CONTRIBUTING.md#request-a-larger-comparison).
 

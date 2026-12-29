@@ -18,11 +18,22 @@ Freeze official milestones from `main`.
 
 ## Promote an experiment
 
-An experiment can be archived with any outcome. For a **predictor change**
-to merge into `dev`, the proposed merge must score strictly above the current
-`dev` on all 1,000 public development cases by mean fixed-residue TM-score.
-Both sides must produce 1,000 valid predictions. The gate uses unrounded
-means. A tie fails. Manual comparisons on any tier are advisory.
+An experiment can be archived with any outcome. You can open a predictor
+PR with a Quick result. In **Checks → Public paired evaluation**, review
+the first 12, first 100 and all 1,000 public development cases from the
+same run. Only the automatic Full result can pass the required score check.
+Both sides must produce **1,000/1,000 valid predictions**.
+
+| Proposed merge vs. current `dev`, by unrounded mean fixed-residue TM-score | Score check |
+| --- | --- |
+| Higher | Passes |
+| Exactly equal | Blocked until the [owner confirms this result](#confirm-a-tie) |
+| Lower | Fails, even if the first 12 or 100 improved |
+
+Manual comparisons and author-reported scores are advisory. Merging stays
+blocked while the check is queued or running, and for failed, missing,
+invalid or stale results. A maintainer must review the PR even after the
+score check passes. No check automatically merges a PR.
 
 The read-only [comparison workflow](../.github/workflows/compare.yml)
 checks the latest `dev`, PR head and test merge before and after evaluation.
@@ -45,6 +56,27 @@ requires the full comparison because the program can read those files.
 An unchanged tree takes the maintenance path. After the isolated tests,
 the trusted job performs static review and skips the full evaluation and
 the old base's unit tests. This lets a maintenance PR repair broken base tests.
+
+### Confirm a tie
+
+1. Review the Full result and the tested `dev`, PR head and merge commits in
+   **Public paired evaluation**. Equal rounded scores alone do not qualify.
+2. To accept this exact tie, the repository owner `@zhoubay` must copy the
+   entire `/confirm-tie` command from the check summary into a **new comment
+   on that PR**. Post it alone from the owner's personal account. Edits,
+   bot comments and other contributors' comments cannot confirm the result.
+3. In that Actions run, select **Re-run failed jobs**. This rechecks the
+   decision against the live revisions without repeating the successful
+   measurement. Check the summary for the confirmer and measured revision.
+
+Re-running the measurement, including **Re-run all jobs**, requires a new
+confirmation if it ties again. If the PR head or `dev` changes, update the PR
+against current `dev` and wait for a new comparison. Neither an old result nor
+its confirmation carries forward. Automatic PR publication and
+[Full score registration](../records/README.md#register-a-full-promotion)
+still require a strict gain.
+
+### Protect the evaluator
 
 Keep workflow and evaluator changes separate from predictor changes. The independent
 [integrity workflow](../.github/workflows/promotion-integrity.yml) uses

@@ -22,9 +22,9 @@ evidence through ablation. Replications and read-only audits retain their
 assigned goals.
 
 Use the [experiment archive](experiment-archive.md) to share reusable commits,
-including ties, negative results and failures with recoverable code. A PR is
-for promoting a candidate that improves the full development score. A reviewer
-still checks the evidence, white-box design and provenance before merging.
+including ties, negative results and failures with recoverable code. Automatic
+PRs require a gain on the full development panel. A reviewer still checks
+the evidence, white-box design and provenance before merging.
 
 Already have a trial UUID? [Import the trial, inspect earlier experiments and find its PR](trials.md).
 
