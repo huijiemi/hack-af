@@ -66,10 +66,12 @@ independent host comparison on the selected development baseline.
 ### Automatic routing on a trusted checkout
 
 `bin/hack-af contribute plan --level auto --budget 30m` recommends a review
-when the budget is at most 15 minutes or the local trial tools are missing.
-A short plan skips dependency checks. A longer one uses local, read-only
-probes before normal experiment checks. An explicit `--online` also reads the
-board. A `static_review` response ends planning and points to the browser
+when the budget is at most 15 minutes or a trusted full clone is unavailable.
+A short plan skips dependency checks. A longer one prefers a local trial.
+Missing runtime tools such as Docker select [cloud quick](cloud.md) on a
+compatible checkout. Use `--online` to estimate sponsor capacity. Keep a
+`cloud_deferred` candidate on a local branch. Neither cloud plan uses
+`contribute start`. A `static_review` response ends planning and points to the browser
 guide. It cannot start an experiment. Follow a named task within the budget,
 even if the card's suggested minutes are longer.
 
@@ -181,7 +183,9 @@ Review prompt changes as instructions that will reach a session.
 只有浏览器时可直接做[网页审查](browser.md#中文)，不需要认领或安装工具。
 网页审查按 `suggested_review` 选题，联网时优先有可用讨论的课题，方便直接评论。
 标准投稿先用 `plan --level auto` 判断实验条件，此时不加 `--auto-pr`。
-无实验条件时可按授权完成静态审查。规划本身不会发布内容。
+本地缺少 Docker 等运行工具时，可信完整克隆可转到[云端快评](cloud.md#中文)。
+加 `--online` 可估算项目名额，返回 `cloud_deferred` 时保留本地候选提交。
+规划本身不会发布内容。云端计划不使用 `contribute start`。
 需要引导时，在规划和启动时都加 `--guided`，按 `suggested_task` 选题。
 明确授权自动提 PR 后，`--guided --auto-pr` 按 `suggested_submission` 选题，跳过只读审查。
 指定题目用 `--task T001` 代替 `--guided`。底层 `improve` 命令使用 `--research-task T001`。

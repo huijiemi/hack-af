@@ -36,6 +36,8 @@ class PlanTests(unittest.TestCase):
 
     @staticmethod
     def git(*args):
+        if args[-1] == "refs/remotes/upstream/dev":
+            return BASE
         if args[-1] == "--is-shallow-repository":
             return "false"
         if args[-1] == "upstream":
@@ -204,19 +206,57 @@ class PlanTests(unittest.TestCase):
             self.assertTrue(plan["assignment"]["paths"])
             self.assertEqual(list(Path(empty).iterdir()), [])
 
-    def test_auto_detects_missing_runtime_or_trusted_remote_before_fetch(self):
-        with patch.object(app.doctor, "trial_gap", return_value="Docker unavailable.") as gap:
+    def test_auto_uses_cloud_without_fetching_publishing_or_launching(self):
+        with patch.object(app.doctor, "trial_gap", return_value="Docker unavailable.") as gap, \
+                patch.object(app.cloud_client, "GitHub", side_effect=AssertionError):
             plan = app.dispatch(cli("plan", "--level", "auto", "--budget", "901s"))
-            self.assertEqual((plan["level"], plan["reason"]), (1, "Docker unavailable."))
+            self.assertEqual((plan["level"], plan["status"], plan["reason"]), (2, "cloud_quick", "Docker unavailable."))
+            self.assertEqual((plan["base_commit"], plan["branch"], plan["sponsor_issue"]), (BASE, "upstream/dev", 32))
+            self.assertFalse(plan["auto_pr"])
+            self.assertIsNone(plan["sponsor_quota"])
+            self.assertEqual(app.launch(plan), plan)
             gap.assert_called_once_with()
-        with patch.object(app.doctor, "trial_gap", return_value=None):
-            self.probe.side_effect = None
-            self.probe.return_value = "https://private@github.com/other/hack-af"
-            plan = app.dispatch(cli("plan", "--level", "auto"))
-            self.assertEqual(plan["level"], 1)
-            self.assertNotIn("private@", str(plan))
-            with self.assertRaisesRegex(ValueError, "trusted remote"):
-                app.dispatch(cli("plan", "--level", "auto", "--branch", "origin/dev"))
+            for task, status in (("T001", "cloud_quick"), ("T003", "static_review")):
+                plan = app.dispatch(cli("plan", "--level", "auto", "--task", task, "--no-fetch"))
+                self.assertEqual((plan["task"], plan["status"]), (task, status))
+            for selection in (("--from-commit", BASE), ("--reference-pr", "8"), ("--reference-commit", BASE)):
+                with self.assertRaisesRegex(ValueError, "Linux experiment"):
+                    app.dispatch(cli("plan", "--level", "auto", *selection))
+            self.probe.side_effect = lambda *a: None if a[-1].startswith("refs/") else self.git(*a)
+            self.assertEqual(app.dispatch(cli("plan", "--level", "auto"))["status"], "static_review")
+        for check in (self.refresh, self.github, self.preflight, self.check):
+            check.assert_not_called()
+
+    def test_auto_defers_on_exhausted_sponsorship_with_no_fallback_post(self):
+        with patch.object(app.doctor, "trial_gap", return_value="Docker unavailable."), \
+                patch.object(app.cloud_client, "GitHub") as auth, patch.object(app.cloud_client, "quota") as quota:
+            quota.return_value = {"available": 0, "reason": "Daily limit."}
+            plan = app.dispatch(cli("plan", "--level", "auto", "--online"))
+            quota.assert_called_once_with(auth.return_value)
+            self.assertEqual((plan["status"], plan["reason"]), ("cloud_deferred", "Daily limit."))
+            self.assertIn("local topic branch", plan["next"])
+            self.assertEqual(app.launch(plan), plan)
+            quota.return_value = {"available": 1}
+            self.assertEqual(app.dispatch(cli("plan", "--level", "auto", "--online"))["status"], "cloud_quick")
+            quota.side_effect = ValueError("private details")
+            plan = app.dispatch(cli("plan", "--level", "auto", "--online"))
+            self.assertEqual(plan["status"], "cloud_deferred")
+            self.assertIsNone(plan["sponsor_quota"]["available"])
+            self.assertNotIn("private details", str(plan))
+        self.refresh.assert_not_called()
+        self.github.assert_not_called()
+
+    def test_auto_detects_missing_trusted_remote_before_fetch(self):
+        self.probe.side_effect = lambda *a: ("false" if a[-1] == "--is-shallow-repository"
+                                             else "https://private@github.com/other/hack-af")
+        for gap in (None, "Docker unavailable."):
+            with patch.object(app.doctor, "trial_gap", return_value=gap):
+                plan = app.dispatch(cli("plan", "--level", "auto"))
+                self.assertEqual(plan["level"], 1)
+                self.assertIn("trusted upstream", plan["reason"])
+                self.assertNotIn("private@", str(plan))
+                with self.assertRaisesRegex(ValueError, "trusted remote"):
+                    app.dispatch(cli("plan", "--level", "auto", "--branch", "origin/dev"))
         self.refresh.assert_not_called()
         self.check.assert_not_called()
         self.github.assert_not_called()

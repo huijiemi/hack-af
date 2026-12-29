@@ -7,6 +7,31 @@ reads the result. Hack-AF pays for one private Harbor job using no model.
 Use a trusted clone, Git and Python 3.11+ on Windows, macOS or Linux. No Docker,
 Harbor account, Linux VM or model API key is required on your machine.
 
+## Check availability before sharing
+
+`bin/hack-af contribute plan --level auto --budget 30m` prefers a working local
+trial setup. With a trusted full clone but no local trial runtime it returns
+`cloud_quick` from cached official dev. Add `--online` for a read-only allowance
+estimate or use `bin/hack-af cloud quota` with GitHub CLI or a host token.
+Neither reserves a slot. The estimate uses the default policy and local reviewed
+records. The workflow checks private overrides and rechecks capacity before launch.
+
+| Access under the default policy | Allowance |
+| --- | --- |
+| Public repository, no reviewed credits | One reservation **ever** per numeric GitHub account ID |
+| Public repository, at least one reviewed credit | 1 + reviewed credits per UTC day, up to 5 |
+| Owner, private collaborators and members, or explicitly listed accounts | 5 per UTC day |
+
+All accounts share **6 reservations per UTC day**. A credit is a research attempt
+(including a browser review) or PR attribution accepted by maintainers and pinned
+on official dev. A posted comment or quick score by itself earns no credit.
+Use [the browser guide](browser.md) to contribute after the introductory run.
+
+For `cloud_deferred` or zero availability, keep the local topic branch and record
+its name, base and candidate SHA. Skip the push and request. Nothing is scheduled.
+Check again after midnight UTC for a daily limit or after a reviewed credit for
+an introductory limit. Refresh dev and preview again before any later request.
+
 ## Try one change
 
 1. Start a topic branch from current official `dev`. Edit the predictor and
@@ -16,7 +41,10 @@ Harbor account, Linux VM or model API key is required on your machine.
 2. Preview the exact request with `bin/hack-af cloud plan`. The offline check
    uses committed HEAD and the locally fetched official dev. In PowerShell
    use `.\bin\hack-af.cmd` in place of `bin/hack-af` for every command.
-3. Push the reviewed branch to the project or a direct fork under your account.
+3. Check capacity and authorization before sharing. Public pool participants must
+   push to their own direct public fork. With an upstream origin, use
+   `--repo LOGIN/hack-af` on both plan and submit. Private collaborators,
+   listed accounts and the owner may also use an authorized project branch.
    The project must be able to read the branch. A private fork may be inaccessible
    to Actions. Use an authorized topic branch in the project in that case.
    Keep private repositories private.
@@ -66,10 +94,10 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
 - [The workflow](../.github/workflows/cloud-quick.yml) accepts new requests
   only in #32 on protected default branch dev in zhoubay/hack-af. By default,
   the owner and GitHub-classified collaborators or members of this private
-  repository can participate. Public visibility disables automatic collaborator
-  access. The optional repository Actions variable `HACK_AF_QUICK_USERS`
-  replaces the collaborator default with comma-separated numeric GitHub user IDs
-  without spaces. The owner retains access.
+  repository can participate. Public visibility enables the introductory and
+  reviewed tiers above. A nonempty Actions variable `HACK_AF_QUICK_USERS`
+  replaces **both** defaults with a strict list of comma-separated numeric GitHub
+  IDs without spaces. The owner retains access. Keep this override for a limited pilot.
 - Set `HACK_AF_QUICK_PAUSED=true` to pause new requests. Close #32 to block
   pending requests at the live check. Check Hub separately before cancelling
   any previously submitted job. On a timeout, look up `hack-af-quick-COMMENT_ID`
@@ -78,9 +106,10 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
   `HARBOR_API_KEY` needs access to the project's private temporary packages,
   hosted jobs and trial downloads in `zhoubay`. Only the launch step receives
   it. Never put this key in a fork, comment, client, candidate or model agent.
-- Each UTC day allows 6 project reservations and 5 per GitHub user. Keep the
-  bot's reservation comments intact. They count even on failure. The workflow
-  serializes reservations and rejects duplicate candidate commits for the day.
+- Keep the bot's reservation comments intact, including old ones. They count
+  even on failure. First-time eligibility scans the entire issue history.
+  Incomplete scans stop the request (100 pages for history, 10 for a day).
+  The workflow serializes reservations and rejects duplicate candidate commits for the day.
   Each accepted request authorizes one trial without retries. Time limits and
   counts limit use but do not guarantee a dollar ceiling. Monitor both the
   [Hub balance](https://hub.harborframework.com/pricing) and Actions minutes.
@@ -90,11 +119,28 @@ the leaderboard, archive, blind evaluation or automatic promotion. No local
 用自己已登录的编程助手写规则，用项目的 Harbor 账号跑实验。你的电脑只需 Git、
 Python 3.11 以上版本和可信的项目副本。无需 Docker、WSL、Harbor 账号或模型 API 密钥。
 
+在完整克隆中运行 `bin/hack-af contribute plan --level auto --budget 30m`。
+本地实验工具齐全时优先本地运行，缺少 Docker 等工具时返回 `cloud_quick`。
+加 `--online` 或单独运行 `bin/hack-af cloud quota` 可只读估算名额，Windows
+请把命令入口换成 `.\bin\hack-af.cmd`。估算使用本地已审核记录和默认规则，
+无法确认私有白名单、暂停开关或排队中的请求。最终以机器人复查为准。
+
+公开仓库默认每个 GitHub 账号可体验一次，按用户 ID 计数，跨天不重置。获得首条审核记录后，
+每日名额为 1 加已审核贡献数，最多 5 次。只计算官方 dev 已核准并固定的研究记录
+（含网页审查）和 PR 署名记录。单独发评论或跑快评不增加额度。私有仓库仍限所有者、
+协作者和成员。设置非空 `HACK_AF_QUICK_USERS` 后，两种仓库均只允许所有者和名单内账号。
+
+若返回 `cloud_deferred` 或名额为零，保留本地分支，记下分支名、基线和候选提交号，
+不要推送或发申请。每日名额在 UTC 零点重置。体验机会用完后可先做[网页审查](browser.md#中文)，
+等审核通过再查额度。恢复时需更新 dev 并重新预览，不会自动排队或重试。
+
 1. 从最新的官方 `dev` 新建工作分支。修改 `submission/`，在 `RULES.md` 说明依据。
    检查全部改动和 Git 署名，确认没有密钥或私人资料后提交。只评已提交的 HEAD。
 2. 在 Windows 运行 `.\bin\hack-af.cmd cloud plan`。在 macOS 或 Linux 上用
    `bin/hack-af cloud plan`。这步只在本地预览。
-3. 确认愿意分享后，把分支推到有权限的项目分支，或项目能读取的本人直接 fork。
+3. 核对名额和分享授权。公开体验及贡献额度只能使用本人直接创建的公开 fork。
+   如果 origin 指向主仓库，预览和提交都加 `--repo 用户名/hack-af`。
+   私库协作者、白名单账号和所有者也可推到有权限的项目分支。
    如果项目读取不到私有 fork，改用获准的主仓库工作分支，保持仓库私有。
 4. 把预览输出中以 `/hack-af quick` 开头的整行贴到 [#32](https://github.com/zhoubay/hack-af/issues/32)。
    也可以登录 GitHub CLI 后运行 `cloud submit --confirm`。二选一，每次只发一条。

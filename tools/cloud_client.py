@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import http.client
 import json
 import os
@@ -17,10 +17,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
+from tools.cloud_quota import BOT_ID, availability
+
 PROJECT = "zhoubay/hack-af"
 ISSUES = f"repos/{PROJECT}/issues"
 SPONSOR_ISSUE = 32
-BOT_ID = 41898282
 REPO = r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/hack-af"
 SHA = r"[0-9a-f]{40}"
 REQUEST = re.compile(rf"/hack-af quick ({REPO}) ([A-Za-z0-9][A-Za-z0-9._/-]{{0,127}}) ({SHA}) ({SHA})")
@@ -80,7 +81,7 @@ def plan(args):
     parse_request(body)
     validate(ROOT, base, head)
     print(f"Target https://github.com/{PROJECT}/issues/{args.issue}")
-    print(f"Sponsored runs use issue #{SPONSOR_ISSUE}. Your account must be enabled for funded runs.")
+    print(f"Sponsored runs use issue #{SPONSOR_ISSUE}. Check cloud quota before sharing your branch.")
     print("Only committed HEAD is evaluated. The remote topic branch must point to it. This command never pushes.")
     print("Use your direct fork or an authorized upstream branch. The project must be able to read it.")
     print("Issue readers will see your GitHub identity, branch, commits and results.")
@@ -122,6 +123,34 @@ class GitHub:
             return json.loads(response.read())
         finally:
             conn.close()
+
+
+def quota(client):
+    """Read the default allowance. Actions variables and pending requests are private."""
+    uid = client.api("user")["id"]
+    project = client.api(f"repos/{PROJECT}")
+    if project["full_name"].lower() != PROJECT or type(project["private"]) is not bool:
+        raise ValueError("Cannot verify the sponsor repository.")
+    public = not project["private"] and uid != project["owner"]["id"]
+    path = f"{ISSUES}/{SPONSOR_ISSUE}"
+    issue = client.api(path)
+    if (issue["url"] != "https://api.github.com/" + path or "pull_request" in issue
+            or issue["state"] != "open" or issue["locked"] is not False):
+        raise ValueError("Sponsor issue unavailable. Keep the candidate commit locally.")
+    estimate = availability(client, path + "/comments", datetime.now(timezone.utc), uid, public=public)
+    return dict(**estimate, advisory=True, issue=SPONSOR_ISSUE,
+                note="Default policy only. Actions rechecks access, allowlist overrides and capacity.")
+
+
+def estimate_quota():
+    """Unknown capacity must never tell a planning agent to go ahead."""
+    try:
+        return quota(GitHub())
+    except (KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError,
+            ValueError, http.client.HTTPException):
+        return dict(available=None, advisory=True, issue=SPONSOR_ISSUE,
+                    reason="Cannot verify sponsor capacity. Check GitHub sign-in, access and issue #32. "
+                           "Keep the candidate commit locally.")
 
 
 def _check_tip(client, repo, branch, sha):
@@ -200,12 +229,15 @@ def status(client, args):
     _check_comment(original, args.issue)
     if original["id"] != args.request or original["updated_at"] != original["created_at"]:
         raise ValueError("Use the original, unedited request comment ID.")
-    parse_request(original["body"])
+    _, branch, _, head = parse_request(original["body"])
     stamp = "%Y-%m-%dT%H:%M:%SZ"
     since = (datetime.strptime(original["created_at"], stamp) - timedelta(seconds=1)).strftime(stamp)
     while True:
         result = _result(client, args.issue, args.request, since)
         if result:
+            if result == "declined":
+                print(f"Keep {branch} at {head}. Check the reason and refresh dev before a later preview. "
+                      "Nothing is queued.")
             return 0 if result == "completed" else 1
         if not args.wait:
             print("No matching result yet. Check the issue and workflow before submitting again.")
@@ -227,6 +259,7 @@ def _number(digits):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="hack-af cloud", description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("quota", help="Read estimated sponsor capacity without reserving a run", allow_abbrev=False)
     for name, description in (("plan", "Check HEAD offline and preview the exact comment"),
                               ("submit", "Check GitHub and post one request with --confirm"),
                               ("status", "Read the Actions reply to a request")):
@@ -246,6 +279,9 @@ def main(argv=None):
                                  help="Share the request and authorize project-funded evaluation")
     args = parser.parse_args(argv)
     try:
+        if args.action == "quota":
+            print(json.dumps(quota(GitHub()), indent=2))
+            return 0
         if args.action == "status":
             return status(GitHub(), args)
         body = plan(args)

@@ -42,7 +42,17 @@ repository's own `dev` branch. See the [branch policy](docs/branch-policy.md).
 
 Use a coding agent with repository access. No global skill installation is required.
 
-**Try a rule without Docker.** In a trusted checkout, ask your signed-in agent:
+**Let your agent choose the setup.** In a trusted checkout, ask your signed-in agent:
+
+> Follow SKILL.md in zhoubay/hack-af. Spend 30 minutes on one change from dev. Prefer an isolated local trial. If local tools are missing, check capacity and privacy, create my direct fork if needed, push the candidate and request one sponsored quick run. If no slots remain, keep the commit locally. Report the result without opening a PR.
+
+Only a browser? [Review a claim](docs/browser.md) and suggest a test. With a
+full clone, `bin/hack-af contribute plan --level auto` selects a route without
+publishing. Use `bin/hack-af cloud quota` for a read-only estimate. In a public
+repository, the default is one introductory run, then a daily allowance for
+reviewed contributions. All participants share six reservations per UTC day.
+
+**Request cloud evaluation directly**
 
 > Start from dev and edit the predictor. Review the diff for private data. Push a topic branch and request one project-funded quick comparison in [#32](https://github.com/zhoubay/hack-af/issues/32). Report the 12 paired scores in aggregate and wait before any further run or PR.
 
@@ -50,7 +60,7 @@ Hack-AF pays for the private Harbor sandbox. You keep your current agent and
 subscription. No Harbor account is needed. See [access, limits and commands](docs/cloud.md).
 
 On Windows, run `.\bin\hack-af.cmd contribute plan --level auto` in PowerShell.
-Native Windows supports Level 1 reviews and `.\bin\hack-af.cmd experiments list`.
+Native Windows supports sponsored quick comparisons, reviews and `.\bin\hack-af.cmd experiments list`.
 See the [Windows guide](docs/windows.md)
 for draft validation, research history and the Linux experiment requirements.
 
@@ -79,8 +89,8 @@ Choose full SHAs or measurement IDs. Keep only A to resume one program. B adds i
 
 The agent chooses one way to submit. A qualifying result goes to `dev` as
 a PR, including a fork and topic push if needed. Otherwise the agent shares
-the findings in a comment on the matching Issue. With
-only a browser or no Docker, [review a claim](docs/browser.md) and post
+the findings in a comment on the matching Issue. Sponsored spending requires
+separate permission. With only a browser, [review a claim](docs/browser.md) and post
 the evidence, stating that no new experiment ran. Your GitHub identity
 will be visible. Claims and merges are separate.
 
@@ -93,11 +103,11 @@ destination. Setup and independent scoring can take additional time.
 | Level | Estimate | Outcome |
 | --- | --- | --- |
 | 1 · Review | 5–15 min | An evidence-backed observation or question with permanent line links |
-| 2 · Experiment | 15–60 min | A local experiment or replication in a full clone with Linux amd64, Python, Docker Compose and Harbor |
+| 2 · Experiment | 15–60 min | A local isolated trial, or a sponsored 12-case comparison with a trusted clone, Git and Python 3.11+ |
 | 3 · Submit | 1 hour or more | Independent review and submission preflight, followed by a qualifying PR with permission |
 
 For general requests the agent chooses Level 1 with browser-only access, a
-budget of 15 minutes or less, or missing trial tools. If you require an
+budget of 15 minutes or less, or no trusted full clone. If you require an
 experiment or only accept a PR, the agent reports any blocker without
 substituting a comment. These levels are independent
 of the 12, 100 and 1,000 case evaluation panels.
@@ -119,10 +129,9 @@ bin/hack-af brief
 bin/hack-af contribute plan --level auto --budget 10m
 ```
 
-Use `--level 1` for a browser review or `--level 2` for experiment checks.
+Use `--level 1` for a browser review or `--level 2` for local trial checks.
 `--level 3` requires `--auto-pr` after the initial capability check.
-The recommended prompt already covers qualifying PRs. Omitting the level keeps
-the original trial checks. Experiment plans fetch the project's `dev` by
+Omitting the level keeps the original trial checks. Local trial plans fetch the project's `dev` by
 default. For a cached preview use `plan --no-fetch`. For offline kit checks use
 `bin/hack-af doctor` with `--branch upstream/dev` in a fork.
 

@@ -20,6 +20,11 @@ for this shell, set `$env:PYTHON` to its full executable path.
 .\bin\hack-af.cmd history --experiments 8
 ```
 
+On a full checkout with cached official dev, the 30-minute plan returns
+`cloud_quick`. Run `.\bin\hack-af.cmd cloud quota` for a read-only estimate.
+If no slots remain, keep the candidate on its local branch. Use `--level 1`
+for the browser review below.
+
 Run `.\bin\hack-af.cmd brief --online` with GitHub read access to see live
 predictor heads. For two already fetched full SHAs in `$A` and `$B`, use
 `.\bin\hack-af.cmd combination-review --left $A --right $B`. This checks
@@ -60,7 +65,9 @@ The Windows launcher never installs a distribution or starts a trial.
 `$env:PYTHON = 'C:\路径\python.exe'`。如使用自己的 fork，自检、历史查询和草稿预览需加
 `--branch upstream/dev`。
 
-原生 Windows 可以直接做一级审查。按照[网页任务卡](browser.md#中文)选择题目，使用同一
+已缓存官方 dev 的完整工作副本默认选择云端快评，可用 `.\bin\hack-af.cmd cloud quota`
+估算名额。额度用完就保留本地候选分支。只想做网页审查可用 `--level 1`。
+按照[网页任务卡](browser.md#中文)选择题目，使用同一
 dev 提交的永久链接。用 UTF-8 保存草稿后，以 `attempts preview T001 --file ".\草稿.md"`
 检查格式、行号和已审核的父记录。请把 T001 换为所选任务。预览只读，不会发表评论。
 需要查看实时任务时，可在已有 GitHub 读取授权的环境中使用 `brief --online`。得到投稿授权

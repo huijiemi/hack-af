@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs
 
-from tools import cloud_client, cloud_hub, cloud_workflow as flow
+from tools import cloud_client, cloud_hub, cloud_quota, cloud_workflow as flow
 
 
 BASE, HEAD = "a" * 40, "b" * 40
@@ -144,7 +144,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(flow.live(self, self.event, self.env), (flow.PROJECT, BRANCH, BASE, HEAD))
         self.assertFalse(self.writes)
 
-    def test_private_collaborator_default_is_revoked_by_allowlist_or_public_visibility(self):
+    def test_public_pool_is_separate_from_private_members_and_explicit_allowlist(self):
         default = dict(self.env, QUICK_USERS="")
         for association in ("COLLABORATOR", "MEMBER"):
             self.event["comment"]["author_association"] = association
@@ -154,13 +154,79 @@ class WorkflowTests(unittest.TestCase):
                 with self.assertRaises(flow.Declined):
                     flow.authorize(self.event, dict(self.env, QUICK_USERS=ids))
             self.event["repository"]["private"] = False
-            with self.assertRaises(flow.Declined):
-                flow.authorize(self.event, default)
+            self.assertTrue(flow.public_pool(self.event, default))
+            self.assertFalse(flow.public_pool(self.event, self.env))
+            for ids in ("11,41", "*", " ", "27,"):
+                with self.assertRaises(flow.Declined):
+                    flow.authorize(self.event, dict(default, QUICK_USERS=ids))
             self.assertEqual(flow.authorize(self.event, self.env)[0], FORK)
         self.event["repository"]["private"] = True
         self.event["comment"]["author_association"] = "CONTRIBUTOR"
         with self.assertRaises(flow.Declined):
             flow.authorize(self.event, default)
+
+    def public(self):
+        self.env["QUICK_USERS"] = ""
+        self.event["repository"]["private"] = False
+        self.rows["repos/" + FORK]["private"] = False
+        self.rows["repos/" + FORK]["parent"]["private"] = False
+        Path(self.env["GITHUB_EVENT_PATH"]).write_text(json.dumps(self.event))
+
+    def test_newcomer_only_uses_own_public_fork_and_cannot_spend_twice(self):
+        self.public()
+        self.assertEqual(flow.live(self, self.event, self.env)[0], FORK)
+        for repo in (flow.PROJECT, "other/hack-af"):
+            body = self.event["comment"]["body"].replace(FORK, repo)
+            with patch.dict(self.event["comment"], body=body), self.assertRaises(flow.Declined):
+                flow.authorize(self.event, self.env)
+        with patch.dict(self.rows["repos/" + FORK], owner={"id": 28}), self.assertRaises(flow.Declined):
+            flow.live(self, self.event, self.env)
+        with patch.dict(self.rows["repos/" + FORK], private=True, parent={"full_name": flow.PROJECT, "private": True}), \
+                self.assertRaises(flow.Declined):
+            flow.live(self, self.event, self.env)
+        self.work.mkdir()
+        (self.work / "pin.json").write_text(json.dumps(PIN))
+        self.ledger = [dict(slot(uid=27), user=USER)] * 100  # A fake page cannot spend a grant.
+        self.phase("reserve")
+        self.assertEqual(len(self.writes), 1)
+        # A failed job still spent the introductory grant. Another day, SHA and comment do not reset it.
+        self.ledger[-1]["created_at"] = "2025-12-31T23:59:59Z"
+        with self.assertRaisesRegex(flow.Declined, "one-time"):
+            flow.check_limit(self, self.event, self.env, "c" * 40)
+
+    def test_reviewed_history_upgrades_public_daily_quota_without_raising_project_cap(self):
+        self.public()
+        own = {"author_id": USER["id"]}
+        with patch.object(cloud_quota.attempts, "reviewed", return_value=[own, {"author_id": 72}]), \
+                patch.object(cloud_quota.pr_credit, "reviewed", return_value=[]) as prs:
+            self.assertEqual(cloud_quota.allowance(27, True), 2)
+            self.ledger = [slot(i, 27, f"{i:040x}") for i in (1, 2)]
+            with self.assertRaisesRegex(flow.Declined, "daily limit"):
+                flow.check_limit(self, self.event, self.env, HEAD)
+            prs.return_value = [own]
+            self.assertEqual(flow.check_limit(self, self.event, self.env, HEAD), COMMENTS)
+            prs.return_value = [own] * 10
+            self.assertEqual(cloud_quota.allowance(27, True), 5)
+            self.ledger += [slot(i, 45, f"{i:040x}") for i in range(3, 7)]
+            with self.assertRaisesRegex(flow.Declined, "daily limit"):
+                flow.check_limit(self, self.event, self.env, HEAD)
+            self.ledger[0]["created_at"] = "2025-12-31T23:59:59Z"
+            self.assertEqual(flow.check_limit(self, self.event, self.env, HEAD), COMMENTS)
+        self.assertFalse(self.writes)
+
+    def test_intro_grant_rechecked_after_preparation_and_fail_closed_on_incomplete_history(self):
+        self.public()
+        with patch.object(flow.publish, "_git", side_effect=[BASE.encode(), b"", HEAD.encode()]), \
+                patch.object(flow.cloud_task, "build", return_value=PIN):
+            self.phase("prepare")
+        self.ledger = [slot(uid=27, head=BASE, created="2025-12-31T23:59:59Z")]
+        self.phase("reserve")
+        self.assertFalse(self.writes)
+        self.assertFalse((self.work / "reserved").exists())
+        self.assertIn("one-time", (self.work / "declined").read_text())
+        self.ledger = [dict(slot(), user=USER)] * 10000
+        with self.assertRaisesRegex(flow.Declined, "Too many"):
+            flow.check_limit(self, self.event, self.env, HEAD)
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux submission audit")
     def test_full_flow_real_local_fetch_and_package_only_hub_and_github_are_simulated(self):
@@ -246,16 +312,16 @@ class WorkflowTests(unittest.TestCase):
         fake = [dict(slot(), user=dict(BOT, **changes)) for changes in
                 (dict(id=27), dict(type="User"), dict(login="other[bot]"))]
         self.ledger = fake + [slot(created="2025-12-31T23:59:59Z")] * 97 + [slot()]
-        now = datetime(2026, 1, 1, 1, tzinfo=timezone.utc)
+        midnight = datetime(2026, 1, 1, tzinfo=timezone.utc)
         api = Mock()
         api.api.side_effect = self.api
-        self.assertEqual(list(flow.reservations(api, COMMENTS, now)), [("105", "44", HEAD)])
+        self.assertEqual(list(cloud_quota.reservations(api, COMMENTS, midnight)), [(True, "105", "44", HEAD)])
         self.assertEqual(api.api.call_count, 2)
         query = parse_qs(api.api.call_args.args[0].split("?", 1)[1])
         self.assertEqual(query["since"], ["2025-12-31T23:59:59+00:00"])
         self.ledger = fake * 334
         with self.assertRaises(flow.Declined):
-            list(flow.reservations(self, COMMENTS, now))
+            list(cloud_quota.reservations(self, COMMENTS, midnight))
 
     def test_reserve_rechecks_revision_and_limits_before_any_write(self):
         self.work.mkdir()
@@ -268,8 +334,8 @@ class WorkflowTests(unittest.TestCase):
         with patch.dict(self.rows, {COMMENT: dict(self.rows[COMMENT], body="edited")}), \
                 self.assertRaises(flow.Declined):
             flow.reserve(self, self.event, self.env, self.work)
-        other = [slot(i, 31, f"{i:040x}") for i in range(1, flow.PROJECT_LIMIT + 1)]
-        own = [slot(i, 27, f"{i:040x}") for i in range(1, flow.PERSON_LIMIT + 1)]
+        other = [slot(i, 31, f"{i:040x}") for i in range(1, cloud_quota.PROJECT_LIMIT + 1)]
+        own = [slot(i, 27, f"{i:040x}") for i in range(1, cloud_quota.PERSON_LIMIT + 1)]
         for rows in ([slot(cid=500, head=BASE)], [slot()], other, own):
             self.ledger = rows
             with self.assertRaises(flow.Declined):
