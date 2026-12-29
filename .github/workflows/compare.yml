@@ -35,12 +35,14 @@ jobs:
 
   compare:
     needs: merge_tests
-    # A skipped required check can allow merging. Report a failed prerequisite
-    # explicitly, while keeping advisory manual runs independent of PR tests.
+    # Keep manual runs independent of PR tests. A completed measurement can
+    # be reused when only the final score check needs maintainer confirmation.
     if: ${{ !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev')) }}
-    # Manual runs on any ref must not satisfy the required PR check.
-    name: ${{ github.event_name == 'pull_request' && 'Public paired evaluation' || format('Manual paired evaluation ({0})', inputs.tier) }}
+    name: ${{ github.event_name == 'pull_request' && 'Measure public predictions' || format('Manual paired evaluation ({0})', inputs.tier) }}
     outputs:
+      mode: ${{ steps.pin.outputs.mode }}
+      stale: ${{ steps.initial.outcome == 'failure' || steps.current.outcome == 'failure' }}
+      measurement: ${{ steps.current.outcome == 'success' && steps.evaluate.outputs.measurement || '' }}
       score: ${{ steps.current.outcome == 'success' && steps.evaluate.outputs.score || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
@@ -76,6 +78,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Pin the exact merge and identify changes to the submitted tree
+        id: pin
         working-directory: trusted
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || steps.manual.outputs.head }}
@@ -98,7 +101,9 @@ jobs:
             fi
           fi
           printf 'HEAD_SHA=%s\nMERGE_SHA=%s\nMODE=%s\n' "$HEAD_SHA" "$MERGE_SHA" "$mode" >> "$GITHUB_ENV"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
       - name: Verify live dev and PR before evaluating
+        id: initial
         working-directory: trusted
         env:
           GH_TOKEN: ${{ github.token }}
@@ -131,21 +136,21 @@ jobs:
         run: |
           python3 -IB tools/history.py --repo ../proposed build \
             --tip "$MERGE_SHA" --out build/proposed-history
-      - name: Enforce full promotion or report a manual comparison
+      - name: Measure the full PR panel or report a manual comparison
         id: evaluate
         working-directory: trusted
         run: |
           set -euo pipefail
           case "$GITHUB_EVENT_NAME/$MODE" in
             pull_request/maintenance) mv build/review build/pr; exit 0 ;;
-            pull_request/promotion) flags=(--promotion --tier full --score-output "$GITHUB_OUTPUT") ;;
+            pull_request/promotion) flags=(--pr-measurement --tier full --score-output "$GITHUB_OUTPUT") ;;
             workflow_dispatch/manual) flags=(--tier "$TIER") ;;
             *) exit 1 ;;
           esac
           make images
           python3 -IB tools/compare.py --repo ../proposed --base "$BASE" \
             --candidate "$MERGE_SHA" --require-head "$HEAD_SHA" "${flags[@]}" --out build/pr
-      - name: Display the paired results
+      - name: Display the paired results and attribution review
         if: ${{ !cancelled() && hashFiles('trusted/build/pr/comparison.md') != '' }}
         run: cat trusted/build/pr/comparison.md >> "$GITHUB_STEP_SUMMARY"
       - name: Save only the public comparison
@@ -160,26 +165,98 @@ jobs:
           if-no-files-found: error
       - name: Confirm the same live base, head and test merge before success
         id: current
-        # A failed gate can still have a complete measurement. Never advertise a stale pair.
+        # Never advertise a stale pair.
         if: ${{ !cancelled() && (success() || steps.evaluate.outputs.score != '') }}
         working-directory: trusted
         env:
           GH_TOKEN: ${{ github.token }}
         run: *verify_live
 
-  score:
-    # The required check keeps its fixed name. No checkout or write token on fork PRs.
+  gate:
+    # A skipped required job can allow merging. Fail explicitly on missing
+    # prerequisites. Manual runs must never report the required check name.
     needs: compare
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.compare.outputs.score != '' }}
-    name: ${{ needs.compare.outputs.score || 'Full development score' }}
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    name: ${{ github.event_name == 'pull_request' && 'Public paired evaluation' || 'Manual comparison summary' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      MERGE_SHA: ${{ github.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      MODE: ${{ needs.compare.outputs.mode }}
+    outputs:
+      score: ${{ steps.current.outcome == 'success' && needs.compare.outputs.score || '' }}
+    steps:
+      - name: Require a complete, current comparison
+        env:
+          RESULT: ${{ needs.compare.result }}
+          STALE: ${{ needs.compare.outputs.stale }}
+          MEASUREMENT: ${{ needs.compare.outputs.measurement }}
+          SCORE: ${{ needs.compare.outputs.score }}
+        run: |
+          if [[ "$STALE" == true ]]; then
+            echo "**Merge blocked.** Stale or unverifiable revisions. Refresh the PR against dev." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          elif [[ "$RESULT" != success ]]; then
+            echo "**Merge blocked.** Comparison $RESULT. Check the merge tests, live revisions and evaluation logs." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          elif [[ "$MODE" == maintenance ]]; then
+            echo "Unchanged submission tree. Static checks passed." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$MODE" != promotion || -z "$MEASUREMENT" || -z "$SCORE" ]]; then
+            echo "**Merge blocked.** Missing Full measurement." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Check out only the trusted base for predictor decisions
+        if: env.MODE == 'promotion'
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ env.BASE }}
+          persist-credentials: false
+      - name: Reject stale comparisons on every attempt
+        id: live
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: *verify_live
+      - name: Check the Full result and any owner confirmation
+        if: env.MODE == 'promotion'
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MEASUREMENT: ${{ needs.compare.outputs.measurement }}
+        run: python3 -IB tools/pr_gate.py > "$RUNNER_TEMP/decision.md"
+      - name: Recheck all revisions after the decision
+        id: current
+        if: ${{ !cancelled() && steps.live.outcome == 'success' && env.MODE == 'promotion' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: *verify_live
+      - name: Display the decision for the current measurement
+        if: ${{ !cancelled() && steps.current.outcome == 'success' }}
+        run: cat "$RUNNER_TEMP/decision.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Flag outdated or unverifiable results
+        if: ${{ failure() && (steps.live.outcome == 'failure' || steps.current.outcome == 'failure') }}
+        run: echo "**Merge blocked.** Stale or unverifiable revisions. Refresh the PR against dev for a new evaluation." >> "$GITHUB_STEP_SUMMARY"
+      - name: Never accept a cancellation or skipped verification
+        if: >-
+          always() && (cancelled() || steps.live.outcome != 'success' ||
+          (env.MODE == 'promotion' && (steps.decide.outcome != 'success' || steps.current.outcome != 'success')))
+        run: exit 1
+
+  score:
+    # No checkout or token permissions. Mirror the final decision, including ties.
+    needs: gate
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.gate.outputs.score != '' }}
+    name: ${{ needs.gate.outputs.score || 'Full development score' }}
     permissions: {}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - name: Show the measured score and mirror the required check
         env:
-          SCORE: ${{ needs.compare.outputs.score }}
-          RESULT: ${{ needs.compare.result }}
+          SCORE: ${{ needs.gate.outputs.score }}
+          RESULT: ${{ needs.gate.result }}
         run: |
           echo "$SCORE" >> "$GITHUB_STEP_SUMMARY"
           test "$RESULT" = success
