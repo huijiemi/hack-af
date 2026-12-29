@@ -40,6 +40,8 @@ jobs:
     if: ${{ !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev')) }}
     # Manual runs on any ref must not satisfy the required PR check.
     name: ${{ github.event_name == 'pull_request' && 'Public paired evaluation' || format('Manual paired evaluation ({0})', inputs.tier) }}
+    outputs:
+      score: ${{ steps.current.outcome == 'success' && steps.evaluate.outputs.score || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
@@ -130,12 +132,13 @@ jobs:
           python3 -IB tools/history.py --repo ../proposed build \
             --tip "$MERGE_SHA" --out build/proposed-history
       - name: Enforce full promotion or report a manual comparison
+        id: evaluate
         working-directory: trusted
         run: |
           set -euo pipefail
           case "$GITHUB_EVENT_NAME/$MODE" in
             pull_request/maintenance) mv build/review build/pr; exit 0 ;;
-            pull_request/promotion) flags=(--promotion --tier full) ;;
+            pull_request/promotion) flags=(--promotion --tier full --score-output "$GITHUB_OUTPUT") ;;
             workflow_dispatch/manual) flags=(--tier "$TIER") ;;
             *) exit 1 ;;
           esac
@@ -156,7 +159,27 @@ jobs:
           retention-days: 30
           if-no-files-found: error
       - name: Confirm the same live base, head and test merge before success
+        id: current
+        # A failed gate can still have a complete measurement. Never advertise a stale pair.
+        if: ${{ !cancelled() && (success() || steps.evaluate.outputs.score != '') }}
         working-directory: trusted
         env:
           GH_TOKEN: ${{ github.token }}
         run: *verify_live
+
+  score:
+    # The required check keeps its fixed name. No checkout or write token on fork PRs.
+    needs: compare
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.compare.outputs.score != '' }}
+    name: ${{ needs.compare.outputs.score || 'Full development score' }}
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Show the measured score and mirror the required check
+        env:
+          SCORE: ${{ needs.compare.outputs.score }}
+          RESULT: ${{ needs.compare.result }}
+        run: |
+          echo "$SCORE" >> "$GITHUB_STEP_SUMMARY"
+          test "$RESULT" = success
