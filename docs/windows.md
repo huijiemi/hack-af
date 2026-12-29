@@ -2,6 +2,10 @@
 
 [中文](#中文)
 
+For a project-funded experiment on a committed predictor, preview with
+`.\bin\hack-af.cmd cloud plan --issue 32` and follow [the cloud guide](cloud.md).
+This runs on native Windows without Docker or a Harbor account.
+
 Use a full trusted clone, Git for Windows and Python 3.11+ with SQLite
 deserialize. In PowerShell, run the commands from the repository root.
 The launcher uses the executable in `PYTHON`, the Python launcher, a local
@@ -71,4 +75,7 @@ dev 提交的永久链接。用 UTF-8 保存草稿后，以 `attempts preview T0
 可选的 Codex 额度检查需要已登录的原生
 `codex.exe`。宿主额度文件、规则和提交审计、本地实验、会话管理及自动 PR 需要
 [Linux amd64 环境](improve.zh-CN.md)，可以在已配置的 WSL2 中使用独立的完整克隆。
-如果明确要求实验而当前只有 Windows，命令会停止并说明原因。
+如果明确要求本地隔离实验而当前只有 Windows，命令会停止并说明原因。
+要在原生 Windows 申请项目代付的云端实验，先在候选提交上运行
+`.\bin\hack-af.cmd cloud plan --issue 32`，再按[云端指南](cloud.md#中文)发送请求。
+这个入口无需 WSL、Docker 或 Harbor 账号。

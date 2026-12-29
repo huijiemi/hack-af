@@ -22,6 +22,27 @@ out of research records and GitHub. Without a quota request, skip these steps.
 Use the current agent. No global installation or additional model is needed.
 First determine the requested work and time limit, before any local command.
 
+## Sponsored cloud quick check
+
+For an explicit cloud check use [the sponsored workflow](docs/cloud.md) and
+[issue #32](https://github.com/zhoubay/hack-af/issues/32). This path also works on
+native Windows. Keep the signed-in agent on the contributor's machine. Edit code
+without running untrusted predictors or tests there. Use a current trusted clone,
+review the changes and Git metadata, and run `bin/hack-af cloud plan --issue 32`
+on the candidate commit. With authorization to share the branch and request
+project spending, push that topic branch and use `cloud submit --issue 32 --confirm`
+once, or post the preview line once via a connected GitHub account. Record the
+comment ID, then use `cloud status --issue 32 --request ID --wait` or read the
+matching Actions reply on GitHub. A timeout does not cancel the job.
+
+Report the signed score change, valid counts, wins, ties and losses. Respect
+any limit on iterations. Request each additional authorized run on a new
+commit. A quick result is advisory. If the user also authorized a PR, open
+it against dev and let GitHub Actions independently check all 1,000 cases.
+Do not require a local trial or claim a full gain based on the quick result.
+For a private request, stop at the local preview. Never upload subscription
+credentials. The local participation levels below apply to other workflows.
+
 ## Choose the outcome before starting
 
 Default to an open experiment with a private result. An explicit request to archive

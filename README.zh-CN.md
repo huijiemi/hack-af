@@ -30,8 +30,14 @@ make history                     # Linux 完整克隆，打开 build/history/his
 
 在有仓库访问权限的 Codex 等编程助手中发送一句即可。可从空目录开始，也可使用已有的可信完整克隆。无需全局安装技能。
 
+**免装 Docker，先试一次规则**。可以直接对已登录的 Agent 说：
+
+> 从最新 dev 出发改进预测器。检查改动和提交信息，确认没有私有数据后推送到工作分支，在 [#32](https://github.com/zhoubay/hack-af/issues/32) 申请一次项目付费的快速评测。告诉我 12 条样本的分数变化和胜平负，先不重复运行，也不开 PR。
+
+编写代码用你自己的 Agent 和订阅。项目承担 Harbor 云端实验费用，你无需注册 Harbor。申请会向仓库读者显示分支、提交和结果。详见[操作步骤和名额](docs/cloud.md#中文)。
+
 **Windows 用户** 可以直接在 PowerShell 运行 `.\bin\hack-af.cmd contribute plan --level auto`。
-原生 Windows 支持选题、用 `.\bin\hack-af.cmd experiments list` 查询归档、取回历史提交和校验中文审查草稿，完整实验仍需 Linux amd64。
+原生 Windows 支持云端快速评测、选题、用 `.\bin\hack-af.cmd experiments list` 查询归档、取回历史提交和校验中文审查草稿。本地隔离实验仍需 Linux amd64。
 见 [Windows 快速开始](docs/windows.md#中文)。
 
 **推荐 · 一句话开始研究**

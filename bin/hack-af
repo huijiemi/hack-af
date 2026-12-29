@@ -2,6 +2,10 @@
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 case "${1:-}" in
+    cloud)
+        shift
+        exec "${PYTHON:-python3}" -IB -X utf8 "$root/tools/cloud_client.py" "$@"
+        ;;
     combination-review)
         shift
         exec "${PYTHON:-python3}" -IB "$root/tools/combination_review.py" "$@"
@@ -42,7 +46,8 @@ case "${1:-}" in
         exec "${PYTHON:-python3}" -IB "$root/tools/publish_preflight.py" "$@"
         ;;
     ''|-h|--help)
-        echo 'usage: hack-af {experiments,brief,claim,contribute,attempts,replay,doctor,improve,import-trial,find-trial,history,preflight,combination-review} ...'
+        echo 'usage: hack-af {cloud,experiments,brief,claim,contribute,attempts,replay,doctor,improve,import-trial,find-trial,history,preflight,combination-review} ...'
+        echo '  cloud       Plan, request or check a sponsored 12-case comparison without local Docker'
         echo '  experiments  List, fetch or archive consented candidate commits and measurements'
         echo '  improve --from-commit SHA [--from-commit SHA] [--reference-commit SHA]'
         echo '  improve --reference-pr NUMBER[@SHA] --prepare-only    Pin read-only sources'
