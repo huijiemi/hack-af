@@ -15,6 +15,13 @@ from tools import compare
 
 
 class PromotionTests(unittest.TestCase):
+    def test_score_output_is_exclusive_to_pr_promotions(self):
+        with TemporaryDirectory() as temp:
+            output = Path(temp) / "step-output"
+            with self.assertRaisesRegex(ValueError, "Full PR promotion"):
+                compare.run(SimpleNamespace(promotion=False, score_output=output))
+            self.assertFalse(output.exists())
+
     def test_requires_fresh_full_measurements_of_merge(self):
         with TemporaryDirectory() as temp, patch.object(compare, "prepare") as prepare:
             args = dict(limit=1000, require_head="b" * 40, promotion=True, check_only=False, out=Path(temp) / "out")
@@ -52,14 +59,23 @@ class PromotionTests(unittest.TestCase):
                     (0.5, 0.6, "base", False), (0.4, 0.6, None, True), (0.5, 0.500000001, None, True)]):
                 with self.subTest(prefix=prefix, tail=tail, failed=failed_side):
                     out = Path(temp) / str(i)
+                    output = Path(temp) / f"step-{i}"
+                    output.write_text("existing=value\n")
                     args = SimpleNamespace(repo=Path(temp), base="a"*40, candidate="c"*40, promotion=True,
                                            require_head="b"*40, runner_image=images[0], scorer_image=images[1],
-                                           check_only=False, limit=1000, out=out)
+                                           check_only=False, limit=1000, out=out, score_output=output)
                     self.assertEqual(compare.run(args), int(not allowed))
                     data = json.loads((out / "comparison.json").read_text())
                     self.assertIs(data["promotion_passed"], allowed)
                     self.assertIs(data["review_required"], not allowed)
                     self.assertNotIn("advisory", (out / "comparison.md").read_text())
+                    existing, label = output.read_text(encoding="utf-8").splitlines()
+                    self.assertEqual(existing, "existing=value")
+                    base, candidate = (data["scores"][k]["reward"] for k in compare.SIDES)
+                    change = "+9e-10" if tail == 0.500000001 else f"{candidate - base:+.7f}"
+                    self.assertEqual(label, f"score=Full 1000 · TM {base:.7f} → {candidate:.7f} ({change})"
+                                     f" · valid {1000 - (failed_side == 'base')} → "
+                                     f"{1000 - (failed_side == 'candidate')} · dev aaaaaaa")
 
 
 class IntegrityTests(unittest.TestCase):
