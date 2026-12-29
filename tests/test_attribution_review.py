@@ -24,6 +24,13 @@ REWRITE = PREFIX + "    best = max(score, 0)\n    return best, size\n"
 
 
 class AdvisoryReview(unittest.TestCase):
+    def test_removed_helix_tuple_gives_specific_review_cue(self):
+        path = "submission/predict.py"
+        before = {path: b"    ('H', h-0.02-0.25*np.maximum(e,0), 6, 25, 1.8, 15),\n"}
+        text = review._evidence(before, "a" * 40, "b" * 40, [(path, "removed", 1)], [(path, "secondary")])
+        self.assertIn("helix length cap of 25 and penalty beyond 15 residues", text)
+        self.assertIn("predict.py#L1", text)
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)

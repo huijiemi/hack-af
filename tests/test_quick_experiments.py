@@ -1,13 +1,17 @@
 """Quick evidence round trip against local Git objects and a synthetic read-only App."""
+from contextlib import redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
+from io import StringIO
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 import test_cloud_task
-from tools import cloud_queue, cloud_workflow, quick_experiments as quick
+from tools import cloud_queue, cloud_workflow, quick_batch, quick_experiments as quick
 
 
 USER = dict(type="User", id=73, login="author")
@@ -30,12 +34,17 @@ class QuickEvidenceTests(unittest.TestCase):
         t.setUp()
         cls.addClassCleanup(t.doCleanups)
         cls.repo = t.repo
+        cls.legacy = t.base
+        cls.old_head = t.commit(t.base, {"submission/predict.py": b"raise RuntimeError('old trial')\n"})
         cls.base = t.commit(t.base, {"tools/quick_experiments.py": b"never load candidate tools"})
         cls.head = t.commit(cls.base, {"submission/predict.py": b"raise RuntimeError('never execute this')\n"})
 
     def setUp(self):
         self.archive = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.enterContext(patch.object(quick, "ARCHIVE", self.archive))
+        self.enterContext(patch.object(quick, "REVIEWED", {}))
+        self.source = self.archive / "pins.py"
+        self.enterContext(patch.object(quick, "__file__", str(self.source)))
         self.run = dict(id=RUN, repository=dict(full_name=quick.PROJECT), head_branch="dev",
                         head_sha=self.base, run_attempt=1, event="workflow_dispatch",
                         path=".github/workflows/cloud-quick.yml", status="completed", conclusion="success",
@@ -79,7 +88,8 @@ class QuickEvidenceTests(unittest.TestCase):
             self.assertFalse(record["public_credit"])
             self.assertIsNone(record["snapshot"])
             self.assertIsNone(record["hypothesis"])
-            self.assertEqual(record["author_id"], 73)
+            for key in ("author_id", "contributor", "repo"):
+                self.assertIsNone(record[key])
             self.assertEqual((record["result"], record["run"]), (502, RUN))
             self.assertEqual(record["cases"][0]["candidate_score"], .5)
             self.assertEqual(len(record["cases"]), 12)
@@ -172,3 +182,106 @@ class QuickEvidenceTests(unittest.TestCase):
             result["scores"][0][1] = value
             with self.assertRaises(ValueError):
                 quick.marker(self.repo, RUN, "a" * 64, self.base, self.head, result)
+
+    def capture(self, rows=None):
+        item = SimpleNamespace(run=RUN, cid=500, uid=73, digest=cloud_queue.fingerprint(self.rows[0]))
+        with TemporaryDirectory() as tmp:
+            suffix = quick.capture(self.repo, Path(tmp), item, rows or self.rows, self.base, self.head)
+            raw = Path(tmp, "quick-evidence.json").read_bytes()
+        self.assertEqual(suffix, f"\n{quick.INDEX}{sha256(raw).hexdigest()} -->")
+        self.rows[2]["body"] += suffix
+        return json.loads(raw)
+
+    def export(self, *, artifact=None):
+        return dict(dev=self.base, runs=[self.run], ledger=self.rows,
+                    artifacts={"Q500": artifact} if artifact is not None else {})
+
+    def test_offline_discovery_and_clean_opt_in_after_fork_deletion(self):
+        artifact = self.capture()
+        self.assertIsNone(artifact["snapshot"])
+        self.assertIsNone(artifact["hypothesis"])
+        self.assertTrue(artifact["fingerprints"])
+        self.assertNotIn("never execute", json.dumps(artifact))
+        data = self.export(artifact=artifact)
+        self.source.write_text("# Keep me\nREVIEWED = {}\nVALUE = 12\n")
+        self.rows.append(comment(510, "<!-- hack-af-quick:509 -->\nHack-AF quick · completed\n\nfake"))
+        self.rows.append(comment(511, "<!-- hack-af-quick:508 -->\nHack-AF quick · completed\n\nfake", USER))
+        export = self.archive / "raw export.json"
+        export.write_text(json.dumps(data), encoding="utf-8-sig")
+        with redirect_stdout(StringIO()) as stream:
+            quick_batch.main(["--input", str(export), "--repo", str(self.repo), "--discover"])
+        listing = json.loads(stream.getvalue())
+        entry, = listing["pending"]
+        self.assertEqual(entry["id"], "Q500")
+        self.assertEqual(entry["run"], RUN)
+        self.assertEqual(listing["skipped"], {"Q509": "invalid_evidence"})
+        with patch.object(quick, "_material", side_effect=AssertionError):
+            first = quick_batch.batch(self.repo, data, write=True, pin=True)
+            self.assertEqual(list(first["pins"]), ["Q500"])
+            quick.REVIEWED.update(first["pins"])
+            self.assertIsNone(quick.get("Q500")["contributor"])
+            self.assertEqual(quick_batch.batch(self.repo, data)["pins"], {})
+            self.rows.append(comment(512, "/hack-af consent Q500 public-credit", USER))
+            upgrade, = quick_batch.batch(self.repo, data, discover=True)["pending"]
+            self.assertEqual(upgrade["previous_pin"], first["pins"]["Q500"])
+            second = quick_batch.batch(self.repo, self.export(), write=True, pin=True)
+            self.assertNotEqual(first["pins"], second["pins"])
+            quick.REVIEWED.update(second["pins"])
+            self.assertEqual(quick.get("Q500")["contributor"], USER["login"])
+            self.rows.append(comment(513, "/hack-af consent Q500 none", USER))
+            blocked = quick_batch.batch(self.repo, data, write=True, pin=True)
+            self.assertEqual(blocked["skipped"]["Q500"], "review_existing_record")
+            self.assertIn(second["pins"]["Q500"], self.source.read_text())
+            self.assertIn("VALUE = 12", self.source.read_text())
+
+    def test_snapshot_requires_authorized_unchanged_artifact_and_successful_run(self):
+        self.fixture(" archive-code")
+        artifact = self.capture()
+        self.assertIn("never execute", artifact["snapshot"])
+        data = self.export(artifact=artifact)
+        no_run = quick_batch.batch(self.repo, dict(data, runs=[]))
+        self.assertEqual(no_run["skipped"], {"Q500": "missing_run"})
+        for tampered in (dict(artifact, snapshot="different"), dict(artifact, extra="unapproved")):
+            denied = quick_batch.batch(self.repo, self.export(artifact=tampered), write=True)
+            self.assertEqual(denied["skipped"], {"Q500": "invalid_artifact_or_run"})
+        with patch.dict(self.run, conclusion="failure"):
+            self.assertEqual(quick_batch.batch(self.repo, data, write=True)["pins"], {})
+        self.assertEqual(list(self.archive.iterdir()), [])
+        self.rows.append(comment(503, "/hack-af consent Q500 none", USER))
+        with patch.object(quick, "_material", side_effect=AssertionError):
+            quick_batch.batch(self.repo, data, write=True)
+        raw = (self.archive / "Q500.json").read_text()
+        self.assertNotIn("never execute", raw)
+        self.assertIsNone(json.loads(raw)["snapshot"])
+
+    def test_worker_will_not_preserve_revoked_mismatched_or_sensitive_material(self):
+        self.fixture(" archive-code")
+        with patch.object(quick.improve_review, "patch_bytes", return_value=b'secret = "unacceptable"'):
+            with self.assertRaisesRegex(ValueError, "unsafe"):
+                self.capture()
+        with self.assertRaisesRegex(ValueError, "Stale"):
+            self.capture([dict(self.rows[0], user=dict(USER, id=88))])
+        self.rows.append(comment(501, "/hack-af consent Q500 none", USER))
+        self.assertIsNone(self.capture()["snapshot"])
+
+    def test_batch_backfill_with_historical_objects_only_keeps_no_author_or_code(self):
+        old = comment(490, f"/hack-af quick author/hack-af branch {self.legacy} {self.old_head}", USER)
+        detail = cloud_workflow.summary(RESULT, self.legacy, self.old_head)[1]
+        receipt = comment(491, self.prefix.replace("500", "490") + detail)
+        auth = dict(dev=self.base, ledger=[old, receipt])
+        result = quick_batch.batch(self.repo, auth, write=True)
+        self.assertEqual(list(result["pins"]), ["Q490"])
+        quick.REVIEWED.update(result["pins"])
+        record = quick.get("Q490")
+        self.assertTrue(record["fingerprints"])
+        for key in ("contributor", "repo", "author_id", "cases", "run", "snapshot", "hypothesis"):
+            self.assertIsNone(record[key])
+        with self.assertRaises(ValueError):
+            quick_batch.batch(self.repo, auth, pin=True)
+
+    def test_pin_update_preserves_integers_and_rejects_conflicts(self):
+        self.source.write_text("REVIEWED = {}\n")
+        quick_batch.write_pins(self.source, {}, {2: "a" * 64})
+        self.assertIn("2: ", self.source.read_text())
+        with self.assertRaises(ValueError):
+            quick_batch.write_pins(self.source, {2: "a" * 64}, {2: "b" * 64})

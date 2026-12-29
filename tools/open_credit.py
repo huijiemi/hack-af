@@ -37,10 +37,12 @@ def _quick(ref, *, client=None, ledger=None, repo=None):
     from tools import quick_experiments
     record = quick_experiments.get(ref["quick"])
     require(record["public_credit"] is True, "Missing permission for public Quick attribution")
-    if client is not None:
+    if client is not None or ledger is not None:
         from tools import improve_review
         quick_experiments.recheck_consent(client, record, ledger=ledger)
-        if record["snapshot"] is None:
+        # Manual reviews inspect the original code. The post-merge importer
+        # verifies an owner's prior decision bound to this exact patch.
+        if client is not None and record["snapshot"] is None:
             patch = improve_review.patch_bytes(repo, record["base_commit"], record["candidate_commit"])
             require(sha256(patch).hexdigest() == record["patch_sha256"], "Verify the original Quick code")
     fields = ("author_id", "contributor", "base_commit", "candidate_commit", "patch_sha256", "created_at")
@@ -95,8 +97,30 @@ def _identity(repo, client, ref, line, *, ledger=None, submitted=None):
                 base_commit=base, candidate_commit=candidate, patch_sha256=digest)
 
 
+def _check_review(row):
+    """Retain the owner's comment IDs and the exact reviewed integration for audit."""
+    review = row["review"]
+    require(isinstance(review, dict) and set(review) == {"owner_id", "base", "tree", "comments"}
+            and number(review["owner_id"]) != row["target"]["author_id"]
+            and all(improve_contract._oid(review[k]) for k in ("base", "tree")),
+            "Invalid PR review provenance")
+    comments = review["comments"]
+    sources = _adopted(row["sources"])
+    require(sources and sources == row["sources"] and isinstance(comments, dict)
+            and set(comments) == {s["source"]["ref"]["quick"] for s in sources},
+            "Expected a decision for each adopted Quick source")
+    ids = set()
+    for item in comments.values():
+        require(isinstance(item, dict) and set(item) == {"id", "binding"}
+                and isinstance(item["binding"], str) and re.fullmatch("[a-f0-9]{64}", item["binding"]),
+                "Invalid decision binding")
+        ids.add(number(item["id"]))
+    require(len(ids) == len(sources) and max(ids) == row["id"], "Invalid decision IDs")
+
+
 def _validate(row, *, resolved):
-    require(isinstance(row, dict) and set(row) == {"id", "target", "roles", "reason", "sources"},
+    fields = {"id", "target", "roles", "reason", "sources"}
+    require(isinstance(row, dict) and (set(row) == fields or resolved and set(row) == fields | {"review"}),
             "Supply decision id, target, roles, reason and sources")
     number(row["id"])
     attempts._line(row["reason"])
@@ -141,6 +165,8 @@ def _validate(row, *, resolved):
     if any("quick" in ref and s["kind"] in ADOPTION for ref, s in zip(refs, sources)):
         require("merge" in target and "implementation" in roles,
                 "Confirm adoption on the final PR merge and describe its implementation")
+    if "review" in row:
+        _check_review(row)
 
 
 def _distinct(sources):
@@ -211,6 +237,7 @@ def attributions(history):
             continue
         promotion = promotions[merge]
         if (promotion["prs"] != [ref["pr"]] or ref["base"] not in versions
+                or "review" in row and row["review"]["base"] != promotion["base_commit"]
                 or versions[merge]["parents"] != [promotion["base_commit"], ref["head"]]):
             continue
         methods = [dict(quick=s["source"]["ref"]["quick"], contributor=s["source"]["contributor"],

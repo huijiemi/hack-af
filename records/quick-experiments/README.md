@@ -3,17 +3,18 @@
 The ID is `Q` plus the original [#32](https://github.com/zhoubay/hack-af/issues/32)
 request comment ID. The bot adds machine-readable evidence to its existing
 completion reply after verifying all 12 pairs. This includes the Actions run,
-request, patch and development archive fingerprints, and ordered numeric score pairs. The marker is
-visible in the comment source. It contains no code, commit prose, Harbor IDs
+request and patch fingerprints, development archive digest and ordered numeric
+score pairs. The marker is visible in the comment source. It contains no code, commit prose, Harbor IDs
 or trial logs. A timestamp establishes submission order within this project.
 It cannot establish authorship or adoption.
 
 ## Choose permissions
 
-The project can retain request metadata (including GitHub account, submission
-time and commits), official results, per-case scores and hashes of code changes
-for source review. These fingerprints let reviewers identify possible overlaps
-even when the full patch is unavailable.
+The project retains request and receipt IDs, submission time, commits, official
+results, per-case scores and hashes of code changes for source review. Without
+public credit permission, the registered record omits the login, repository name
+and numeric user ID. The original issue links can still identify a submitter.
+Reviewers can search for overlaps even when the full patch is unavailable.
 Two optional permissions are off by default. Use either or both with
 `bin/hack-af harbor plan` and repeat the same options with `harbor submit`.
 
@@ -31,7 +32,46 @@ choices. Use `none` to decline both. This comment requests no evaluation.
 For an already published record, also request a correction with its ID.
 Changing a choice cannot remove existing copies from Git history.
 
-## Maintainer import
+## Batch registration by the repository App
+
+After a verified Quick comparison, the worker captures a bounded
+`quick-evidence.json` artifact while the candidate is still available.
+The file includes the change fingerprints and exact evaluation configuration.
+Only an explicit code grant permits a patch and commit subject in this file.
+The bot binds the canonical file digest to its reply. Actions retains each
+`quick-evidence-Q<request ID>` artifact for 30 days. If capture fails, the
+verified score can still be posted. Check the run and original objects before
+backfilling. An incomplete comparison cannot earn a registration.
+
+The dedicated App host retrieves every page of #32 and the current trusted
+`dev` tip. It runs the offline importer in a clean topic checkout based on that
+tip. The discovery pass reports missing records, their required objects and
+permission upgrades. The host retrieves the indicated runs and artifacts or
+fetches missing Git objects without executing candidate code.
+
+```sh
+python3 -IB tools/quick_batch.py --input /private/ledger.json --discover
+python3 -IB tools/quick_batch.py --input /private/verified.json --write --pin
+```
+
+The inputs contain the exact dev SHA in `dev`, all GitHub issue comment objects
+in `ledger`, the relevant workflow run objects in `runs` and parsed artifact
+JSON keyed by Q ID in `artifacts`. Discovery only needs the first two fields.
+For a separate local object store, add `--repo <path>`. Never accept these
+inputs from a contributor. The tool checks consistency and trusts the App for
+authentic API responses. Keep exports off the branch. No credentials belong
+in an export.
+
+The importer checks the unedited request, latest consent, official completion,
+dispatch, workflow identity and successful run, paired scores, development
+archive and artifact digest. Each completed ID is processed once. The host
+must inspect the reported `skipped` entries. An unavailable historical fork
+does not block other imports. `--write --pin` proposes files and digest updates
+for an owner-reviewed registration PR. It never pushes or merges. A later
+opt-in can add permissions to an uncredited entry without rewriting evidence.
+Conflicts, withdrawals and changes to credited records need separate review.
+
+## Manual backfill and corrections
 
 Use trusted tools on a full checkout containing the current upstream dev
 history and the exact candidate Git objects. Fetch the identified commits

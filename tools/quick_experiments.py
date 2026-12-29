@@ -18,13 +18,17 @@ from tools import (attempts, cloud_client, cloud_queue, cloud_quota, cloud_task,
 from tools.attempts import number, require
 
 ARCHIVE = ROOT / "records/quick-experiments"
-# Pin reviewed files in trusted dev. Importers never modify this list.
-REVIEWED = {}
+# The batch importer can propose pins on a topic branch. Only trust them after owner review.
+REVIEWED = {
+    'Q8184537485': '7e9af34ce7041b82343b52f97edef6125672cd0bc450b8a08f122528d20fcb1d',
+    'Q8184754718': 'f544a716d0959310e247f85b0ec621052d3c26b3db32cb5d55029f552213ebdb',
+}
 PROJECT = cloud_client.PROJECT
 LIMIT = 16 << 20
 SIZE = tiers.SIZES["quick"]
 MAX_FINGERPRINTS = 8192
 MARK = "<!-- hack-af-quick-evidence:v1 "
+INDEX = "<!-- hack-af-quick-index:v1 "
 _git = improve_review._git
 
 
@@ -143,7 +147,7 @@ def recheck_consent(client, record, *, ledger=None):
     return True
 
 
-def _result(ledger, request, base, head, digest, client, legacy):
+def _result(ledger, request, base, head, legacy):
     cid = request["id"]
     replies = []
     for row in ledger:
@@ -159,11 +163,15 @@ def _result(ledger, request, base, head, digest, client, legacy):
     require(len(replies) == 1 and _check_comment(replies[0][0]) > cid, "Expected one official Quick completion")
     receipt, detail = replies[0]
     summary, sep, extra = detail.partition("\n" + MARK)
-    run = cases = dataset = None
+    run = cases = dataset = patch_digest = artifact_digest = None
     if sep:
+        extra, index, raw_pin = extra.partition("\n" + INDEX)
+        if index:
+            require(re.fullmatch(r"[a-f0-9]{64} -->", raw_pin), "Malformed Quick artifact pin")
+            artifact_digest = raw_pin[:64]
         match = re.fullmatch(r"([1-9]\d{0,18}) ([a-f0-9]{64}) ([a-f0-9]{64}) ([a-f0-9]{64}) (.+) -->", extra)
-        require(match and match[2] == cloud_queue.fingerprint(request) and match[3] == digest,
-                "Quick evidence differs from request or patch")
+        require(match and match[2] == cloud_queue.fingerprint(request), "Quick evidence differs from request")
+        patch_digest = match[3]
         run = int(match[1])
         dataset, cases, stats = _scores(paired._json(match[5]))
         require(match[4] == dataset["archive_sha256"] and cloud_workflow.summary(stats, base, head) == ("completed", summary),
@@ -184,10 +192,9 @@ def _result(ledger, request, base, head, digest, client, legacy):
             run = int(dispatch[1])
         else:
             require(run is None, "Missing Quick dispatch")
-    if run:
-        _check_run(client, run, base, receipt)
-    return dict(result=receipt["id"], result_sha256=cloud_queue.fingerprint(receipt),
-                run=run, cases=cases, dataset=dataset, seed=42, tier="quick")
+    evidence = dict(result=receipt["id"], result_sha256=cloud_queue.fingerprint(receipt),
+                    run=run, cases=cases, dataset=dataset, seed=42, tier="quick")
+    return receipt, evidence, patch_digest, artifact_digest
 
 
 def _line(repo, client):
@@ -195,40 +202,119 @@ def _line(repo, client):
     return set(_git(repo, "rev-list", "--first-parent", tip).decode().split())
 
 
-def prepare(repo, client, qid, *, ledger=None, line=None, hypothesis=None):
-    """Resolve evidence afresh from the trusted issue ledger, workflow and local Git objects."""
-    from tools import attribution_review
+def identify(repo, qid, ledger, line):
+    """Validate the issue and base before looking up the workflow run or fetching any objects."""
     require(valid_id(qid), "Expected Q followed by the original request comment ID")
     cid = int(qid[1:])
-    if ledger is None:
-        ledger = list(cloud_quota.comments(client, cloud_queue.PATH))
     request, = [r for r in ledger if r["id"] == cid]
     author = request["user"]
-    require(_check_comment(request) == cid and author["type"] == "User", "Expected a Quick request by a user")
+    require(_check_comment(request) == cid and author["type"] == "User" and number(author["id"])
+            and paired._matches(improve_publish._LOGIN, author["login"]), "Expected a Quick request by a user")
     source, _, base, head, tier = cloud_client.parse_request(request["body"])
     require(tier == "quick" and source.lower() in (PROJECT, author["login"].lower() + "/hack-af")
-            and base in (_line(repo, client) if line is None else line), "Wrong account, tier or development baseline")
+            and base in line, "Wrong account, tier or development baseline")
+    legacy = not _git(repo, "ls-tree", base, "--", "tools/quick_experiments.py")
+    receipt, evidence, digest, artifact = _result(ledger, request, base, head, legacy)
+    consent, credit, archive = _consent(qid, request, ledger)
+    fields = dict(id=qid, repo=source if credit else None, author_id=author["id"] if credit else None,
+                  contributor=author["login"] if credit else None, created_at=request["created_at"],
+                  base_commit=base, candidate_commit=head, request_sha256=cloud_queue.fingerprint(request),
+                  consent=consent, public_credit=credit, archive_code=archive, **evidence)
+    return fields, source, receipt, digest, artifact
+
+
+def _material(repo, base, head, archive):
+    """Build an index from bounded Git objects. The patch itself requires separate permission."""
+    from tools import attribution_review
     cloud_task.validate(repo, base, head)
     patch = improve_review.patch_bytes(repo, base, head)
     digest = sha256(patch).hexdigest()
-    legacy = not _git(repo, "ls-tree", base, "--", "tools/quick_experiments.py")
-    evidence_fields = _result(ledger, request, base, head, digest, client, legacy)
-    consent, credit, archive = _consent(qid, request, ledger)
-    origin = "maintainer" if hypothesis else None
-    if archive and hypothesis is None and int(_git(repo, "cat-file", "-s", head)) <= 65536:
+    hypothesis = None
+    if archive and int(_git(repo, "cat-file", "-s", head)) <= 65536:
         try:
             subject = _git(repo, "show", "--no-patch", "--format=%s", head).decode().strip()
             attempts._line(subject)
-            hypothesis, origin = subject, "commit_subject"
+            hypothesis = subject
         except ValueError:
             pass  # Omit unsafe or unusable commit prose.
-    row = dict(id=qid, repo=source, author_id=author["id"], contributor=author["login"],
-               created_at=request["created_at"], base_commit=base, candidate_commit=head, patch_sha256=digest,
-               request_sha256=cloud_queue.fingerprint(request), fingerprints=attribution_review.fingerprints(repo, base, head),
-               consent=consent, public_credit=credit, archive_code=archive, snapshot=patch.decode() if archive else None,
-               hypothesis=hypothesis, hypothesis_source=origin, **evidence_fields)
+    if archive:
+        _check_patch(patch, digest)
+    return dict(patch_sha256=digest, fingerprints=attribution_review.fingerprints(repo, base, head),
+                snapshot=patch.decode() if archive else None, hypothesis=hypothesis,
+                hypothesis_source="commit_subject" if hypothesis else None)
+
+
+def _check_patch(patch, digest):
+    from tools import replay
+    require(0 < len(patch) <= replay.MAX_PATCH and sha256(patch).hexdigest() == digest
+            and b"\0" not in patch and b"\nGIT binary patch\n" not in patch and not replay.SENSITIVE.search(patch),
+            "Do not archive an unsafe or mismatched Quick patch")
+
+
+def capture(repo, work, item, ledger, base, head):
+    """Produce exactly one optional Actions artifact while the worker still has the candidate."""
+    from tools import evidence
+    request, = [r for r in ledger if r["id"] == item.cid]
+    user = request["user"]
+    require(_check_comment(request) == item.cid and user["type"] == "User" and number(user["id"]) == item.uid
+            and cloud_queue.fingerprint(request) == item.digest
+            and cloud_client.parse_request(request["body"])[2:] == (base, head, "quick"), "Stale Quick request")
+    qid = f"Q{item.cid}"
+    consent, credit, archive = _consent(qid, request, ledger)
+    artifact = dict(id=qid, run=number(item.run), base_commit=base, candidate_commit=head,
+                    request_sha256=item.digest, created_at=request["created_at"],
+                    consent=consent, public_credit=credit, archive_code=archive,
+                    tier="quick", seed=42, limit=SIZE, archive_sha256=evidence.compare.install_dev.ARCHIVE,
+                    **_material(repo, base, head, archive))
+    raw = attempts.encode(artifact)
+    require(len(raw) <= LIMIT, "Oversized Quick evidence artifact")
+    with (work / "quick-evidence.json").open("xb") as stream:
+        stream.write(raw)
+    return f"\n{INDEX}{sha256(raw).hexdigest()} -->"
+
+
+def resolve(repo, client, identified, *, artifact=None, previous=None, hypothesis=None):
+    """Use only a workflow-bound artifact, a pinned immutable prior source, or the exact Git pair."""
+    fields, _, receipt, digest, expected = identified
+    qid, base, head = fields["id"], fields["base_commit"], fields["candidate_commit"]
+    if fields["run"]:
+        _check_run(client, fields["run"], base, receipt)
+    keys = ("patch_sha256", "snapshot", "fingerprints", "hypothesis", "hypothesis_source")
+    if artifact is not None:
+        bound = ("id", "run", "base_commit", "candidate_commit", "request_sha256", "created_at", "tier", "seed")
+        extra = ("consent", "public_credit", "archive_code", "limit", "archive_sha256")
+        raw = attempts.encode(artifact)
+        require(expected and len(raw) <= LIMIT and sha256(raw).hexdigest() == expected
+                and isinstance(artifact, dict) and set(artifact) == set(bound + keys + extra)
+                and all(artifact[k] == fields[k] for k in bound)
+                and artifact["limit"] == SIZE and artifact["archive_sha256"] == fields["dataset"]["archive_sha256"]
+                and number(artifact["consent"]) <= fields["consent"]
+                and artifact["archive_code"] is (artifact["snapshot"] is not None)
+                and (artifact["consent"] != fields["consent"]
+                     or all(artifact[k] is fields[k] for k in ("archive_code", "public_credit"))),
+                "Unexpected Quick artifact")
+    saved = artifact if artifact is not None else previous
+    if saved is None or (fields["archive_code"] and saved["snapshot"] is None):
+        material = _material(repo, base, head, fields["archive_code"])
+    else:
+        material = {k: saved[k] for k in keys}
+        if not fields["archive_code"]:
+            material.update(snapshot=None, hypothesis=None, hypothesis_source=None)
+    require(digest is None or digest == material["patch_sha256"], "Quick receipt and patch differ")
+    if hypothesis is not None:
+        material.update(hypothesis=hypothesis, hypothesis_source="maintainer")
+    row = dict(fields, **material)
     _validate(row, qid)
     return row
+
+
+def prepare(repo, client, qid, *, ledger=None, line=None, hypothesis=None):
+    """Resolve evidence afresh from the trusted issue ledger, workflow and local Git objects."""
+    if ledger is None:
+        ledger = list(cloud_quota.comments(client, cloud_queue.PATH))
+    if line is None:
+        line = _line(repo, client)
+    return resolve(repo, client, identify(repo, qid, ledger, line), hypothesis=hypothesis)
 
 
 def _validate(row, qid):
@@ -240,17 +326,21 @@ def _validate(row, qid):
             "Unexpected Quick fields")
     require(valid_id(qid) and row["id"] == qid and row["tier"] == "quick"
             and type(row["seed"]) is int and row["seed"] == 42
-            and paired._matches(cloud_client.REPO, row["repo"])
-            and paired._matches(improve_publish._LOGIN, row["contributor"])
-            and row["repo"].lower() in (PROJECT, row["contributor"].lower() + "/hack-af")
             and all(paired._matches(cloud_client.SHA, row[k]) for k in ("base_commit", "candidate_commit"))
             and len({"0" * 40, row["base_commit"], row["candidate_commit"]}) == 3
             and all(paired._matches(paired._DIGEST, row[k]) for k in ("patch_sha256", "request_sha256", "result_sha256"))
-            and number(row["author_id"]) and number(row["result"]) > int(qid[1:])
+            and number(row["result"]) > int(qid[1:])
             and number(row["consent"]) >= int(qid[1:]) and type(row["public_credit"]) is bool
             and isinstance(row["created_at"], str)
             and type(row["archive_code"]) is bool and row["archive_code"] == (row["snapshot"] is not None),
             "Invalid Quick record")
+    if row["public_credit"]:
+        require(number(row["author_id"]) and paired._matches(cloud_client.REPO, row["repo"])
+                and paired._matches(improve_publish._LOGIN, row["contributor"])
+                and row["repo"].lower() in (PROJECT, row["contributor"].lower() + "/hack-af"),
+                "Verify public Quick contributor")
+    else:
+        require(all(row[k] is None for k in ("author_id", "contributor", "repo")), "Remove unapproved attribution")
     datetime.strptime(row["created_at"], "%Y-%m-%dT%H:%M:%SZ")
     fingerprints = row["fingerprints"]
     require(type(fingerprints) is list and len(fingerprints) <= MAX_FINGERPRINTS
@@ -275,12 +365,8 @@ def _validate(row, qid):
     else:
         require(row["hypothesis_source"] is None, "Missing hypothesis")
     if row["archive_code"]:
-        from tools import replay
         require(isinstance(row["snapshot"], str), "Expected a text patch")
-        patch = row["snapshot"].encode()
-        require(0 < len(patch) <= replay.MAX_PATCH and sha256(patch).hexdigest() == row["patch_sha256"]
-                and b"\0" not in patch and b"\nGIT binary patch\n" not in patch and not replay.SENSITIVE.search(patch),
-                "Do not archive an unsafe or mismatched Quick patch")
+        _check_patch(row["snapshot"].encode(), row["patch_sha256"])
 
 
 def get(qid):

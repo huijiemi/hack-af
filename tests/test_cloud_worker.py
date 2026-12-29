@@ -99,10 +99,19 @@ class WorkerTests(unittest.TestCase):
         self.submit.return_value = result
         self.phase("prepare")
         self.phase("evaluate")
-        with patch.object(quick_experiments.improve_review, "patch_bytes", return_value=b"sensitive"):
+        with patch.object(quick_experiments.improve_review, "patch_bytes", return_value=b"sensitive"), \
+                patch.object(quick_experiments, "capture", return_value="\n<!-- evidence -->"):
             self.phase("reply")
+        self.assertIn("quick_evidence=true", self.output.read_text())
         body = self.queue.status.call_args.args[2]
         self.assertIn(quick_experiments.MARK + f"{RUN} {self.item.digest} ", body)
+        self.queue.tickets[CID] = self.item
+        self.output.write_text("")
+        with patch.object(quick_experiments.improve_review, "patch_bytes", return_value=b"sensitive"), \
+                patch.object(quick_experiments, "capture", side_effect=ValueError):
+            self.phase("reply")
+        self.assertIn(quick_experiments.MARK, self.queue.status.call_args.args[2])
+        self.assertEqual(self.output.read_text(), "")
         self.queue.tickets[CID] = self.item
         with patch.object(quick_experiments.improve_review, "patch_bytes", side_effect=ValueError):
             self.phase("reply")

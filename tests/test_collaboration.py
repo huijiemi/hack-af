@@ -76,6 +76,7 @@ class AttributionTests(unittest.TestCase):
         self.directory = Path(tmp.name).resolve()
         self.enterContext(patch.object(open_credit, "ARCHIVE", self.directory))
         self.enterContext(patch.object(open_credit, "REVIEWED", {}))
+        self.enterContext(patch("tools.quick_experiments.reviewed", return_value=[]))
         self.enterContext(patch("tools.improve_review._git", return_value=BASE.encode()))
         self.enterContext(patch("tools.improve_review.patch_bytes", return_value=b"patch"))
         self.prs = {1: pr(1, A, 1), 2: pr(2, B, 2), 3: pr(3, C, 1)}

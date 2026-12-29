@@ -73,18 +73,54 @@ def _cases(base, row, scores):
 
 def _evidence(before, base, candidate, common, functions):
     links = []
-    for path, kind, n in sorted(common)[:4]:
+    # A rewrite of the segment decoder can retain a rule while sharing no added lines.
+    # Look for the removed H tuple (local score, min, max, start penalty, typical length).
+    predictor = "submission/predict.py"
+    old = before[predictor].splitlines()
+    edits = sorted(common)
+    highlighted = None
+    for path, kind, n in edits:
+        if path == predictor and kind == "removed" and (path, "secondary") in functions:
+            helix = re.fullmatch(rb"""\(['"]H['"],\s*h.{1,120},\s*\d{1,3},\s*(\d{1,3}),"""
+                                 rb"""\s*[\d.]{1,9},\s*(\d{1,3})\),?""", old[n-1].strip())
+            if helix:
+                highlighted = (path, kind, n)
+                links.append(f"[Check whether both edits remove the helix length cap of {int(helix[1])} "
+                             f"and penalty beyond {int(helix[2])} residues]({URL}/blob/{base}/{path}#L{n})")
+                break
+    for path, kind, n in edits[:4]:
+        if (path, kind, n) == highlighted:
+            continue
         oid = base if kind == "removed" else candidate
         links.append(f"[{kind} `{path}:{n}`]({URL}/blob/{oid}/{path}#L{n})")
     names = sorted({name for _, name in functions if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]{0,79}", name)})
     if names:
         links.append("functions changed by both " + ", ".join(f"`{name}()`" for name in names[:8]))
     rules = json.loads(before.get("rules/catalog.json", b'{"rules":[]}'))["rules"]
-    ids = [r["id"] for r in rules if re.fullmatch(r"R[0-9]{3,6}", r["id"])
-           and any(name in r["code"].get(path.removeprefix("submission/"), []) for path, name in functions)]
-    if ids:
-        links.append("baseline rules " + ", ".join(ids[:8]))
+    labels = []
+    for rule in rules:
+        if (re.fullmatch(r"R[0-9]{3,6}", rule["id"]) and any(
+                name in rule["code"].get(path.removeprefix("submission/"), []) for path, name in functions)):
+            title = rule.get("name", "")
+            labels.append(rule["id"] + (" " + title if re.fullmatch(r"[A-Za-z0-9 ,_-]{1,80}", title) else ""))
+    if labels:
+        links.append("inspect baseline rules " + ", ".join(labels[:8]))
     return ", ".join(links)
+
+
+def matches(repo, base, candidate, records, scores=None):
+    """Scan every source even if the PR omits it. Let callers distinguish errors from no hits."""
+    before, changes, functions = _changes(repo, base, candidate)
+    hits = {}
+    for row in records:
+        source = set(row["fingerprints"])
+        common = [changes[k] for k in changes.keys() & source]
+        if not common:
+            continue  # Function names and scores alone never create a hint.
+        shared = [functions[k] for k in functions.keys() & source]
+        detail = _evidence(before, base, candidate, common, shared)
+        hits[row["id"]] = f"[receipt]({THREAD}{row['result']}) · {detail}." + _cases(base, row, scores)
+    return hits
 
 
 def _scan(repo, base, candidate, scores):
@@ -92,26 +128,13 @@ def _scan(repo, base, candidate, scores):
              "These are shared Python edits relative to each version's own base. "
              "Inspect the final code and confirm adoption and consent separately. "
              "Neither overlap nor score agreement grants credit.", ""]
-    total = hits = 0
-    for row in quick_experiments.reviewed():
-        if total == 0:
-            before, changes, functions = _changes(repo, base, candidate)
-        total += 1
-        source = set(row["fingerprints"])
-        common = [changes[k] for k in changes.keys() & source]
-        if not common:
-            continue  # Function names and scores alone never create a hint.
-        hits += 1
-        if hits > 25:
-            continue  # Bound the Actions summary even when many requests repeat a change.
-        shared = [functions[k] for k in functions.keys() & source]
-        detail = _evidence(before, base, candidate, common, shared)
-        qid = row["id"]
-        lines.append(f"- [{qid}]({THREAD}{qid[1:]}) ([receipt]({THREAD}{row['result']})) · {detail}."
-                     + _cases(base, row, scores))
-    if not total:
+    rows = [dict(r, snapshot=None) for r in quick_experiments.reviewed()]
+    if not rows:
         return ""
-    lines.append(f"\n**Requests checked** {total} · **Possible overlaps** {hits} (up to 25 shown). "
+    hits = matches(repo, base, candidate, rows, scores)
+    for qid, detail in list(hits.items())[:25]:
+        lines.append(f"- [{qid}]({THREAD}{qid[1:]}) · {detail}")
+    lines.append(f"\n**Requests checked** {len(rows)} · **Possible overlaps** {len(hits)} (up to 25 shown). "
                  "The bounded index can miss rewrites. Check citations manually.\n")
     return "\n".join(lines)
 

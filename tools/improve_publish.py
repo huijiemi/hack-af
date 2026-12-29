@@ -46,9 +46,14 @@ class GitHub:
         if not self._token:
             raise PublishError("Set GH_TOKEN or GITHUB_TOKEN on the publishing host.")
 
-    def api(self, path, data=None, *, missing=False):
+    def api(self, path, data=None, *, missing=False, method=None):
         # Use one fixed HTTPS endpoint. Never follow redirects or print server responses.
-        method = "GET" if data is None else "POST"
+        if method is None:
+            method = "GET" if data is None else "POST"
+        elif not (method == "PATCH" and not missing and isinstance(data, dict)
+                  and data.keys() == {"body"} and isinstance(data["body"], str) and data["body"]
+                  and re.fullmatch(r"repos/zhoubay/hack-af/issues/comments/[1-9][0-9]*", path)):
+            raise PublishError("Only a Hack-AF discussion comment body can be updated.")
         connection = http.client.HTTPSConnection("api.github.com", timeout=30)
         try:
             connection.request(method, "/" + path, None if data is None else json.dumps(data),

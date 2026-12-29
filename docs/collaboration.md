@@ -181,32 +181,47 @@ reviewed evidence and verify author identities and consent.
 
 ## Quick attribution
 
-In a predictor PR, link the original [#32](https://github.com/zhoubay/hack-af/issues/32)
-request or give its ID, such as `Q8184537485`. Describe which behavior you
-kept and how your implementation differs. Say “Independent work” when
-applicable. Reading, comparing or matching a score confers no method credit.
+In a predictor PR, write one standalone line per [#32](https://github.com/zhoubay/hack-af/issues/32)
+source in the description. For example, `Attribution: Q8184537485 Reimplemented the uncapped decoder.`
+Use `Attribution: independent` when you used no Quick source. Cite any other
+references separately. A matching score confers no method credit.
 
 The Full comparison summary checks the proposed merge against [reviewed Quick
 experiments](../records/quick-experiments/README.md) even without a citation.
 Each side is compared to its own base. Shared additions or deletions in Python
 can flag a rewrite. Function names, rule IDs and case agreement add context.
 The bounded index can miss moved code or rewrites, and unrelated edits can
-overlap. During this pilot the search only suggests reviews. To repeat it
+overlap. To repeat the scan
 locally with trusted tools and the exact Git objects, run
 `python3 -IB tools/attribution_review.py --base BASE_SHA --candidate MERGE_SHA`.
 
-1. A maintainer checks the original request, submitter, baseline, candidate,
-   official completion and consent. [Import or backfill the Quick record](../records/quick-experiments/README.md#maintainer-import).
-   The original author needs no PR, experiment tag or additional report.
-2. Ask about possible omissions. Check both diffs and the final integrated
-   behavior. Record independent findings and rejected matches with a reason
-   in the review. A changed PR needs fresh review. Verify the source account's
-   public attribution permission separately from permission to keep code.
-3. After integration, use [the maintainer decision process](#review-credit)
-   with the following fields. Replace the placeholders with full commit IDs.
-   Use the original unique merge base for `base`, the final PR tip for `head`
-   and the actual two-parent integration on dev for `merge`. The PR number
-   and descriptions here are illustrative.
+The dedicated App [imports completed requests](../records/quick-experiments/README.md)
+in batches. The original author needs no PR, experiment tag or additional report.
+The **Contribution attribution** check uses trusted dev code to inspect the test
+merge as Git objects. A complete declaration with no unresolved sources passes.
+For a match or citation, check the linked lines and explain any omission.
+The repository owner, distinct from the submitter, must post a fresh PR comment
+using the exact ID and 64-digit digest from the bot. For example,
+
+```text
+/hack-af attribution Q8184537485 DIGEST rewrites Removed the length cap and penalty for long helices.
+Implementation: Implemented a linear decoder and regression tests.
+```
+
+Use `uses`, `rewrites` or `improves` for adoption, with the same implementation
+description on each adopted source. The author must explicitly cite it.
+For `independent` or `unrelated`, give a reason on the first line and omit the
+second. Post a new decision to supersede one. Changes to the declaration,
+base, head, merge tree or source evidence invalidate earlier approval.
+Only confirmed sources with current public credit permission can appear on
+the board. A later opt-in can unlock an otherwise complete review.
+
+After integration the App checks the owner comments against the actual merge
+parents and tree and proposes the decision in a registration PR. See
+[deployment and acceptance](attribution.md). For a manual correction or
+backfill, use [the maintainer decision process](#review-credit). Replace the
+illustrative PR number and placeholders with the original unique merge base,
+final PR tip and actual two-parent integration on dev.
 
 ```json
 {
@@ -239,8 +254,9 @@ Do not rerun evaluation or edit historical score receipts.
 
 ## 中文
 
-引用 [#32 快评](https://github.com/zhoubay/hack-af/issues/32)时，写明原申请链接或
-`Q` 加申请评论号，并说明保留、改写或改进了什么。独立完成时请注明。即使漏填，
+引用 [#32 快评](https://github.com/zhoubay/hack-af/issues/32)时，在 PR 正文中为每个来源单独写一行，
+例如 `Attribution: Q8184537485 重新实现取消螺旋长度限制的规则。`。没有采用快评来源时写
+`Attribution: independent`。机器人会在 PR 中列出疑似来源和审核命令。即使漏填，
 Full 评测摘要也会检索已审核的快评记录。相同分数、同一函数或相近改动都只供复核。
 维护者核对原作者、请求、基线、候选提交、官方回执和公开署名授权，检查最终合入代码，
 按[示例](#quick-attribution)记录采用关系。快评作者无需另开 PR 或重复归档。
