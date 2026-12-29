@@ -11,8 +11,10 @@ span many files or replace the algorithm. Each measurement has its own ID.
 Only share after reviewing the full commit, its Git metadata and the proposed
 record. Permission to share an Issue summary is separate.
 
-For a [project-funded quick comparison](docs/cloud.md), push the candidate
-to a readable topic branch and request feedback in #32 before opening a PR.
+For a [project-funded comparison](docs/cloud.md), check availability in #32
+and run `bin/hack-af cloud quota` before sharing the candidate. Quick and full
+each use one slot from the same allowance. With authorization and capacity,
+push to a readable topic branch and request feedback in #32.
 This optional path uses GitHub Actions for the full independent PR check.
 
 Use an authorized branch or fork. The [milestone guide](docs/milestones.md)

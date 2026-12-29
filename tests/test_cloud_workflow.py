@@ -106,6 +106,62 @@ class WorkflowTests(unittest.TestCase):
                 os.environ.pop(name, None)
             flow.main(mode)
 
+    def policy_event(self, *, owner=True):
+        if owner:
+            self.event["repository"]["owner"]["id"] = USER["id"]
+        self.event["comment"]["body"] = "/hack-af quick policy"
+        self.rows[COMMENT] = deepcopy(self.event["comment"])
+        self.ledger.append(self.rows[COMMENT])
+        Path(self.env["GITHUB_EVENT_PATH"]).write_text(json.dumps(self.event))
+
+    def test_owner_refresh_publishes_only_sanitized_limits_without_ready_or_trial(self):
+        self.policy_event()
+        self.env["QUICK_USERS"] = "1234567,9876543;user=20;project=1000;intro=5"
+        with patch.object(flow.publish, "_git", side_effect=AssertionError), \
+                patch.object(flow.cloud_task, "build", side_effect=AssertionError), \
+                patch.object(flow, "check_limit", side_effect=AssertionError), \
+                patch.object(cloud_hub, "run", side_effect=AssertionError):
+            self.phase("prepare")
+            self.assertFalse(self.writes)
+            for mode in ("reserve", "launch"):
+                with self.assertRaises(ValueError):
+                    self.phase(mode)
+            self.phase("reply")
+            self.phase("reply")  # A second invocation cannot publish a duplicate policy.
+        self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
+        reply, = self.writes
+        self.assertEqual(reply["body"], flow.cloud_policy.render(500, DATE, flow.sponsor_settings(self.env)))
+        for private in ("1234567", "9876543", "fixture-gh", "hack-af-slot"):
+            self.assertNotIn(private, reply["body"])
+        policy = flow.cloud_policy.read(self, THREAD, USER["id"], datetime.fromisoformat(DATE))
+        self.assertEqual((policy["status"], policy["access"], policy["user_limit"],
+                          policy["project_limit"], policy["intro_limit"]), ("open", "restricted", 20, 1000, 5))
+
+    def test_allowlisted_non_owner_cannot_refresh(self):
+        self.policy_event(owner=False)
+        self.phase("prepare")
+        self.phase("reply")
+        self.assertFalse(self.writes)
+        self.assertFalse(self.work.exists())
+        self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
+
+    def test_policy_reply_requires_successful_prepare_and_rechecks_owner_request(self):
+        self.policy_event()
+        self.phase("reply")  # The workflow can reach this step even if make kit failed.
+        with patch.dict(self.env, QUICK_USERS="invalid"), self.assertRaises(flow.Declined):
+            self.phase("prepare")
+        self.phase("reply")
+        self.phase("prepare")
+        for path, changes in ((THREAD, dict(locked=True)), (COMMENT, dict(user=dict(USER, id=41))),
+                              (COMMENT, dict(body="edited")), (COMMENT, dict(updated_at="2026-01-01T00:00:01Z")),
+                              (f"repos/{flow.PROJECT}/git/ref/heads/dev", tip("dev", HEAD))):
+            with self.subTest(path=path), patch.dict(self.rows[path], **changes), self.assertRaises(flow.Declined):
+                self.phase("reply")
+        with patch.dict(self.env, QUICK_USERS="default;intro=0"), self.assertRaises(flow.Declined):
+            self.phase("reply")
+        self.assertFalse(self.writes)
+        self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
+
     def test_only_trusted_created_events_and_explicit_accounts(self):
         self.assertEqual(flow.authorize(self.event, self.env), (FORK, BRANCH, BASE, HEAD, "quick"))
         for key, other in (("GITHUB_REF_PROTECTED", "false"), ("GITHUB_REPOSITORY", FORK),
@@ -544,7 +600,6 @@ class WorkflowTests(unittest.TestCase):
     def test_direct_full_has_one_reservation_and_one_advisory_report(self):
         self.populate(BASE, HEAD, tier="full")
         self.public()  # The first introductory reservation can be full.
-        self.env["HACK_AF_FULL_DAILY_LIMIT"] = "1"
         with patch.object(flow.publish, "_git", side_effect=[BASE.encode(), b"", HEAD.encode()]), \
                 patch.object(flow.cloud_task, "build", return_value=FULL_PIN) as build, \
                 patch.object(cloud_hub, "run", return_value=FULL_SCORE) as run:
@@ -567,9 +622,9 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(value, out.getvalue())
         self.assertNotIn("internal-only", out.getvalue())
 
-    def test_same_day_upgrade_spends_shared_and_full_budgets(self):
+    def test_quick_then_full_spends_two_shared_slots_on_the_same_day(self):
         self.populate(BASE, HEAD, tier="full")
-        self.env.update(QUICK_USERS="27;user=2;project=3", HACK_AF_FULL_DAILY_LIMIT="1")
+        self.env["QUICK_USERS"] = "27;user=2;project=3"
         self.work.mkdir()
         (self.work / "pin.json").write_text(json.dumps(FULL_PIN))
         self.ledger = [slot(uid=27), slot(uid=27, tier="full", created="2025-12-31T23:59:59Z"),
@@ -580,40 +635,34 @@ class WorkflowTests(unittest.TestCase):
             for tier in ("quick", "full"):
                 with self.assertRaisesRegex(flow.Declined, "already"):
                     flow.check_limit(self, self.event, self.env, HEAD, tier)
-            with self.assertRaisesRegex(flow.Declined, "user daily"):
-                flow.check_limit(self, self.event, self.env, BASE)
-            with self.assertRaisesRegex(flow.Declined, "project daily"):
-                flow.check_limit(self, self.event, dict(self.env, QUICK_USERS="27;user=0;project=2"), BASE)
-            self.env["QUICK_USERS"] = "27"
-            self.assertEqual(flow.check_limit(self, self.event, self.env, BASE), COMMENTS)
-            with self.assertRaisesRegex(flow.Declined, "full daily"):
-                flow.check_limit(self, self.event, self.env, BASE, "full")
+                with self.assertRaisesRegex(flow.Declined, "user daily"):
+                    flow.check_limit(self, self.event, self.env, BASE, tier)
+                with self.assertRaisesRegex(flow.Declined, "project daily"):
+                    flow.check_limit(self, self.event, dict(self.env, QUICK_USERS="27;user=0;project=2"), BASE, tier)
+                unlimited = dict(self.env, QUICK_USERS="27")
+                self.assertEqual(flow.check_limit(self, self.event, unlimited, BASE, tier), COMMENTS)
         # The comment ID cannot be reused across tiers or candidates.
         with self.assertRaisesRegex(flow.Declined, "already"):
             flow.check_limit(self, self.event, self.env, BASE)
 
-    def test_full_budget_defaults_closed_and_is_rechecked_before_reserving(self):
+    def test_full_rechecks_shared_project_limit_after_quick_takes_last_slot(self):
         self.populate(BASE, HEAD, tier="full")
-        for setting in ("", "0", "01", "-1", "unlimited", "1\n"):
-            with patch.object(flow.publish, "_git") as git, self.assertRaises(flow.Declined):
-                flow.prepare(self, self.event, dict(self.env, HACK_AF_FULL_DAILY_LIMIT=setting), self.work)
-            git.assert_not_called()
-        self.env["HACK_AF_FULL_DAILY_LIMIT"] = "1"
+        self.env["QUICK_USERS"] = "27,41;user=0;project=1"
         with patch.object(flow.publish, "_git", side_effect=[BASE.encode(), b"", HEAD.encode()]), \
                 patch.object(flow.cloud_task, "build", return_value=FULL_PIN):
             self.phase("prepare")
-        self.ledger = [slot(uid=41, head=BASE, tier="full")]
+        self.assertTrue((self.work / "pin.json").exists())
+        self.ledger = [slot(uid=41, head=BASE, tier="quick")]
         self.phase("reserve")
         self.assertFalse(self.writes)
         self.assertFalse((self.work / "reserved").exists())
         self.phase("reply")
         self.assertIn("Hack-AF full · declined", self.writes[0]["body"])
-        self.assertIn("full daily", self.writes[0]["body"])
+        self.assertIn("project daily", self.writes[0]["body"])
 
     def test_upgrade_never_bypasses_intro_or_shared_limits(self):
         self.populate(BASE, HEAD, tier="full")
         self.public()
-        self.env["HACK_AF_FULL_DAILY_LIMIT"] = "2"
         self.ledger = [slot(uid=27)]
         for settings, reason in (("", "one-time"), ("default;user=1;project=2;intro=2", "user daily"),
                                  ("default;user=2;project=1;intro=2", "project daily")):
@@ -625,7 +674,6 @@ class WorkflowTests(unittest.TestCase):
 
     def test_full_rejects_wrong_tier_or_panel_before_reservation_and_launch(self):
         self.populate(BASE, HEAD, tier="full")
-        self.env["HACK_AF_FULL_DAILY_LIMIT"] = "1"
         self.work.mkdir()
         for change in (dict(tier="quick"), dict(limit=12), dict(seed=41), dict(candidate_commit=BASE)):
             (self.work / "pin.json").write_text(json.dumps(dict(FULL_PIN, **change)))

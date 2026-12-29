@@ -152,7 +152,7 @@ def _cloud_plan(args, reason, branch):
     task = item["id"] if item else None
     if task and community.task_spec(task)["kind"] == "review":
         return _static_plan(args, "Read-only task.", item)
-    estimate = cloud_client.estimate_quota(intro_limit=args.intro_limit) if args.online else None
+    estimate = cloud_client.estimate_quota() if args.online else None
     deferred = estimate is not None and not can_reserve(estimate)
     return dict(level=2, status="cloud_deferred" if deferred else "cloud_quick",
                 reason=estimate["reason"] if deferred else reason, branch=branch, base_commit=base,

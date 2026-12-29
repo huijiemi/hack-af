@@ -10,12 +10,10 @@
    already applied, skip this step. Both commands must use the same protected
    job, concurrency group and reservation history. Keep the pause switch,
    project credentials and branch checks in place.
-2. Leave the Actions repository variable `HACK_AF_FULL_DAILY_LIMIT` unset or
-   `0` to decline full requests without reserving a slot. Invalid values also
-   decline full requests. Quick keeps its own existing behavior. For an
-   authorized pilot under the existing access policy, set the variable to
-   `1` for one project-wide full reservation per UTC day. It applies even to
-   the owner. All shared limits and introductory allowances still apply.
+2. Before enabling the trigger, check the [shared policy](cloud.md#refresh-the-public-policy)
+   and who can participate in the pilot. Once enabled, full is available to the
+   same accounts as quick. Both share the personal and project daily limits and
+   the cumulative newcomer allowance. Each reservation uses one slot.
 3. Before opening general access, measure an authorized hosted full control.
    Use a trusted topic branch with a harmless documentation-only change to
    `submission/RULES.md` so both predictors match in behavior. Record the
@@ -23,10 +21,9 @@
    Actions minutes and actual Hub usage for `hack-af-full-COMMENT_ID`. Check
    for 1,000 ties and no retries. Verify the charge in the project usage
    ledger. A missing API cost is unknown. Check failures and slow candidates
-   before raising the budget.
-4. Set a positive decimal count without leading zeros for the approved UTC
-   daily budget. Publish availability and the allowance in #32. Set the count
-   to `0` to stop new full reservations. To pause both tiers use
+   before expanding access.
+4. Confirm full availability in #32 and refresh the shared policy after
+   changing settings. To pause both tiers use
    `HACK_AF_QUICK_PAUSED=true`. Changes affect new workflows. Check queued
    requests and existing Hub jobs separately. Never retry a timed-out job
    before checking whether it is still running.
@@ -77,13 +74,13 @@ the reservation count nor the client deadline enforces a dollar ceiling.
 1. 处理程序合入受保护的 `dev` 后，由所有者另行审查[工作流补丁](cloud-full.patch)。
    先运行 `git apply --check docs/cloud-full.patch`，再运行 `git apply docs/cloud-full.patch`，
    核对工作流差异。两档共用同一队列和预约记录。已应用时跳过这一步。
-2. 仓库 Actions 变量 `HACK_AF_FULL_DAILY_LIMIT` 留空或设为 `0` 时关闭完整评测，
-   格式错误时也拒绝预约。快评保持原有规则。经授权试运行时可设为 `1`，全项目每天
-   按 UTC 共一次，所有者也受限。每次仍会占用适用的共享额度和新人额度。
+2. 启用触发条件前，核对[共享额度](cloud.md#维护者刷新公开额度)和试运行范围。启用后，
+   具备快评资格的账号也可以申请完整评测。两档共用个人和项目的每日额度及新人累计额度，
+   每次预约占一个名额。
 3. 全面开放前，在可信分支仅修改 `submission/RULES.md` 的说明文字，获授权后做一次
    云端对照。确认 1,000 对全部有效且平局，没有重试。记录两个提交号、验证器和端到端
    耗时、Actions 分钟数与 `hack-af-full-评论编号` 的 Hub 实际用量和费用。费用缺失
    不能按零计算。上方估算仅覆盖验证器，实际账单还可能包含其他环境和准备开销。
-4. 核对实测费用后，按预算设置不带前导零的正整数，在 #32 公布开放情况和日限。
-   设为 `0` 可关闭新的完整评测，`HACK_AF_QUICK_PAUSED=true` 暂停两档。
+4. 核对实测费用后，在 #32 公布完整评测开放情况。修改配置后刷新共享额度。
+   设置 `HACK_AF_QUICK_PAUSED=true` 可暂停两档。
    上述设置只影响新触发的工作流。客户端超时后，先核对排队情况和 Hub 任务状态。

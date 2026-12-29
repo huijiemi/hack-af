@@ -41,42 +41,51 @@ def allowance(uid, public, user_limit, intro_limit=1):
     return False, min(1 + count, user_limit) if user_limit is not None else None
 
 
-def reservations(api, path, midnight, *, lifetime=False):
-    # An introductory run needs the whole ledger, including earlier UTC days.
+def comments(api, path, *, since=None, pages=100):
     query = {"per_page": 100}
-    if not lifetime:
-        query["since"] = (midnight - timedelta(seconds=1)).isoformat()
-    for page in range(1, 101 if lifetime else 11):
+    if since is not None:
+        query["since"] = (since - timedelta(seconds=1)).isoformat()
+    for page in range(1, pages + 1):
         rows = api.api(path + "?" + urlencode(dict(query, page=page)))
         if not isinstance(rows, list) or len(rows) > 100:
             raise ValueError("Incomplete quota ledger")
-        for row in rows:
-            author = row.get("user") or {}
-            if (author.get("id") != BOT_ID or author.get("login") != "github-actions[bot]"
-                    or author.get("type") != "Bot"):
-                continue
-            lines = (row.get("body") or "").splitlines()
-            match = SLOT.fullmatch(lines[0]) if lines else None
-            if match:
-                today = datetime.fromisoformat(row["created_at"]) >= midnight
-                if lifetime or today:
-                    tier = "full" if len(lines) > 1 and lines[1] == FULL_MARKER else "quick"
-                    yield today, *match.groups(), tier
+        yield from rows
         if len(rows) < 100:
             return
     raise Declined("Too many comments to check the sponsored limit safely.")
 
 
+def actions_bot(author):
+    return (author.get("id") == BOT_ID and author.get("login") == "github-actions[bot]"
+            and author.get("type") == "Bot")
+
+
+def reservations(api, path, midnight, *, lifetime=False):
+    # An introductory run needs the whole ledger, including earlier UTC days.
+    rows = comments(api, path, since=None if lifetime else midnight, pages=100 if lifetime else 10)
+    for row in rows:
+        if not actions_bot(row.get("user") or {}):
+            continue
+        lines = (row.get("body") or "").splitlines()
+        match = SLOT.fullmatch(lines[0]) if lines else None
+        if match:
+            today = datetime.fromisoformat(row["created_at"]) >= midnight
+            if lifetime or today:
+                tier = "full" if len(lines) > 1 and lines[1] == FULL_MARKER else "quick"
+                yield today, *match.groups(), tier
+
+
 def availability(api, path, now, uid, *, public, cid=None, head=None,
-                 user_limit=None, project_limit=None, intro_limit=1, tier="quick", full_limit=0):
+                 user_limit=None, project_limit=None, intro_limit=1, tier="quick"):
+    """Each reservation spends one shared slot. The tier only distinguishes duplicates."""
     if type(uid) is not int or not 0 < uid < 10**20:
         raise ValueError("Invalid GitHub user ID")
-    if tier not in ("quick", "full") or type(full_limit) is not int or full_limit < 0:
-        raise ValueError("Invalid sponsored tier or budget")
+    if tier not in ("quick", "full"):
+        raise ValueError("Invalid sponsored tier")
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     introductory, limit = allowance(uid, public, user_limit, intro_limit)
     lifetime = introductory and limit is not None and limit > 0
-    project = personal_today = personal_total = full_today = 0
+    project = personal_today = personal_total = 0
     # Always scan for duplicates, even if neither daily limit is enabled.
     for today, request, actor, candidate, reserved_tier in reservations(api, path, midnight, lifetime=lifetime):
         if today:
@@ -84,7 +93,6 @@ def availability(api, path, now, uid, *, public, cid=None, head=None,
                 raise Declined("This request or candidate already has a reservation for this tier today. "
                                "Check the earlier result.")
             project += 1
-            full_today += reserved_tier == "full"
         if actor == str(uid):
             personal_total += 1
             if today:
@@ -94,8 +102,7 @@ def availability(api, path, now, uid, *, public, cid=None, head=None,
     daily_left = max(0, daily_limit - personal_today) if daily_limit is not None else None
     intro_left = max(0, limit - personal_total) if introductory and limit is not None else None
     pool = max(0, project_limit - project) if project_limit is not None else None
-    full_left = max(0, full_limit - full_today) if tier == "full" else None
-    remaining = min((n for n in (intro_left, daily_left, pool, full_left) if n is not None), default=None)
+    remaining = min((n for n in (intro_left, daily_left, pool) if n is not None), default=None)
     reason = None
     if intro_left == 0:
         if limit == 0:
@@ -105,9 +112,6 @@ def availability(api, path, now, uid, *, public, cid=None, head=None,
         else:
             reason = "The introductory allowance has been used."
         reason += " Keep your candidate commit. A reviewed contribution unlocks further runs."
-    elif full_left == 0:
-        reason = ("Full runs are disabled. Check #32 for availability." if full_limit == 0 else
-                  "The sponsored full daily limit has been reached. Check again after midnight UTC.")
     elif remaining == 0:
         scope = "project" if pool == 0 else "user"
         reason = (f"The sponsored {scope} daily limit has been reached. Keep your candidate commit "
@@ -115,14 +119,19 @@ def availability(api, path, now, uid, *, public, cid=None, head=None,
     period = "utc_day"
     if introductory:
         period = "once" if limit == 1 else "lifetime"
-    return dict(period=period, limit=limit, user_daily_remaining=daily_left,
+    return dict(period=period, limit=limit, user_daily_limit=daily_limit,
+                user_daily_used=personal_today, user_daily_remaining=daily_left,
+                lifetime_limit=limit if introductory else None, lifetime_remaining=intro_left,
                 personal_remaining=intro_left if introductory else daily_left,
-                project_remaining=pool, available=remaining,
+                project_daily_limit=project_limit, project_daily_used=project,
+                project_unlimited=project_limit is None, project_remaining=pool, available=remaining,
                 unlimited=remaining is None, reason=reason)
 
 
 def can_reserve(budget):
     """An unknown estimate must never be mistaken for unlimited capacity."""
+    if budget.get("status", "open") != "open":
+        return False
     available = budget["available"]
     if available is None:
         return budget.get("unlimited") is True

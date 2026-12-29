@@ -21,9 +21,11 @@ for this shell, set `$env:PYTHON` to its full executable path.
 ```
 
 On a full checkout with cached official dev, the 30-minute plan returns
-`cloud_quick`. Run `.\bin\hack-af.cmd cloud quota` for a read-only estimate.
-If no slots remain, keep the candidate on its local branch. Use `--level 1`
-for the browser review below.
+`cloud_quick`. Add `--online` or run `.\bin\hack-af.cmd cloud quota` for a
+read-only estimate. Check the latest trusted limits in the output. Reservation
+counts show usage only. If sponsorship is paused, capacity is unknown or no
+slots remain, keep the candidate on its local branch. Use `--level 1` for
+the browser review below.
 
 Run `.\bin\hack-af.cmd brief --online` with GitHub read access to see live
 predictor heads. For two already fetched full SHAs in `$A` and `$B`, use
@@ -65,8 +67,9 @@ The Windows launcher never installs a distribution or starts a trial.
 `$env:PYTHON = 'C:\路径\python.exe'`。如使用自己的 fork，自检、历史查询和草稿预览需加
 `--branch upstream/dev`。
 
-已缓存官方 dev 的完整工作副本默认选择云端快评，可用 `.\bin\hack-af.cmd cloud quota`
-估算名额。额度用完就保留本地候选分支。只想做网页审查可用 `--level 1`。
+已缓存官方 dev 的完整工作副本默认选择云端快评。加 `--online` 或运行
+`.\bin\hack-af.cmd cloud quota` 可只读估算名额。请看输出中的可信上限，预约数只表示已用次数。
+若快评暂停、名额未知或已用完，保留本地候选分支。只想做网页审查可用 `--level 1`。
 按照[网页任务卡](browser.md#中文)选择题目，使用同一
 dev 提交的永久链接。用 UTF-8 保存草稿后，以 `attempts preview T001 --file ".\草稿.md"`
 检查格式、行号和已审核的父记录。请把 T001 换为所选任务。预览只读，不会发表评论。

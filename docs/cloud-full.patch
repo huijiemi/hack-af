@@ -17,11 +17,3 @@ diff --git a/.github/workflows/cloud-quick.yml b/.github/workflows/cloud-quick.y
      # Serialize the quota check and reservation across all accounts.
      concurrency:
        group: hack-af-sponsored-quick
-@@ -25,6 +26,7 @@ jobs:
-     env:
-       QUICK_ISSUE: '32'
-       QUICK_USERS: ${{ vars.HACK_AF_QUICK_USERS }}
-+      HACK_AF_FULL_DAILY_LIMIT: ${{ vars.HACK_AF_FULL_DAILY_LIMIT }}
-       HARBOR_TELEMETRY: '0'
-       LITELLM_LOCAL_MODEL_COST_MAP: 'True'
-     steps:

@@ -44,24 +44,24 @@ Use a coding agent with repository access. No global skill installation is requi
 
 **Let your agent choose the setup.** In a trusted checkout, ask your signed-in agent:
 
-> Follow SKILL.md in zhoubay/hack-af. Spend 30 minutes on one change from dev. Prefer an isolated local trial. If local tools are missing, check capacity and privacy, create my direct fork if needed, push the candidate and request one sponsored quick run. If no slots remain, keep the commit locally. Report the result without opening a PR.
+> Follow SKILL.md in zhoubay/hack-af. Spend 30 minutes on one change from dev. Prefer an isolated local trial. If local tools are missing, check capacity and privacy. If sponsorship is open and slots are available, create my direct fork if needed, push the candidate and request one sponsored quick run. Otherwise keep the commit locally. Report the result without opening a PR.
 
 Only a browser? [Review a claim](docs/browser.md) and suggest a test. With a
 full clone, `bin/hack-af contribute plan --level auto` selects a route without
-publishing. Use `bin/hack-af cloud quota` for a read-only estimate. Daily limits
-are [optional](docs/cloud.md#optional-daily-limits) for individuals and the project.
-Public newcomers get one run by default before their first reviewed credit.
-Maintainers can [change the introductory allowance](docs/cloud.md#newcomer-allowance).
+publishing. Add `--online` for the same read-only [sponsor estimate](docs/cloud.md)
+as `bin/hack-af cloud quota` on the cloud route. Check the policy source and age.
+Personal and project daily balances reset at midnight UTC. A newcomer's lifetime
+allowance does not reset. Never infer limits from reservation counts or old announcements.
 
 **Request cloud evaluation directly**
 
-> Start from dev and edit the predictor. Review the diff for private data. Push a topic branch and request one project-funded quick comparison in [#32](https://github.com/zhoubay/hack-af/issues/32). Report the 12 paired scores in aggregate and wait before any further run or PR.
+> Start from dev and edit the predictor. Review the diff for private data and run `bin/hack-af cloud quota`. If sponsorship is paused, capacity is unknown or no slots remain, keep the commit locally. Otherwise push a topic branch and request one project-funded quick comparison in [#32](https://github.com/zhoubay/hack-af/issues/32). Report the 12 paired scores in aggregate and wait before any further run or PR.
 
 Hack-AF pays for the private Harbor sandbox. You keep your current agent and
 subscription. No Harbor account is needed. See [access, limits and commands](docs/cloud.md).
 When #32 enables full, use `bin/hack-af cloud plan --tier full` for all
 1,000 development cases without a PR or an earlier quick run. Both tiers
-are advisory. [Check the separate full budget](docs/cloud.md#choose-a-panel) first.
+are advisory and share the same quota. Each reservation uses one slot.
 
 On Windows, run `.\bin\hack-af.cmd contribute plan --level auto` in PowerShell.
 Native Windows supports sponsored quick comparisons, reviews and `.\bin\hack-af.cmd experiments list`.

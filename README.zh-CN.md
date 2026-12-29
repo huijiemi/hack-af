@@ -32,22 +32,22 @@ make history                     # Linux 完整克隆，打开 build/history/his
 
 **让 Agent 自动选择实验方式**
 
-> 请按 zhoubay/hack-af 的 SKILL.md，从 dev 出发用 30 分钟尝试一个改进，优先在本地隔离实验。缺少本地工具时，先查名额和隐私，必要时创建我的直接 fork，推送候选分支并申请一次项目付费的云端快评。名额用完就保留本地提交。告诉我结果，先不开 PR。
+> 请按 zhoubay/hack-af 的 SKILL.md，从 dev 出发用 30 分钟尝试一个改进，优先在本地隔离实验。缺少本地工具时，先查名额和隐私。确认快评开放且有名额后，必要时创建我的直接 fork，推送候选分支并申请一次项目付费的云端快评。否则保留本地提交。告诉我结果，先不开 PR。
 
 只有浏览器时，可以[核对一项研究结论](docs/browser.md#中文)并提出验证方法。
 在完整克隆里运行 `bin/hack-af contribute plan --level auto` 可预览实验方式，
-用 `bin/hack-af cloud quota` 只读估算名额。个人和项目默认均不设[每日上限](docs/cloud.md#中文)。
-公开仓库的新用户在首次贡献通过审核前默认可体验一次。
-维护者可在 GitHub 后台[调整新人累计体验次数](docs/cloud.md#调整新人累计体验次数)。
+加 `--online` 后，云端快评计划与 `bin/hack-af cloud quota` 使用相同的[只读估算](docs/cloud.md#中文)。
+请核对额度来源和更新时间。个人和项目的每日名额在 UTC 零点重置，新人累计额度跨天保留。
+预约数只表示已用次数，不能从预约数或旧公告推断上限。
 
 **直接指定云端快评**
 
-> 从最新 dev 出发改进预测器。检查改动和提交信息，确认没有私有数据后推送到工作分支，在 [#32](https://github.com/zhoubay/hack-af/issues/32) 申请一次项目付费的快速评测。告诉我 12 条样本的分数变化和胜平负，先不重复运行，也不开 PR。
+> 从最新 dev 出发改进预测器。检查改动和提交信息，确认没有私有数据，再运行 `bin/hack-af cloud quota`。若快评暂停、名额未知或已用完，保留本地提交。否则推送工作分支，在 [#32](https://github.com/zhoubay/hack-af/issues/32) 申请一次项目付费的快速评测。告诉我 12 条样本的分数变化和胜平负，先不重复运行，也不开 PR。
 
 编写代码用你自己的 Agent 和订阅。项目承担 Harbor 云端实验费用，你无需注册 Harbor。申请会向仓库读者显示分支、提交和结果。详见[操作步骤和名额](docs/cloud.md#中文)。
 
 #32 开放完整评测后，可用 `bin/hack-af cloud plan --tier full` 直接预览 1,000 条开发集评测申请，
-无需先跑快评或开 PR。完整评测另有每日预算，两档结果均仅供参考。
+无需先跑快评或开 PR。两档共用同一份额度，每次预约占一个名额，结果均仅供参考。
 
 **Windows 用户** 可以直接在 PowerShell 运行 `.\bin\hack-af.cmd contribute plan --level auto`。
 原生 Windows 支持云端快速评测、选题、用 `.\bin\hack-af.cmd experiments list` 查询归档、取回历史提交和校验中文审查草稿。本地隔离实验仍需 Linux amd64。
