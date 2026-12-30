@@ -72,17 +72,82 @@ def grade(plan, temp, out, limit, runner, scorer):
     return result
 
 
-def promotion_passes(scores):
-    """Accept only freshly measured paired results returned by grade()."""
+def promotion_outcome(scores):
+    """Classify a fresh grade() result using the unrounded paired means."""
     n = tiers.SIZES["full"]
     a, b = scores["base"], scores["candidate"]
-    return (scores["total_cases"] == len(scores["cases"]) == n
-            and all(side["successful_cases"] == n and side["valid_rate"] == 1 for side in (a, b))
-            and not scores["regressions"] and 0 <= a["reward"] < b["reward"] <= 1)
+    if (scores["total_cases"] != n or len(scores["cases"]) != n or scores["regressions"]
+            or any(side["successful_cases"] != n or side["valid_rate"] != 1
+                   or not 0 <= side["reward"] <= 1 for side in (a, b))):
+        return "invalid"
+    if b["reward"] == a["reward"]:
+        return "tie"
+    return "improved" if b["reward"] > a["reward"] else "regressed"
+
+
+def promotion_passes(scores):
+    """Only strict gains qualify automatically or for registration as gains."""
+    return promotion_outcome(scores) == "improved"
+
+
+def _change_label(delta):
+    # Even when both rounded means look identical, keep the sign and magnitude.
+    return f"{delta:+.7f}" if delta == 0 or abs(delta) >= 1e-7 else f"{delta:+.3g}"
+
+
+def score_label(data):
+    """One Actions check name from the same validated numbers as the Full report."""
+    scores = data["scores"]
+    a, b = scores["base"], scores["candidate"]
+    change = _change_label(b["reward"] - a["reward"])
+    return (f"Full {scores['total_cases']} · TM {a['reward']:.7f} → {b['reward']:.7f} ({change})"
+            f" · valid {a['successful_cases']} → {b['successful_cases']}"
+            f" · dev {data['sources']['base']['commit'][:7]}")
+
+
+def promotion_summary(data):
+    """Compact PR summary from the same validated pairs as the full comparison."""
+    title, note = {
+        "improved": ("Improved", "Maintainer review is still required."),
+        "tie": ("Tie", "See `Public paired evaluation` for the maintainer confirmation command and status."),
+        "regressed": ("Regression", "Merge blocked. The mean fixed TM-score decreased."),
+        "invalid": ("Invalid predictions", "Merge blocked. Both sides need 1,000/1,000 valid predictions."),
+    }[promotion_outcome(data["scores"])]
+    lines = [
+        f"**Full 1,000 · {title}.** {note}", "",
+        "The check compares unrounded mean fixed TM-scores when both sides have 1,000 valid predictions. "
+        "The first 12 and 100 cases come from the same public development run and are for reference.", "",
+        "| Cases | dev | Proposed merge | Change | Valid dev | Valid merge |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for row in data["breakdown"]["cumulative"]:
+        n = row["total_cases"]
+        label = "**Full 1,000**" if n == tiers.SIZES["full"] else f"First {n}"
+        lines.append(f"| {label} | {row['base']:.7f} | {row['candidate']:.7f} | "
+                     f"{_change_label(row['delta'])} | {row['base_valid']}/{n} | "
+                     f"{row['candidate_valid']}/{n} |")
+    if parents := data.get("candidate_parents"):
+        repo = os.environ.get("GITHUB_REPOSITORY", "")
+        run = os.environ.get("GITHUB_RUN_ID", "")
+        attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "")
+        links = []
+        commits = (*parents, data["sources"]["candidate"]["commit"])
+        if re.fullmatch(r"[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+", repo):
+            url = f"https://github.com/{repo}"
+            for name, sha in zip(("dev", "PR head", "Merge"), commits):
+                links.append(f"[{name} `{sha[:12]}`]({url}/commit/{sha})")
+            if all(re.fullmatch(r"[1-9][0-9]*", value) for value in (run, attempt)):
+                links.append(f"[Evaluation {run}.{attempt}]({url}/actions/runs/{run}/attempts/{attempt})")
+        else:
+            links.append(f"PR head `{parents[1]}`")
+        lines += ["", " · ".join(links)]
+    return "\n".join(lines) + "\n"
 
 
 def summary(data):
     lines = ["# hack-af", ""]
+    if "promotion_passed" in data:
+        lines.extend([promotion_summary(data), "<details><summary>Comparison details</summary>", ""])
     for label, record in data["sources"].items():
         lines.append(f'- {label.title()} commit `{record["commit"]}`')
         lines.append(f'  - Submission SHA-256 `{record["submission_sha256"]}`')
@@ -97,10 +162,7 @@ def summary(data):
         if details := tiers.markdown(data["breakdown"]):
             lines.append(details)
         if "promotion_passed" in data:
-            lines.append("**Full development gate passed.** Maintainer review is still required."
-                         if data["promotion_passed"] else
-                         "**Check failed.** Require 1,000 valid predictions on both sides and a "
-                         "strict increase in mean fixed TM-score over dev.")
+            lines.append("</details>")
         elif data["review_required"]:
             lines.append("**Check failed.** Review lost validity or a run with no valid outputs.")
         else:
@@ -111,7 +173,13 @@ def summary(data):
 
 
 def run(args):
-    promotion = getattr(args, "promotion", False)
+    measurement = getattr(args, "pr_measurement", False)
+    promotion = getattr(args, "promotion", False) or measurement
+    output = getattr(args, "score_output", None)
+    if measurement and output is None:
+        raise ValueError("PR measurement requires an Actions score output")
+    if output is not None and not promotion:
+        raise ValueError("A score check requires a Full PR promotion")
     if promotion and (args.check_only or not args.require_head or args.limit != tiers.SIZES["full"]):
         raise ValueError("Promotion requires the exact PR merge and a fresh full comparison")
     if not 1 <= args.limit <= tiers.SIZES["full"]:
@@ -135,10 +203,24 @@ def run(args):
                 data["promotion_passed"] = promotion_passes(result)
                 data["review_required"] = not data["promotion_passed"]
         report = summary(data)
+        if promotion:
+            # Only the Markdown review gets hints. Never change scores, receipts or the gate.
+            from tools import attribution_review
+            report += attribution_review.summary(args.repo, args.base, args.candidate, data["scores"])
         (args.out / "comparison.json").write_text(json.dumps(data, allow_nan=False, indent=2) + "\n")
         (args.out / "comparison.md").write_text(report)
+        if output is not None:
+            # A measured tie, regression or loss of validity must remain visible on failure.
+            with output.open("a", encoding="utf-8") as stream:
+                print("score=" + score_label(data), file=stream)
+                if measurement:
+                    from tools import pr_gate
+                    result = pr_gate.measurement(os.environ, data, promotion_outcome(data["scores"]),
+                                                 promotion_summary(data), args.out / "comparison.json")
+                    print("measurement=" + json.dumps(result, allow_nan=False), file=stream)
         print(report, end="")
-    return int(data.get("review_required", False))
+    # Only the dedicated Actions measurement defers the verdict to the required job.
+    return 0 if measurement else int(data.get("review_required", False))
 
 
 def main():
@@ -147,8 +229,13 @@ def main():
     parser.add_argument("--base", required=True)
     parser.add_argument("--candidate", default="HEAD")
     parser.add_argument("--require-head", help="Verify the exact two parents of a GitHub PR merge")
-    parser.add_argument("--promotion", action="store_true",
-                        help="Require a strict gain with both revisions fully valid on all 1,000 cases")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--promotion", action="store_true",
+                      help="Require a strict gain with both revisions fully valid on all 1,000 cases")
+    mode.add_argument("--pr-measurement", action="store_true",
+                      help="Measure the exact Full PR pair for the separate required Actions check")
+    parser.add_argument("--score-output", type=Path,
+                        help="Append the measured Full score to the Actions step output file")
     size = parser.add_mutually_exclusive_group()
     size.add_argument("--tier", choices=tiers.SIZES, default="quick",
                       help="Public panel in ID order (default: quick)")

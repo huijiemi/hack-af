@@ -150,12 +150,14 @@ Before opening a PR, check [#32 and the sponsored guide](docs/cloud.md#choose-a-
 for full availability. Use `bin/hack-af harbor plan --tier full` to preview a direct
 candidate comparison. It does not require an earlier score or an open PR.
 
-The required check for a predictor PR compares the live `dev` tip with the
-exact proposed merge on all 1,000 public cases. Both sides must be entirely
-valid and the mean fixed TM-score must strictly increase. If either side
-moves, refresh the branch and rerun. The automatic PR publisher also needs
-a fresh full host comparison. An archived measurement, a manual dispatch or
-a 12/100-case gain cannot authorize a merge.
+You can open a predictor PR with Quick evidence. **Public paired evaluation**
+compares the live `dev` tip with the proposed merge on all 1,000 public cases.
+Both sides must be entirely valid. A higher unrounded mean fixed TM-score
+passes the score check, an exact tie needs [owner confirmation](docs/branch-policy.md#confirm-a-tie)
+and a loss blocks merging. If either side moves, refresh the branch and rerun.
+The automatic PR publisher still requires a strict gain in a fresh full host
+comparison. An archived measurement, a manual dispatch or a 12/100-case gain
+cannot authorize a merge.
 
 The check compares the complete `submission/` tree, including files readable
 by the program. For documentation, tests or tools outside this tree, an

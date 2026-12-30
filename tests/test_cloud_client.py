@@ -53,6 +53,7 @@ class ClientTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 cloud.parse_request(BODY.replace("rules/turn", name))
         for invalid in (None, BODY + "\n", "\t" + BODY, BODY + "\r\n" + FULL, BODY.replace(HEAD, BASE),
+                        FULL + " public-credit", BODY + " public-credit public-credit", BODY + " archive-code ",
                         FULL + "\n", FULL.replace("full", "FULL"), BODY.replace("quick", "blind"),
                         BODY.replace("alex", "github.com/other"), BODY.replace("alex", "a" * 40),
                         BODY.replace("alex", "-a"), BODY.replace(BASE, "0" * 40), BODY.replace(HEAD, "ABC")):
@@ -91,6 +92,14 @@ class ClientTests(unittest.TestCase):
             self.assertIn("hack-af harbor quota", output)
             self.assertIn("hack-af harbor submit --confirm", output)
             self.assertIn("Harbor credits", output)
+            self.assertIn("neither optional permission", output)
+            for options in (["public-credit"], ["archive-code"], ["public-credit", "archive-code"]):
+                code, output = self.run_cli("plan", *("--" + option for option in options))
+                self.assertEqual(code, 0, output)
+                self.assertIn(f"/hack-af quick alex/hack-af rules/turn {base} {head} " + " ".join(options),
+                              output.splitlines())
+                self.assertIn("code change fingerprints", output)
+            self.assertEqual(self.run_cli("plan", "--tier", "full", "--archive-code")[0], 1)
             code, output = self.run_cli("plan", "--tier", "full")
             self.assertEqual(code, 0, output)
             self.assertIn(f"/hack-af full alex/hack-af rules/turn {base} {head}", output.splitlines())
@@ -146,7 +155,7 @@ class ClientTests(unittest.TestCase):
             plan = contribute.dispatch(args)
             self.assertEqual(plan["sponsor_quota"], budget)
             self.assertEqual(code, int(budget["status"] == "unknown"))
-            self.assertEqual(plan["status"], "cloud_quick" if cloud_quota.can_reserve(budget) else "cloud_deferred")
+            self.assertEqual(plan["status"], "cloud_full" if cloud_quota.can_reserve(budget) else "cloud_deferred")
             self.assertTrue(budget["advisory"])
             self.assertNotIn(HEAD, output)
             self.assertTrue(all(len(c.args) == 1 for c in auth.return_value.api.call_args_list))
@@ -462,6 +471,16 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(sleep.call_count, 4)
         self.assertEqual([line for line in output.splitlines() if line.startswith("Run on Harbor · ")],
                          ["Run on Harbor · queued", "Run on Harbor · running", "Run on Harbor · completed"])
+
+    def test_quick_evidence_metadata_stays_out_of_human_status(self):
+        reply = result()
+        reply["body"] += "\n<!-- hack-af-quick-evidence:v1 metadata -->"
+        with patch.object(cloud, "GitHub") as github:
+            github.return_value.api.side_effect = [comment(), [reply]]
+            code, output = self.run_cli(*STATUS)
+        self.assertEqual(code, 0, output)
+        self.assertIn("12 pairs", output)
+        self.assertNotIn("metadata", output)
 
     def test_full_wait_follows_the_queue_across_pages_until_incomplete(self):
         page = [result("queued", 501, tier="full"), result("completed", 502)]

@@ -10,11 +10,18 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools import leaderboard_profiles, trial_links
+from tools import leaderboard, leaderboard_profiles, trial_links
 
 
 def _revision(oid):
     return f"<code>{escape(oid[:12])}</code>"
+
+
+def _account(login, name=""):
+    if (isinstance(login, str) and len(login) <= 39
+            and re.fullmatch(r"[A-Za-z0-9](?:-?[A-Za-z0-9])*", login)):
+        label = escape(name or f"@{login}")
+        return f'<a href="https://github.com/{login}" title="@{login}">{label}</a>'
 
 
 def _contributors(row, profiles):
@@ -27,12 +34,19 @@ def _contributors(row, profiles):
             name = ""
         if login is None and name:
             people.setdefault((None, name), escape(name))
-        elif (isinstance(login, str) and len(login) <= 39
-              and re.fullmatch(r"[A-Za-z0-9](?:-?[A-Za-z0-9])*", login)):
-            label = escape(name or f"@{login}")
-            people.setdefault(login.lower(),
-                              f'<a href="https://github.com/{login}" title="@{login}">{label}</a>')
-    return ", ".join(people.values())
+        elif account := _account(login, name):
+            people.setdefault(login.lower(), account)
+    roles = []
+    for role, person, url in leaderboard.reviewed_roles(row):
+        login = person["contributor"]
+        if account := _account(login):
+            profile = people.pop(login.lower(), account)
+            link = f' (<a href="{url}">{person["quick"]}</a>)' if url else ""
+            roles.append(f'<div><b>{role}</b> {profile} · {escape(person["reason"])}{link}</div>')
+    others = ", ".join(people.values())
+    if others and roles:
+        roles.append(f"<div><b>Other contributors</b> {others}</div>")
+    return "".join(roles) or others
 
 
 def _pulls(row):

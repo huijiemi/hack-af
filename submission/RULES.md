@@ -38,10 +38,65 @@ of the noisy outer positions. Smooth by symmetric five-site (H) and three-site
 Choose the maximum total score by prefix dynamic programming over disjoint
 segments with at least two intervening coil positions. Coil scores zero.
 A helix scores h - 0.02 - 0.25 max(e,0) per position, and a strand scores
-e - 0.15 - 0.32 max(h,0). Each pays 1.8 plus 0.07 times squared excess length
-above 15 for H or 5 for E. Allowed lengths are 6 to 25 and 3 to 8 respectively.
-These are my heuristics to suppress isolated calls and prefer continuous helices
-and shorter strands when there is weak or overlapping evidence.
+e - 0.15 - 0.32 max(h,0). Each run pays 1.8. Strands have length 3 to 8
+and pay 0.07 times the squared excess length above 5. Helices have length
+at least 6, with no upper bound or extra length cost.
+
+The long-helix scoring idea comes from [BNSWT's experiment](https://github.com/BNSWT/hack-af/commit/3f0ad86eb5eccfc4a9032b70e528dab105ec7d82).
+The dev decoder penalized H after 15 sites and forced a break after 25,
+even when support remained strong. This implementation uses a new
+linear-time recurrence instead of testing each possible helix length.
+
+For a prefix of length t, let D(t) be the best overall score and H(t)
+the best score ending in a helix. H(t) is unavailable before t = 6.
+At each later step, take the larger of two scores.
+
+* Open a six-site helix with D(max(0, t - 8)) plus the last six helix
+  scores minus 1.8. The extra two positions allow the required coil gap.
+* Extend H(t - 1) by the current helix score, keeping its start position.
+
+All longer helices add the same increment, so only the best previous H
+ending matters, even if it lost to a coil or strand at that step. On exact
+ties prefer the shorter helix, then use the existing C, H, E priority.
+Strand enumeration stays bounded at eight sites. Only decoding has this
+linear cost. A long block can still be expensive to place and can bridge a
+real turn. Compare against full length enumeration on synthetic scores to
+check the recurrence, allowing for rounding differences near ties. Compare
+against dev at the same seed to measure the effect of the scoring change.
+
+OpenAI Codex (GPT-6) selected the published hypothesis, designed the
+recurrence and wrote the implementation and tests for a user-requested
+comparison. No new data, fitted weights or changes to sampling were used.
+
+### Reconsidering runs after decoding
+
+Use the original decoding above as a first pass. Apply at most one of
+the following corrections, in order, before growing any coordinates.
+
+1. Scan every window of 19 residues. When at least 12 residues belong
+   to AILMFVWYC (the existing burial group) and at most one belongs to
+   DEKR, mark the central 13 positions. Take the union of the marks.
+   Count marked positions that the first pass did not label H. If this
+   count exceeds one tenth of the whole sequence length, raise the
+   marked H scores to at least 1 and cap the marked E scores at 0.
+   Return a second decoding with those scores and the same run costs.
+2. Otherwise, if the sequence lacks proline and the first pass contains
+   H but no E, fill the interval from the first H through the last H
+   with H. Keep any terminal coil. Other labels stay unchanged.
+
+The first hypothesis is that a long nonpolar, low-charge stretch can
+support a helix even when local evidence is weak. Keeping three sites
+free at each end allows uncertain boundaries. The second hypothesis
+is that a coil interruption may split one continuous helix when
+neither proline nor a predicted strand suggests a break. Both can
+incorrectly join real turns. The second affected few development cases.
+
+OpenAI Codex (GPT-6) proposed, implemented and tested these manual
+rules using public development feedback. The disagreement cutoff was
+chosen after inspecting the first full comparison. The window, residue
+groups and score bounds are heuristic. The comparison with and without
+each correction uses the same public data. No fitted model, new table,
+sample identifier or reference geometry is used for prediction.
 
 ## Geometry and search
 

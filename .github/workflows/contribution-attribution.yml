@@ -1,0 +1,82 @@
+name: Review contribution sources
+
+on:
+  pull_request_target:
+    branches: [dev]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  issue_comment:
+    types: [created, edited, deleted]
+  push:
+    branches: [dev]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Open dev pull request to refresh
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  select:
+    if: >-
+      github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev' &&
+      github.ref_protected && (github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request && github.event.sender.type == 'User'))
+    permissions:
+      pull-requests: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      numbers: ${{ steps.select.outputs.numbers }}
+    steps:
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ inputs.pr_number || github.event.number || github.event.issue.number }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            gh api --paginate 'repos/zhoubay/hack-af/pulls?state=open&base=dev&per_page=100' --jq '.[].number' > numbers
+          else
+            printf '%s\n' "$NUMBER" > numbers
+          fi
+          python3 -IB - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, pathlib, re
+          rows = pathlib.Path("numbers").read_text().splitlines()
+          if ((os.environ["GITHUB_EVENT_NAME"] != "push" and len(rows) != 1)
+                  or any(not re.fullmatch("[1-9][0-9]{0,9}", row) for row in rows)):
+              raise SystemExit("Invalid pull request number")
+          print("numbers=" + json.dumps(sorted(set(map(int, rows)))))
+          PY
+
+  review:
+    needs: select
+    if: needs.select.outputs.numbers != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        number: ${{ fromJSON(needs.select.outputs.numbers) }}
+    concurrency:
+      group: hack-af-attribution-${{ matrix.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      statuses: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      # Only the protected base supplies executable code. Inspect the merge as bare Git objects.
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check current merge and owner decisions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTRIBUTION_MODE: ${{ vars.HACK_AF_ATTRIBUTION_MODE }}
+          PR_NUMBER: ${{ matrix.number }}
+        run: python3 -IB tools/attribution_gate.py

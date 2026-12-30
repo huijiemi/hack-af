@@ -61,27 +61,71 @@ class ReleaseTests(unittest.TestCase):
     def test_history_only_publishes_dev_reports(self):
         reports = ["history.html", "history.json", "history.md", "leaderboard.json", "leaderboard.md",
                    "contributors.html", "contributors.json"]
-        source, _, checkouts = self.check_workflow(
-            workflow("history.yml").split("\n  deploy:")[0], ["contents: read"],
-            ["build/history/" + f for f in reports], 1, ["actions/upload-pages-artifact"])
+        source = workflow("history.yml")
+        current = block(source, "current:")
+        self.assertIn("github.ref == 'refs/heads/dev' && github.ref_protected", current)
+        self.assertIn("github.repository == 'zhoubay/hack-af'", current)
+        self.assertIn("git/ref/heads/dev", current)
+        self.assertIn("queue: max", source.split("jobs:")[0])
+        job = block(source, "history:")
+        self.assertIn("needs.current.outputs.tip == github.sha", job)
+        self.assertCountEqual(block(job, "permissions:").splitlines(),
+                              ["contents: read", "actions: read", "pull-requests: read"])
+        self.assertCountEqual(block(job, "path: |").splitlines(), ["build/history/" + f for f in reports])
+        pins = re.findall(r"uses: (\S+)", job)
+        self.assertCountEqual([pin.split("@")[0] for pin in pins],
+                              ["actions/checkout", "actions/upload-artifact", "actions/upload-artifact",
+                               "actions/upload-pages-artifact"])
+        for pin in pins:
+            self.assertRegex(pin, r"@[a-f0-9]{40}$")
+        self.assertEqual(job.count("if-no-files-found: error"), 2)
+        self.assertIn('tools/actions_history.py --bundle "$RUNNER_TEMP/pairs.json"', job)
+        self.assertIn("path: ${{ runner.temp }}/pairs.json", job)
+        self.assertIn("digest: ${{ steps.build.outputs.digest }}", job)
+        name = "hack-af-pairs-${{ github.run_id }}-${{ github.run_attempt }}"
+        self.assertIn("bundle: " + name, job)
+        self.assertIn("name: " + name, job)
         self.assertIn("bin/hack-af attempts check --branch origin/dev", source)
         self.assertRegex(block(source, "push:"), r"(?m)^branches: *\[dev\] *$")
-        self.assertRegex(block(source, "history:"), r"(?m)^if: +github\.ref *== *'refs/heads/dev' *$")
-        self.assertRegex(checkouts[0], r"(?m)^ *fetch-depth: +0 *$")
-        self.assertNotRegex(checkouts[0], r"(?m)^ *ref:")
+        self.assertIn("fetch-depth: 0", job)
+        self.assertIn("persist-credentials: false", job)
+        self.assertNotRegex(job, r"(?m)^ *ref:")
         self.assertIn('mkdir "$RUNNER_TEMP/standings"', source)
         self.assertIn('GH_TOKEN: ${{ github.token }}', source)
         self.assertIn('tools/leaderboard_page.py build/history/leaderboard.json --github > '
                       '"$RUNNER_TEMP/standings/index.html"', source)
         self.assertIn("path: ${{ runner.temp }}/standings", source)
 
+    def test_only_the_conditional_archive_job_can_write_receipts(self):
+        source = workflow("history.yml")
+        archive = block(source, "archive:")
+        self.assertEqual(source.count("contents: write"), 1)
+        self.assertCountEqual(block(archive, "permissions:").splitlines(), ["contents: write", "actions: read"])
+        self.assertIn("needs: history", archive)
+        self.assertIn("github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev'", archive)
+        self.assertIn("github.ref_protected && needs.history.outputs.digest != ''", archive)
+        self.assertIn("EXPECTED_DIGEST: ${{ needs.history.outputs.digest }}", archive)
+        self.assertIn("persist-credentials: false", archive)
+        self.assertIn("fetch-depth: 0", archive)
+        self.assertNotRegex(archive, r"(?m)^ *ref:")
+        checkout, = re.findall(r"uses: (\S+)", archive)
+        self.assertRegex(checkout, r"^actions/checkout@[a-f0-9]{40}$")
+        self.assertIn('gh run download "$GITHUB_RUN_ID"', archive)
+        self.assertIn("BUNDLE: ${{ needs.history.outputs.bundle }}", archive)
+        self.assertIn('-n "$BUNDLE"', archive)
+        self.assertNotIn("GITHUB_RUN_ATTEMPT", archive)
+        self.assertIn('tools/publish_promotions.py "$RUNNER_TEMP/archive/pairs.json"', archive)
+        self.assertNotRegex(source, r"secrets\.|pull-requests: write|git push|gh pr create")
+
     def test_pages_deploys_only_the_current_protected_dev_without_checkout(self):
         source = workflow("history.yml")
         self.assertNotIn("pull_request", source)
         deploy = block(source, "deploy:")
-        self.assertIn("needs: history", deploy)
-        self.assertIn("if: github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev' "
-                      "&& github.ref_protected", deploy)
+        self.assertIn("needs: [history, archive]", deploy)
+        self.assertIn("!cancelled() && github.repository == 'zhoubay/hack-af' && github.ref == 'refs/heads/dev'", deploy)
+        self.assertIn("github.ref_protected && needs.history.result == 'success'", deploy)
+        self.assertIn("needs.archive.result == 'success'", deploy)
+        self.assertIn("needs.archive.result == 'skipped' && needs.history.outputs.digest == ''", deploy)
         self.assertCountEqual(block(deploy, "permissions:").splitlines(),
                               ["contents: read", "pages: write", "id-token: write"])
         self.assertIn("name: github-pages", block(deploy, "environment:"))
@@ -114,7 +158,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_comparison_keeps_pr_separate_from_trusted_tools(self):
         source, steps, checkouts = self.check_workflow(
-            workflow("compare.yml"), ["contents: read", "pull-requests: read"],
+            workflow("compare.yml").split("\n  gate:")[0], ["contents: read", "pull-requests: read"],
             ["trusted/build/pr/comparison.json", "trusted/build/pr/comparison.md"], 2)
         self.assertRegex(source, r"(?m)^ *BASE: +\$\{\{ *github\.event\.pull_request\.base\.sha"
                                  r" *\|\| *github\.sha *\}\} *$")
@@ -133,6 +177,92 @@ class ReleaseTests(unittest.TestCase):
                 self.assertNotRegex(step, r"\b(?:cd|source|bash|sh|make +-C) +(?:\.\./)?proposed\b")
         self.assertIn("make images", source)
         self.assertIn("tools/compare.py --repo ../proposed", source)
+
+    def test_pr_gate_uses_a_read_only_base_checkout_and_rechecks_live_revisions(self):
+        source = workflow("compare.yml")
+        compare = block(source, "compare:")
+        self.assertIn("mode: ${{ steps.pin.outputs.mode }}", compare)
+        self.assertIn("steps.initial.outcome == 'failure' || steps.current.outcome == 'failure'", compare)
+        for key in ("score", "measurement"):
+            self.assertIn(f"steps.current.outcome == 'success' && steps.evaluate.outputs.{key} || ''", compare)
+        self.assertIn("!cancelled() && (success() || steps.evaluate.outputs.score != '')", compare)
+        self.assertLess(compare.index("run: &verify_live"), compare.index("id: evaluate"))
+        self.assertLess(compare.index("id: evaluate"), compare.index("id: current"))
+        self.assertTrue(compare.endswith("run: *verify_live"))
+        gate = block(source, "gate:")
+        self.assertIn("needs: compare", gate)
+        self.assertIn("if: ${{ always() && github.event_name == 'pull_request' }}", gate)
+        self.assertIn("BASE: ${{ github.event.pull_request.base.sha }}", gate)
+        self.assertIn("HEAD_SHA: ${{ github.event.pull_request.head.sha }}", gate)
+        self.assertIn("MERGE_SHA: ${{ github.sha }}", gate)
+        self.assertIn("PR_NUMBER: ${{ github.event.pull_request.number }}", gate)
+        self.assertNotRegex(gate, r"permissions:|secrets\.|continue-on-error|working-directory:")
+        action, = re.findall(r"uses: (\S+)", gate)
+        self.assertRegex(action, r"^actions/checkout@[0-9a-f]{40}$")
+        self.assertCountEqual(block(gate, "with:").splitlines(),
+                              ["ref: ${{ env.BASE }}", "persist-credentials: false"])
+        before, decision, after = gate.split("run: *verify_live")
+        self.assertIn(action, before)
+        self.assertIn("id: live", before)
+        self.assertIn("if: env.MODE == 'promotion'", decision)
+        self.assertIn("MEASUREMENT: ${{ needs.compare.outputs.measurement }}", decision)
+        self.assertIn("run: python3 -IB tools/pr_gate.py", decision)
+        self.assertIn("id: current", decision)
+        self.assertIn("!cancelled() && steps.live.outcome == 'success' && env.MODE == 'promotion'", decision)
+        self.assertIn("steps.current.outcome == 'failure'", after)
+        self.assertIn("steps.current.outcome == 'success' && needs.compare.outputs.score || ''", gate)
+
+    def test_gate_rejects_failed_stale_and_missing_measurements(self):
+        gate = block(workflow("compare.yml"), "gate:")
+        self.assertIn("MODE: ${{ needs.compare.outputs.mode }}", gate)
+        guard = block(gate, "steps:").split("\n- ")[0]
+        self.assertIn("RESULT: ${{ needs.compare.result }}", guard)
+        for key in ("stale", "measurement", "score"):
+            self.assertIn(key.upper() + ": ${{ needs.compare.outputs." + key + " }}", guard)
+        script = block(guard, "run: |")
+        self.assertNotIn("${{", script)
+        for change, allowed, note in [
+            ({}, True, ""),
+            (dict(MODE="maintenance", MEASUREMENT="", SCORE=""), True, "Unchanged submission"),
+            (dict(MODE="manual"), False, "Missing"),
+            (dict(MODE=""), False, "Missing"),
+            (dict(SCORE=""), False, "Missing"),
+            (dict(MEASUREMENT=""), False, "Missing"),
+            (dict(STALE="true"), False, "Stale"),
+            (dict(RESULT="skipped"), False, "skipped"),
+            (dict(RESULT="cancelled"), False, "cancelled"),
+            (dict(RESULT="failure", MODE="maintenance"), False, "failure"),
+        ]:
+            with self.subTest(change=change), TemporaryDirectory() as tmp:
+                path = Path(tmp) / "summary"
+                path.touch()
+                env = {"GITHUB_STEP_SUMMARY": str(path), "MODE": "promotion", "RESULT": "success",
+                       "STALE": "false", "MEASUREMENT": "fixture", "SCORE": "Full 1000", **change}
+                run = subprocess.run(["bash", "-e"], input=script, text=True, env=env)
+                self.assertEqual(run.returncode == 0, allowed)
+                self.assertIn(note, path.read_text())
+
+    def test_score_check_only_mirrors_a_current_measured_pr(self):
+        source = workflow("compare.yml")
+        score = block(source, "score:")
+        self.assertIn("needs: gate", score)
+        self.assertIn("!cancelled() && github.event_name == 'pull_request' && "
+                      "needs.gate.outputs.score != ''", score)
+        self.assertIn("name: ${{ needs.gate.outputs.score || 'Full development score' }}", score)
+        self.assertIn("permissions: {}", score)
+        self.assertNotRegex(score, r"uses:|secrets\.|github\.token|continue-on-error")
+        self.assertIn("RESULT: ${{ needs.gate.result }}", score)
+        self.assertIn("SCORE: ${{ needs.gate.outputs.score }}", score)
+        script = block(score, "run: |")
+        self.assertNotIn("${{", script)
+        with TemporaryDirectory() as tmp:
+            for result in ("success", "failure", "cancelled", "skipped"):
+                path = Path(tmp) / result
+                env = {"SCORE": "Full 1000 · TM 0.1 → 0.2", "RESULT": result,
+                       "GITHUB_STEP_SUMMARY": str(path)}
+                run = subprocess.run(["bash", "-e"], input=script, text=True, env=env)
+                self.assertEqual(run.returncode == 0, result == "success")
+                self.assertEqual(path.read_text().strip(), env["SCORE"])
 
     def test_required_comparison_rejects_failed_or_skipped_merge_tests(self):
         source = workflow("compare.yml")

@@ -17,8 +17,9 @@ from test_community import FakeGitHub, issue
 
 def isolate_credits(case, root):
     """Synthetic attempts must never inherit live role decisions or PR references."""
-    from tools import credit_review, pr_credit, replay
-    for module, name in ((credit_review, "reviews"), (pr_credit, "prs"), (replay, "materials")):
+    from tools import credit_review, open_credit, pr_credit, quick_experiments, replay
+    for module, name in ((credit_review, "reviews"), (pr_credit, "prs"), (replay, "materials"),
+                         (open_credit, "links"), (quick_experiments, "quick-experiments")):
         directory = root / name
         directory.mkdir()
         case.enterContext(patch.object(module, "ARCHIVE", directory))

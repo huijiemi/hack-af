@@ -5,9 +5,9 @@
       "id": "R001",
       "name": "Choose local labels and contiguous segments",
       "when": "Assign H, E or C labels before placing the backbone.",
-      "basis": "Phase 2 pilot, RULES.md sections Development statistics and Secondary structure. The local frequency ratios use pooled counts. Smoothing, run lengths and transition penalties are hand-set.",
-      "limits": "A local window cannot resolve distant contacts. The public development examples may overlap the sample used for the counts.",
-      "code": {"predict.py": ["AA", "secondary"]},
+      "basis": "Phase 2 pilot and BNSWT's uncapped helix objective, cited in RULES.md under Secondary structure. Reconsider extensive disagreement with nonpolar windows or an internal gap without proline or predicted strand.",
+      "limits": "Both corrections can bridge real turns. The disagreement cutoff was selected on public development cases, which may also overlap the source of the counts.",
+      "code": {"predict.py": ["AA", "secondary", "hydrophobic_core", "revise_segments", "decode"]},
       "depends_on": [],
       "tables": [
         {

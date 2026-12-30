@@ -10,7 +10,8 @@ AI assistance (tool, known version, role, and decisions reviewed by a human)
 
 ## Integration and credit
 
-- Name each source and author using a PR number with its exact head or a measurement ID. For an original change say so.
+- For predictor changes, add a standalone line `Attribution: independent` if no Quick source was used. Otherwise add one line per source, e.g. `Attribution: Q123 Reimplemented the decoding rule and added a regression test.` Replace the example with your own declaration.
+- For a [#32 Quick experiment](https://github.com/zhoubay/hack-af/issues/32), give the request link or `Q<request comment ID>` and explain what you kept or rewrote. For other sources give the PR and exact head, or measurement ID.
 - Which behavior was reused, rewritten, replicated, replaced or rejected? Which test distinguishes alternatives?
 - Separate the gain over current dev from comparisons with other candidates. Mark untested combinations explicitly. Skip this section for unrelated maintenance.
 

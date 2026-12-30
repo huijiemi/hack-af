@@ -109,12 +109,17 @@ def compare(pin, base, candidate, dev, limit, *, verifier):
     return report
 
 
-if __name__ == "__main__":
+def main(argv=None):
     pin = json.loads(MANIFEST.read_text())
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--limit", type=int, default=pin["limit"])
-    args = parser.parse_args()
-    if not 1 <= args.limit <= 1000:
-        parser.error("Use a limit between 1 and 1000")
+    parser.add_argument("--limit", type=int, default=pin["limit"],
+                        help="Optional check against the panel selected at task creation")
+    args = parser.parse_args(argv)
+    if not 1 <= args.limit <= 1000 or args.limit != pin["limit"]:
+        parser.error("Use the pinned panel. Select another tier when creating the task.")
     result = compare(pin, BASE, Path("/app/repo"), DATA, args.limit, verifier=False)
     print(json.dumps(result, indent=2, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

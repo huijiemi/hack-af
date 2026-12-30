@@ -57,9 +57,26 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan["status"], "planned")
         self.assertIsNone(plan["task"])
         self.assertEqual(plan["coordination"], "independent")
-        self.assertEqual(plan["tier"], "quick")
+        self.assertEqual(plan["tier"], "full")
+        self.assertIn("improve/prompt.md", plan["assignment"])
+        self.assertIn("improve/explore-policy/SKILL.md", plan["assignment"])
         self.github.assert_not_called()
         self.preflight.assert_not_called()
+
+    def test_plan_and_start_default_to_full_and_quick_is_opt_in(self):
+        for action in ("plan", "start"):
+            self.assertEqual(app.prepare(cli(action))["tier"], "full")
+            self.assertEqual(app.prepare(cli(action, "--tier", "quick"))["tier"], "quick")
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                cli(action, "--tier", "extended")
+
+    def test_auto_pr_rejects_quick_before_preflight(self):
+        for action in ("plan", "start"):
+            with self.assertRaisesRegex(ValueError, "--tier full"):
+                app.prepare(cli(action, "--auto-pr", "--tier", "quick"))
+        self.refresh.assert_not_called()
+        self.preflight.assert_not_called()
+        self.github.assert_not_called()
 
     def test_rejects_fork_main_unknown_task_and_secret_bearing_url(self):
         for args in [("--branch", "origin/dev"), ("--branch", "main"), ("--branch", "dev"),
@@ -210,16 +227,24 @@ class PlanTests(unittest.TestCase):
         with patch.object(app.doctor, "trial_gap", return_value="Docker unavailable.") as gap, \
                 patch.object(app.cloud_client, "GitHub", side_effect=AssertionError):
             plan = app.dispatch(cli("plan", "--level", "auto", "--budget", "901s"))
-            self.assertEqual((plan["level"], plan["status"], plan["reason"]), (2, "cloud_quick", "Docker unavailable."))
+            self.assertEqual((plan["level"], plan["status"], plan["reason"]), (2, "cloud_full", "Docker unavailable."))
             self.assertEqual((plan["base_commit"], plan["branch"], plan["sponsor_issue"]), (BASE, "upstream/dev", 32))
+            self.assertEqual(plan["tier"], "full")
+            self.assertEqual(plan["assignment"], app.OPEN_RESEARCH)
             self.assertIn("Run on Harbor", plan["next"])
-            self.assertIn("hack-af harbor plan", plan["next"])
+            self.assertIn("hack-af harbor plan --tier full", plan["next"])
+            self.assertIn("#32 explicitly offers full", plan["next"])
             self.assertIn("hack-af harbor quota", plan["next"])
             self.assertFalse(plan["auto_pr"])
             self.assertIsNone(plan["sponsor_quota"])
             self.assertEqual(app.launch(plan), plan)
             gap.assert_called_once_with()
-            for task, status in (("T001", "cloud_quick"), ("T003", "static_review")):
+            quick = app.dispatch(cli("plan", "--level", "auto", "--tier", "quick"))
+            self.assertEqual((quick["status"], quick["tier"]), ("cloud_quick", "quick"))
+            self.assertIn("hack-af harbor plan --tier quick", quick["next"])
+            self.assertIn("#32 explicitly offers quick", quick["next"])
+            self.assertEqual(app.launch(quick), quick)
+            for task, status in (("T001", "cloud_full"), ("T003", "static_review")):
                 plan = app.dispatch(cli("plan", "--level", "auto", "--task", task, "--no-fetch"))
                 self.assertEqual((plan["task"], plan["status"]), (task, status))
             for selection in (("--from-commit", BASE), ("--reference-pr", "8"), ("--reference-commit", BASE)):
@@ -237,14 +262,15 @@ class PlanTests(unittest.TestCase):
             plan = app.dispatch(cli("plan", "--level", "auto", "--online"))
             quota.assert_called_once_with(auth.return_value)
             self.assertEqual((plan["status"], plan["reason"]), ("cloud_deferred", "Daily limit."))
+            self.assertEqual(plan["tier"], "full")
             self.assertIn("local topic branch", plan["next"])
             self.assertIn("hack-af harbor quota", plan["next"])
             self.assertEqual(app.launch(plan), plan)
             quota.return_value = {"available": 1}
-            self.assertEqual(app.dispatch(cli("plan", "--level", "auto", "--online"))["status"], "cloud_quick")
+            self.assertEqual(app.dispatch(cli("plan", "--level", "auto", "--online"))["status"], "cloud_full")
             quota.return_value = {"available": None, "unlimited": True}
             plan = app.dispatch(cli("plan", "--level", "auto", "--online", "--intro-limit", "unlimited"))
-            self.assertEqual(plan["status"], "cloud_quick")
+            self.assertEqual(plan["status"], "cloud_full")
             quota.assert_called_with(auth.return_value)
             quota.side_effect = ValueError("private details")
             plan = app.dispatch(cli("plan", "--level", "auto", "--online"))
@@ -272,7 +298,7 @@ class PlanTests(unittest.TestCase):
     def test_auto_does_not_replace_the_host_preflight_or_weaken_explicit_goals(self):
         with patch.object(app.doctor, "trial_gap", return_value=None):
             plan = app.dispatch(cli("plan", "--level", "auto"))
-            self.assertEqual((plan["level"], plan["status"], plan["tier"]), (2, "planned", "quick"))
+            self.assertEqual((plan["level"], plan["status"], plan["tier"]), (2, "planned", "full"))
             self.check.assert_called_once_with("upstream/dev", True)
             self.check.return_value = 1
             self.assertEqual(app.dispatch(cli("plan", "--level", "auto"))["status"], "blocked")
@@ -320,6 +346,8 @@ class RunTests(unittest.TestCase):
             self.assertEqual(args.out, directory / "trial")
             self.assertEqual((args.agent, args.budget, args.research_task), ("session", 90, "T001"))
             self.assertEqual((args.base, args.no_fetch, args.auto_pr), (BASE, True, auto))
+            self.assertEqual(args.tier, self.plan["tier"])
+            self.assertEqual(result["tier"], self.plan["tier"])
             self.assertFalse(result["reconnected"])
             self.assertEqual(directory.stat().st_mode & 0o777, 0o700)
             self.directory = directory
@@ -358,12 +386,17 @@ class RunTests(unittest.TestCase):
             self.assertNotEqual(first["run"], second["run"])
             self.assertEqual(start.call_count, 2)
 
-    def test_reconnect_never_silently_upgrades_publication_or_budget(self):
+    def test_full_session_without_publication(self):
+        self.plan.update(tier="full")
+        self.start()
+        self.assertFalse(app.receipt(self.directory)["auto_pr"])
+
+    def test_reconnect_never_silently_changes_publication_budget_or_tier(self):
         self.start()
         with patch.object(app.supervisor, "status", return_value={"status": "ready"}), \
                 patch.object(app.supervisor, "start") as start:
             self.assertTrue(app.launch(self.plan)["reconnected"])
-            for changes in ({"budget_sec": 10}, {"auto_pr": True}):
+            for changes in ({"budget_sec": 10}, {"auto_pr": True}, {"tier": "full"}):
                 with self.assertRaisesRegex(ValueError, "different budget"):
                     app.launch(dict(self.plan, **changes))
             row, = app.dispatch(cli("list"))["runs"]

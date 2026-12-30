@@ -26,6 +26,10 @@ the profiles or earlier reports.
 
 ## How recognition works
 
+For an adopted [#32 Quick request](collaboration.md#quick-attribution),
+the original author can receive method credit without opening a PR or filing
+a separate report. Anyone can [request a correction](https://github.com/zhoubay/hack-af/issues/new?template=attribution.md).
+
 * An [archived observation or experiment](attempts.md) gives its author a
   work page. A separate [maintainer decision](credit-review.md) recognizes
   an original rule proposal, an independent replication, an informative

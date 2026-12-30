@@ -241,7 +241,7 @@ class CloudHubTests(unittest.TestCase):
         for _ in range(2):
             self.assertEqual(self.check(), dict(base_mean=.25, candidate_mean=.5, delta=.25, base_valid=12,
                              candidate_valid=12, win=12, tie=0, loss=0, job_id=JOB, trial_id=TRIAL,
-                             task_digest=DIGEST))
+                             task_digest=DIGEST, scores=[[.25, .5]] * 12))
         first, second = self.publish.await_args_list
         self.assertEqual(first, second)
         self.assertEqual(first.kwargs["visibility"], "private")
@@ -338,6 +338,7 @@ class CloudHubTests(unittest.TestCase):
         self.report.update(reward=0, delta=5.5 / 12 - .25)
         self.result["verifier_result"]["rewards"]["reward"] = self.trial.rewards["reward"] = 0
         scores = self.check()
+        self.assertNotIn("scores", scores)
         self.assertEqual((scores["candidate_valid"], scores["win"], scores["loss"]), (11, 11, 1))
 
     def test_archive_and_summary_must_match(self):

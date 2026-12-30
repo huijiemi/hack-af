@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 if __name__ == "__main__":
@@ -106,13 +107,27 @@ def reply(api, env, run, cid, work):
     score = work / "score.json"
     unverified = "incomplete" if item.tier == "full" else "failed"
     if launching and score.exists():
+        captured = False
         pin = json.loads((work / "pin.json").read_text())
         try:
-            state, detail = flow.summary(json.loads(score.read_text()), pin["base_commit"],
-                                         pin["candidate_commit"], item.tier)
+            result = json.loads(score.read_text())
+            base, head = pin["base_commit"], pin["candidate_commit"]
+            state, detail = flow.summary(result, base, head, item.tier)
         except (KeyError, TypeError, ValueError, OverflowError):
             state, detail = unverified, UNVERIFIED
+        else:
+            if item.tier == "quick" and result["base_valid"] == result["candidate_valid"] == flow.tiers.SIZES["quick"]:
+                from tools import quick_experiments
+                try:
+                    detail += quick_experiments.marker(flow.ROOT, run, item.digest, base, head, result)
+                    detail += quick_experiments.capture(flow.ROOT, work, item, queue.rows, base, head)
+                    captured = True
+                except (KeyError, TypeError, ValueError, OverflowError, OSError, subprocess.SubprocessError):
+                    # Preserve the score and any verified marker even when the optional artifact failed.
+                    print("Quick attribution artifact unavailable for this run.", file=sys.stderr)
         queue.status(cid, state, detail)
+        if captured:
+            dispatch.output(env, quick_evidence="true")
         return
     outcome = work / "outcome"
     state = outcome.read_text() if outcome.exists() else "unknown"
